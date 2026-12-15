@@ -23,4 +23,6 @@ yarn-error.log*
 .idea/
 .vscode/*
 !.vscode/extensions.json
-node_modules
+
+# Generated Prisma Client
+/src/generated/prisma

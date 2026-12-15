@@ -33,9 +33,14 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 
 ## This project
 
-- `src/app.setup.ts` holds the app-wide configuration — the global `/api` prefix, the global `ValidationPipe`, shutdown hooks — and is reused by `src/main.ts` and the e2e test. Add new global pipes, interceptors, filters and middleware there so tests and production stay in sync.
+- `src/app.setup.ts` holds the app-wide configuration — the global `/api` prefix, CORS, the trace-id middleware, the global `ValidationPipe`, shutdown hooks — and is reused by `src/main.ts` and the e2e test. Add new global pipes, interceptors, filters and middleware there so tests and production stay in sync.
 - `src/config/env.schema.ts` validates environment variables with Zod at boot; the app refuses to start on an invalid or missing value. Read configuration through `ConfigService`, never `process.env` directly. `.env.example` documents the expected variables.
+- Responses use the envelope in `src/common/http/envelope.ts`: `{ code, message, data, traceId, timestamp }`, where `code` is the business code from `docs/03-api-contract.md` §1.2 (`200000` = OK). Business failures throw a `BusinessException` from `src/common/http/business.exception.ts` so both the HTTP status and the business code are correct; `AllExceptionsFilter` renders them. Every response also carries an `X-Trace-Id` header.
 - Business modules go under `src/modules/<feature>/`; shared, domain-free code goes under `src/common/`.
+- Data access goes through `PrismaService` (`src/prisma`, `@Global`). Schema lives in `prisma/schema.prisma`, migrations in `prisma/migrations` (Prisma 7 with the `@prisma/adapter-pg` driver adapter). The generated client is written to `src/generated/prisma` and is git-ignored — run `npm run db:generate` after changing the schema.
+- Domain tables use the `li_` prefix (`li_staff`, `li_shop`, `li_job`). Job numbers come from the PostgreSQL sequence `li_job_seq`: `jobId` = `J<year>-<seq:4>`, `jobNo` = `<YY><MM>-<seq:5>` in HKT.
+- `GET /api/jobs/today` filters `status=OPEN` + `type=FIELD_SUPPORT`, optionally by `staffId` query param — temporary until authentication lands.
+- Realtime: `JobsGateway` (Socket.IO namespace `/ws`) broadcasts `job.created` / `job.updated` / `job.deleted` / `job.reassigned` with the same payload shape as the FCM data in the API contract §9. Publish through `JobsGateway.emitJobEvent()`, not `server.emit` directly.
 - Repo conventions for NestJS/TypeScript work live in `.devin/skills/nestjs-backend/SKILL.md`: Nest 12, ESM, Vitest, oxlint, class-validator DTOs, Zod for env/config, Prisma as the ORM.
-- Commands: `npm run start:dev`, `npm run build`, `npm run lint`, `npm test`, `npm run test:e2e`, `npm run test:cov`. Before handing off a change, `npm run lint`, `npm test` and `npm run build` must pass.
+- Commands: `npm run start:dev`, `npm run build`, `npm run lint`, `npm test`, `npm run test:e2e`, `npm run test:cov`, plus database: `npm run db:generate`, `npm run db:migrate`, `npm run db:deploy`, `npm run db:seed`, `npm run db:studio`. Before handing off a change, `npm run lint`, `npm test` and `npm run build` must pass.
 - This project ships no third-party telemetry or analytics: do not add instrumentation that reports to an external service without asking the user first.

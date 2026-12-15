@@ -1,6 +1,6 @@
 # seito-licence-server
 
-许可证服务后端，基于 NestJS 12 + TypeScript（ESM）。
+许可证服务后端，基于 NestJS 12 + TypeScript（ESM）+ PostgreSQL。
 
 ## 技术栈
 
@@ -9,8 +9,10 @@
 | 运行时 | Node.js 22 LTS |
 | 框架 | NestJS 12 |
 | 语言 | TypeScript 6（`strict`） |
+| 数据库 | PostgreSQL 17 + Prisma 7（`@prisma/adapter-pg`） |
 | 配置校验 | `@nestjs/config` + Zod |
 | 参数校验 | `class-validator` + `class-transformer` |
+| 实时推送 | Socket.IO（`@nestjs/websockets`，命名空间 `/ws`） |
 | 测试 | Vitest（单元 + e2e） |
 | 代码检查 | oxlint + Prettier |
 
@@ -18,16 +20,20 @@
 
 - Node.js >= 22（见 `.nvmrc`，推荐 22.22.3 及以上，`@nestjs/schematics` 要求该版本）
 - npm >= 10
+- PostgreSQL 17（本地可用 `compose.yaml`）
 
 ## 快速开始
 
 ```bash
 cp .env.example .env
-npm install
+npm install                # postinstall 会执行 prisma generate
+docker compose up -d       # 启动本地 PostgreSQL（seito/seito@localhost:5432/seito_licence）
+npm run db:deploy          # 应用 prisma/migrations
+npm run db:seed            # 灌入演示数据（2 员工 / 3 店铺 / 2 工单）
 npm run start:dev
 ```
 
-启动后访问 `GET http://localhost:3000/api`，应返回 `Hello World!`。
+启动后访问 `GET http://localhost:3000/api`，应返回统一信封。
 
 ## 常用命令
 
@@ -41,22 +47,94 @@ npm run start:dev
 | `npm test` | 单元测试 |
 | `npm run test:e2e` | e2e 测试 |
 | `npm run test:cov` | 覆盖率 |
+| `npm run db:generate` | 重新生成 Prisma Client |
+| `npm run db:migrate` | 开发环境创建并应用迁移 |
+| `npm run db:deploy` | 应用已有迁移（生产/CI） |
+| `npm run db:seed` | 执行 `prisma/seed.sql` |
+| `npm run db:studio` | Prisma Studio |
 
 ## 目录结构
 
 ```
+prisma/
+├── schema.prisma           # 数据模型
+├── migrations/             # 迁移 SQL（含 li_job_seq 发号器）
+└── seed.sql                # 演示数据
 src/
-├── main.ts              # 启动入口：创建应用、监听端口
-├── app.setup.ts         # 全局配置（/api 前缀、ValidationPipe、停机钩子）
-├── app.module.ts        # 根模块
-├── config/
-│   └── env.schema.ts    # 环境变量 Zod 校验
-├── common/              # 跨模块共享（装饰器、过滤器、守卫、拦截器）
-└── modules/             # 业务模块，按 feature 划分
-test/                    # e2e 测试
+├── main.ts                 # 启动入口
+├── app.setup.ts            # 全局配置（/api 前缀、CORS、traceId、ValidationPipe、停机钩子）
+├── app.module.ts           # 根模块
+├── common/http/            # 统一信封、异常过滤器、业务码、traceId
+├── config/env.schema.ts    # 环境变量 Zod 校验
+├── modules/jobs/           # 工单：创建 / 今日列表 / 详情 / WebSocket 推送
+├── prisma/                 # PrismaService / PrismaModule
+└── generated/prisma/       # Prisma Client（git 忽略，构建时生成）
+test/                       # e2e 测试
 ```
 
-新增业务模块放在 `src/modules/<feature>/`，模块之间只通过 service 公开方法交互。
+## 数据模型
+
+| 表 | 说明 |
+| --- | --- |
+| `li_staff` | 员工（现场支援工程师），`staffId` 如 `S001` |
+| `li_shop` | 店铺，`clientCode` 如 `C001`，含 WGS-84 坐标与 `maActive`（是否有保养合约） |
+| `li_job` | 工单，`jobId` 如 `J2026-1024`、`jobNo` 如 `2612-01024`，由序列 `li_job_seq` 发号 |
+
+工单 5 色分类由服务端计算（优先级从高到低）：`urgent` → `booked_today` → `no_ma` → `booked_future` → `normal`，规则见 `src/modules/jobs/job-category.ts`。
+
+## 接口
+
+统一响应信封（`docs/03-api-contract.md` §1.1）：
+
+```json
+{ "code": 200000, "message": "OK", "data": {}, "traceId": "…", "timestamp": "2026-12-14T02:00:00.000Z" }
+```
+
+HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` 参数校验失败；`404100` 工单不存在；`500100` 服务端错误等）。响应头同时返回 `X-Trace-Id`。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api` | 健康探针，返回 `Hello World!` |
+| POST | `/api/jobs` | 新建工单，返回工单详情；创建后通过 WebSocket 推送 `job.created` |
+| GET | `/api/jobs/today?staffId=S001` | 今日 Call 列表（`status=OPEN` ∧ `type=FIELD_SUPPORT`，`staffId` 可选） |
+| GET | `/api/jobs/{jobId}` | 工单详情 |
+
+新建工单请求体：
+
+```json
+{
+  "shopCode": "C001",
+  "assigneeId": "S001",
+  "problem": "收銀機無法開機，螢幕黑屏",
+  "expectedArriveAt": "2026-12-15T09:00:00.000Z",
+  "maintenanceType": "人工及零件",
+  "maintenanceNote": "客戶反映早上開始",
+  "maintenanceAt": "2026-12-20T02:00:00.000Z",
+  "priority": "NORMAL",
+  "type": "FIELD_SUPPORT"
+}
+```
+
+## WebSocket
+
+- 地址：`ws://localhost:3000/ws`（Socket.IO 命名空间 `/ws`）
+- 事件：`job.created` / `job.updated` / `job.deleted` / `job.reassigned`
+- 消息体与契约 §9 的 FCM data 一致：
+
+```json
+{
+  "type": "job.created",
+  "jobId": "J2026-1024",
+  "jobNo": "2610-01024",
+  "summary": "新工單 2610-01024 - 稻香-尖沙咀店",
+  "traceId": "0b9c7f3e-...",
+  "assigneeId": "S001",
+  "category": "booked_today",
+  "timestamp": "2026-12-14T02:00:00.000Z"
+}
+```
+
+客户端可用 `ping` 事件探测连通性（返回 `pong`）。当前为全量广播，接入登录后会按 `assigneeId` 分房间投递。
 
 ## 环境变量
 
@@ -64,9 +142,10 @@ test/                    # e2e 测试
 | --- | --- | --- |
 | `NODE_ENV` | `development` | `development` / `test` / `production` |
 | `PORT` | `3000` | HTTP 监听端口 |
+| `DATABASE_URL` | 无（必填） | PostgreSQL 连接串 |
 
-变量在启动时由 `src/config/env.schema.ts` 校验，非法值会直接导致启动失败。配置统一通过 `ConfigService` 读取，不要直接访问 `process.env`。
+变量在启动时由 `src/config/env.schema.ts` 校验，非法值会直接导致启动失败。配置统一通过 `ConfigService` 读取。
 
 ## 开发约定
 
-完整的后端开发规范见 `.devin/skills/nestjs-backend/SKILL.md`（分层职责、DTO 校验、异常与响应格式、鉴权、测试、安全基线）。提交前请确保 `npm run lint`、`npm test`、`npm run build` 全部通过。
+完整的后端开发规范见 `.devin/skills/nestjs-backend/SKILL.md`。提交前请确保 `npm run lint`、`npm test`、`npm run build` 全部通过。

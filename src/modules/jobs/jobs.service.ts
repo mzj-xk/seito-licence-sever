@@ -1,0 +1,124 @@
+import { Injectable } from '@nestjs/common';
+import {
+  BusinessException,
+  JobNotFoundException,
+  ShopNotFoundException,
+  StaffNotFoundException,
+} from '../../common/http/business.exception.js';
+import { ErrorCode } from '../../common/http/error-codes.js';
+import { JobPriority, JobStatus, JobType } from '../../generated/prisma/enums.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import type { CreateJobDto } from './dto/create-job.dto.js';
+import { toJobDetail, type JobDetail } from './job-detail.js';
+import { JobEventType } from './job-events.js';
+import { hktYearMonth } from './job-category.js';
+import { JobsGateway } from './jobs.gateway.js';
+
+@Injectable()
+export class JobsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly gateway: JobsGateway,
+  ) {}
+
+  async create(dto: CreateJobDto, traceId: string): Promise<JobDetail> {
+    const shop = await this.prisma.shop.findUnique({
+      where: { clientCode: dto.shopCode },
+    });
+    if (!shop) {
+      throw new ShopNotFoundException(dto.shopCode);
+    }
+
+    const assignee = await this.prisma.staff.findUnique({
+      where: { staffId: dto.assigneeId },
+    });
+    if (!assignee) {
+      throw new StaffNotFoundException(dto.assigneeId);
+    }
+
+    const now = new Date();
+    const sequence = await this.nextJobSequence();
+    const { year, month } = hktYearMonth(now);
+    const jobId = `J${year}-${String(sequence).padStart(4, '0')}`;
+    const jobNo = `${String(year % 100).padStart(2, '0')}${String(month).padStart(2, '0')}-${String(sequence).padStart(5, '0')}`;
+
+    const job = await this.prisma.job.create({
+      data: {
+        jobId,
+        jobNo,
+        type: dto.type ?? JobType.FIELD_SUPPORT,
+        priority: dto.priority ?? JobPriority.NORMAL,
+        problem: dto.problem,
+        maintenanceType: dto.maintenanceType ?? null,
+        maintenanceNote: dto.maintenanceNote ?? null,
+        maintenanceAt: dto.maintenanceAt ? new Date(dto.maintenanceAt) : null,
+        expectedArriveAt: dto.expectedArriveAt
+          ? new Date(dto.expectedArriveAt)
+          : null,
+        assigneeId: assignee.staffId,
+        shopCode: shop.clientCode,
+      },
+      include: { shop: true, assignee: true },
+    });
+
+    const detail = toJobDetail(job, now);
+
+    this.gateway.emitJobEvent({
+      type: JobEventType.Created,
+      jobId: detail.jobId,
+      jobNo: detail.jobNo,
+      summary: `新工單 ${detail.jobNo} - ${detail.shop.name}`,
+      traceId,
+      assigneeId: detail.assignee.staffId,
+      category: detail.category,
+      timestamp: new Date().toISOString(),
+    });
+
+    return detail;
+  }
+
+  async listToday(staffId?: string): Promise<{ jobs: JobDetail[] }> {
+    const jobs = await this.prisma.job.findMany({
+      where: {
+        status: JobStatus.OPEN,
+        type: JobType.FIELD_SUPPORT,
+        ...(staffId ? { assigneeId: staffId } : {}),
+      },
+      include: { shop: true, assignee: true },
+      orderBy: [{ expectedArriveAt: 'asc' }, { createdAt: 'asc' }],
+    });
+
+    const now = new Date();
+    return { jobs: jobs.map((job) => toJobDetail(job, now)) };
+  }
+
+  async getDetail(jobId: string): Promise<JobDetail> {
+    const job = await this.prisma.job.findUnique({
+      where: { jobId },
+      include: { shop: true, assignee: true },
+    });
+
+    if (!job) {
+      throw new JobNotFoundException(jobId);
+    }
+
+    return toJobDetail(job, new Date());
+  }
+
+  private async nextJobSequence(): Promise<number> {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ nextval: bigint }>
+    >`SELECT nextval('li_job_seq') AS nextval`;
+    const nextval = rows[0]?.nextval;
+
+    if (nextval === undefined) {
+      throw new BusinessException(
+        500,
+        ErrorCode.INTERNAL,
+        'Job number sequence is unavailable',
+      );
+    }
+
+    return Number(nextval);
+  }
+}

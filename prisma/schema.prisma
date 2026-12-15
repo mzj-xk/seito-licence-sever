@@ -1,0 +1,106 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// 員工（現場支援工程師）
+model Staff {
+  staffId   String   @id
+  name      String
+  nameEn    String?
+  position  String?
+  initials  String?
+  email     String?  @unique
+  entraOid  String?  @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  jobs Job[]
+
+  @@map("li_staff")
+}
+
+/// 店舖（客戶門店）
+model Shop {
+  clientCode String   @id
+  name       String
+  address    String?
+  contact    String?
+  tel        String?
+  region     Region   @default(HK)
+  /// WGS-84
+  lat        Float?
+  lng        Float?
+  /// 是否有保養合約；false → 「沒有保養客戶」分類
+  maActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  jobs Job[]
+
+  @@map("li_shop")
+}
+
+/// 工單
+model Job {
+  jobId            String         @id
+  jobNo            String         @unique
+  type             JobType        @default(FIELD_SUPPORT)
+  status           JobStatus      @default(OPEN)
+  staffJobStatus   StaffJobStatus @default(PENDING)
+  priority         JobPriority    @default(NORMAL)
+  problem          String
+  maintenanceType  String?
+  maintenanceNote  String?
+  maintenanceAt    DateTime?
+  expectedArriveAt DateTime?
+  assigneeId       String
+  shopCode         String
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  assignee Staff @relation(fields: [assigneeId], references: [staffId])
+  shop     Shop  @relation(fields: [shopCode], references: [clientCode])
+
+  @@index([assigneeId, status, type])
+  @@index([expectedArriveAt])
+  @@map("li_job")
+}
+
+enum Region {
+  HK
+  MO
+  CN
+}
+
+enum JobType {
+  FIELD_SUPPORT
+  REMOTE
+}
+
+enum JobStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+}
+
+enum JobPriority {
+  NORMAL
+  URGENT
+}
+
+enum StaffJobStatus {
+  PENDING
+  EN_ROUTE
+  ON_SITE
+  REPAIRING
+  AWAITING_SIGN
+  COMPLETED
+}

@@ -1,0 +1,34 @@
+import { HttpException } from '@nestjs/common';
+import { ErrorCode } from './error-codes.js';
+
+/**
+ * 业务异常：同时携带 HTTP 状态码与业务 code（见 docs/03-api-contract.md §1.2）。
+ */
+export class BusinessException extends HttpException {
+  constructor(
+    status: number,
+    readonly code: ErrorCode,
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super({ code, message, details }, status);
+  }
+}
+
+export class JobNotFoundException extends BusinessException {
+  constructor(jobId: string) {
+    super(404, ErrorCode.JOB_NOT_FOUND, `Job ${jobId} not found`);
+  }
+}
+
+export class ShopNotFoundException extends BusinessException {
+  constructor(clientCode: string) {
+    super(404, ErrorCode.SHOP_NOT_FOUND, `Shop ${clientCode} not found`);
+  }
+}
+
+export class StaffNotFoundException extends BusinessException {
+  constructor(staffId: string) {
+    super(404, ErrorCode.STAFF_NOT_FOUND, `Staff ${staffId} not found`);
+  }
+}

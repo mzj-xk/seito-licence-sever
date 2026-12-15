@@ -1,0 +1,104 @@
+import type { Job, Shop, Staff } from '../../generated/prisma/client.js';
+import {
+  bookingStartInMin,
+  resolveJobCategory,
+  type JobCategory,
+} from './job-category.js';
+
+export const MyStatus = {
+  Pending: 'pending',
+  EnRoute: 'enRoute',
+  OnSite: 'onSite',
+  Repairing: 'repairing',
+  AwaitingSign: 'awaitingSign',
+  Completed: 'completed',
+} as const;
+
+export type MyStatus = (typeof MyStatus)[keyof typeof MyStatus];
+
+const MY_STATUS_BY_STAFF_JOB_STATUS: Readonly<Record<string, MyStatus>> = {
+  PENDING: MyStatus.Pending,
+  EN_ROUTE: MyStatus.EnRoute,
+  ON_SITE: MyStatus.OnSite,
+  REPAIRING: MyStatus.Repairing,
+  AWAITING_SIGN: MyStatus.AwaitingSign,
+  COMPLETED: MyStatus.Completed,
+};
+
+export interface JobDetail {
+  jobId: string;
+  jobNo: string;
+  category: JobCategory;
+  shop: {
+    clientCode: string;
+    name: string;
+    address: string | null;
+    contact: string | null;
+    tel: string | null;
+    region: string;
+    lat: number | null;
+    lng: number | null;
+  };
+  assignee: {
+    staffId: string;
+    name: string;
+    nameEn: string | null;
+    position: string | null;
+    initials: string | null;
+  };
+  problem: string;
+  status: string;
+  myStatus: MyStatus;
+  createdAt: string;
+  expectedArriveAt: string | null;
+  bookingStartInMin: number | null;
+  distanceHintM: number | null;
+  maintenanceType: string | null;
+  maintenanceNote: string | null;
+  maintenanceAt: string | null;
+}
+
+export type JobWithRelations = Job & { shop: Shop; assignee: Staff };
+
+export function toJobDetail(job: JobWithRelations, now: Date): JobDetail {
+  return {
+    jobId: job.jobId,
+    jobNo: job.jobNo,
+    category: resolveJobCategory(
+      {
+        priority: job.priority,
+        expectedArriveAt: job.expectedArriveAt,
+        shop: job.shop,
+      },
+      now,
+    ),
+    shop: {
+      clientCode: job.shop.clientCode,
+      name: job.shop.name,
+      address: job.shop.address,
+      contact: job.shop.contact,
+      tel: job.shop.tel,
+      region: job.shop.region,
+      lat: job.shop.lat,
+      lng: job.shop.lng,
+    },
+    assignee: {
+      staffId: job.assignee.staffId,
+      name: job.assignee.name,
+      nameEn: job.assignee.nameEn,
+      position: job.assignee.position,
+      initials: job.assignee.initials,
+    },
+    problem: job.problem,
+    status: job.status,
+    myStatus:
+      MY_STATUS_BY_STAFF_JOB_STATUS[job.staffJobStatus] ?? MyStatus.Pending,
+    createdAt: job.createdAt.toISOString(),
+    expectedArriveAt: job.expectedArriveAt?.toISOString() ?? null,
+    bookingStartInMin: bookingStartInMin(job.expectedArriveAt, now),
+    distanceHintM: null,
+    maintenanceType: job.maintenanceType,
+    maintenanceNote: job.maintenanceNote,
+    maintenanceAt: job.maintenanceAt?.toISOString() ?? null,
+  };
+}
