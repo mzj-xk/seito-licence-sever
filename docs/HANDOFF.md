@@ -37,7 +37,7 @@ npm run start:dev
 | 模块 | 接口 |
 |---|---|
 | 工单 | `POST /api/jobs`、`GET /api/jobs/today?staffId=`、`GET /api/jobs/{jobId}`、`PATCH /api/jobs/{jobId}/status` |
-| 客户/员工 | `GET /api/clients?kw=`（含已登记设备数）、`GET /api/staff` |
+| 客户/员工 | `GET /api/clients?kw=`（含已登记设备数）、`GET /api/clients/{clientCode}`（基本資料/保養/遠程支援）、`GET /api/staff` |
 | 硬件（P07/P08） | `GET /api/clients/{clientCode}/hardware?limit=100`、`GET /api/hardware/by-sn/{sn}` |
 | 零件 | `GET /api/parts?kw=&modelCode=&sort=&status=`、`GET/POST/PATCH/DELETE /api/parts[/{code}]`、`GET /api/parts/{code}/models` |
 | 型号 | `GET /api/models`、`GET /api/models/{modelCode}/parts` |
@@ -84,7 +84,7 @@ npm run start:dev
 2. **`seed.sql` 里的发号器只前进不回拨**（`GREATEST(last_value, 1000)`）。回拨会导致 `jobId` 主键冲突 → 409000。
 3. **示例工单固定用 `J2026-9xxxx` 区段**，避开 `li_job_seq` 的正常区段。
 4. 工单号规则：`jobId = J<年>-<seq 4位>`、`jobNo = <YYMM>-<seq 5位>`（HKT）。
-5. `20261215060000_equipment_types_and_devices` 新增 `li_equipment_type`、`li_device`，并给 `li_model` 加 `equipmentTypeCode` / `warrantyScope`；部署前先 `npm run db:deploy`，再 `npm run db:seed` 灌演示设备。
+5. `20261215060000_equipment_types_and_devices` 新增 `li_equipment_type`、`li_device`，并给 `li_model` 加 `equipmentTypeCode` / `warrantyScope`；`20261215070000_client_profile_fields` 给 `li_shop` 加客户资料与远程支援字段（`nameEn` / `company` / `chainCode` / `fax` / `email` / 保養起止 / `remote*`）。部署前先 `npm run db:deploy`，再 `npm run db:seed` 灌演示数据。
 
 ## 7. 已知坑 / 设计取舍
 
@@ -104,6 +104,6 @@ npm run start:dev
 
 ## 9. 和另外两个仓库的关系
 
-- Web（Vue）已接：工单列表/建单/详情/状态、零件 CRUD、分类筛选、错误码映射、限流提示；客户列表与客户硬件（PRD §4.1，`/clients`、`/clients/:clientCode/hardware`）。
+- Web（Vue）已接：工单列表/建单/详情/状态、零件 CRUD、分类筛选、错误码映射、限流提示；客户列表、客户资料页（基本資料/保養/硬件/遠程資料，`/clients/:clientCode`）。
 - App（Flutter）已接：工单列表（自动刷新 + 下拉刷新 + 分类筛选）、WS 实时、新单 SnackBar；登录/出发/到场仍是假实现或未接。
 - 三端共用的契约只有 `docs/03-api-contract.md` 与推送 payload 结构，改契约要三端一起看。

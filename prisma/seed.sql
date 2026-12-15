@@ -7,13 +7,50 @@ VALUES
 ON CONFLICT ("staffId") DO UPDATE
 SET "name" = EXCLUDED."name", "updatedAt" = now();
 
-INSERT INTO "li_shop" ("clientCode", "name", "address", "contact", "tel", "region", "lat", "lng", "maActive", "updatedAt")
+INSERT INTO "li_shop" (
+  "clientCode", "name", "nameEn", "company", "chainCode", "address", "contact",
+  "tel", "fax", "email", "region", "lat", "lng", "maActive",
+  "warrantyStart", "warrantyEnd",
+  "broadbandCompany", "broadbandExpiry", "fixedIp", "currentIp",
+  "remoteMethod1", "remotePort1", "remoteMethod2", "remotePort2",
+  "remoteContact", "remoteRemark", "remoteUpdatedAt", "updatedAt"
+)
 VALUES
-  ('C001', '稻香-尖沙咀店', '香港尖沙咀彌敦道63號', '陳生', '+852 2123 4567', 'HK', 22.2988, 114.1722, true, now()),
-  ('C002', '稻香-旺角店', '香港旺角西洋菜南街1號', '黃小姐', '+852 2234 5678', 'HK', 22.3193, 114.1694, false, now()),
-  ('C003', '海港-澳門店', '澳門新口岸友誼大馬路', '李生', '+853 2871 1234', 'MO', 22.1936, 113.5439, true, now())
+  ('C001', '稻香-尖沙咀店', 'Rice Grain Restaurant - Tsim Sha Tsui', '稻香集團', 'TAO-HS',
+   '香港尖沙咀彌敦道63號', '陳生', '+852 2123 4567', '+852 2123 4568', 'tst@ricegrain.example',
+   'HK', 22.2988, 114.1722, true, '2026-01-01 00:00:00+00', '2027-12-31 00:00:00+00',
+   'HKT', '2027-03-31 00:00:00+00', true, '112.120.34.30',
+   'TeamViewer', 5938, 'AnyDesk', 7070,
+   '陳生 / +852 9123 4567',
+   E'XT800: 9958109\ntv: 350669769（上八達通數）\nAD: 539775413（經理XP機，要客人接受，上八達通數）',
+   '2026-09-23 09:17:13+00', now()),
+  ('C002', '稻香-旺角店', 'Rice Grain Restaurant - Mong Kok', '稻香集團', 'TAO-HS',
+   '香港旺角西洋菜南街1號', '黃小姐', '+852 2234 5678', NULL, 'mk@ricegrain.example',
+   'HK', 22.3193, 114.1694, false, NULL, NULL,
+   'HGC', '2027-06-30 00:00:00+00', false, NULL,
+   'TeamViewer', 5938, NULL, NULL,
+   NULL, NULL, NULL, now()),
+  ('C003', '海港-澳門店', 'Harbour Restaurant - Macau', '海港飲食集團', 'HHG',
+   '澳門新口岸友誼大馬路', '李生', '+853 2871 1234', '+853 2871 1235', 'macau@harbour.example',
+   'MO', 22.1936, 113.5439, true, '2026-06-01 00:00:00+00', '2027-05-31 00:00:00+00',
+   'CTM', '2027-05-31 00:00:00+00', true, '202.86.12.40',
+   'TeamViewer', 5938, 'RustDesk', 21118,
+   '李生 / +853 6612 3456', '收銀機在二樓機房', '2026-11-02 03:20:00+00', now())
 ON CONFLICT ("clientCode") DO UPDATE
-SET "name" = EXCLUDED."name", "updatedAt" = now();
+SET "name" = EXCLUDED."name", "nameEn" = EXCLUDED."nameEn",
+    "company" = EXCLUDED."company", "chainCode" = EXCLUDED."chainCode",
+    "address" = EXCLUDED."address", "contact" = EXCLUDED."contact",
+    "tel" = EXCLUDED."tel", "fax" = EXCLUDED."fax", "email" = EXCLUDED."email",
+    "region" = EXCLUDED."region", "lat" = EXCLUDED."lat", "lng" = EXCLUDED."lng",
+    "maActive" = EXCLUDED."maActive",
+    "warrantyStart" = EXCLUDED."warrantyStart", "warrantyEnd" = EXCLUDED."warrantyEnd",
+    "broadbandCompany" = EXCLUDED."broadbandCompany", "broadbandExpiry" = EXCLUDED."broadbandExpiry",
+    "fixedIp" = EXCLUDED."fixedIp", "currentIp" = EXCLUDED."currentIp",
+    "remoteMethod1" = EXCLUDED."remoteMethod1", "remotePort1" = EXCLUDED."remotePort1",
+    "remoteMethod2" = EXCLUDED."remoteMethod2", "remotePort2" = EXCLUDED."remotePort2",
+    "remoteContact" = EXCLUDED."remoteContact", "remoteRemark" = EXCLUDED."remoteRemark",
+    "remoteUpdatedAt" = EXCLUDED."remoteUpdatedAt",
+    "updatedAt" = now();
 
 INSERT INTO "li_job" (
   "jobId", "jobNo", "type", "status", "staffJobStatus", "priority", "problem",

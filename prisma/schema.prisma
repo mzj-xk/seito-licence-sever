@@ -30,16 +30,40 @@ model Staff {
 /// 店舖（客戶門店）
 model Shop {
   clientCode String   @id
+  /// 名檔（中）
   name       String
+  /// 名檔（英）
+  nameEn     String?  @db.VarChar(200)
+  /// 所屬公司 / 連鎖
+  company    String?  @db.VarChar(200)
+  chainCode  String?  @db.VarChar(50)
   address    String?
   contact    String?
   tel        String?
+  fax        String?  @db.VarChar(30)
+  email      String?  @db.VarChar(100)
   region     Region   @default(HK)
   /// WGS-84
   lat        Float?
   lng        Float?
   /// 是否有保養合約；false → 「沒有保養客戶」分類
   maActive   Boolean  @default(true)
+  warrantyStart DateTime?
+  warrantyEnd   DateTime?
+
+  /// 遠程支援資料（旧版 li_client 的 remote_* 字段）
+  broadbandCompany String?   @db.VarChar(100)
+  broadbandExpiry  DateTime?
+  fixedIp          Boolean   @default(false)
+  currentIp        String?   @db.VarChar(64)
+  remoteMethod1    String?   @db.VarChar(50)
+  remotePort1      Int?
+  remoteMethod2    String?   @db.VarChar(50)
+  remotePort2      Int?
+  remoteContact    String?   @db.VarChar(200)
+  remoteRemark     String?
+  remoteUpdatedAt  DateTime?
+
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
