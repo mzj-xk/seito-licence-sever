@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   BusinessException,
   JobNotFoundException,
-  ClientNotFoundException,
+  ShopNotFoundException,
   StaffNotFoundException,
 } from '../../common/http/business.exception.js';
 import { ErrorCode } from '../../common/http/error-codes.js';
@@ -28,10 +28,10 @@ export class JobsService {
 
   async create(dto: CreateJobDto, traceId: string): Promise<JobDetail> {
     const shop = await this.prisma.shop.findUnique({
-      where: { clientCode: dto.shopCode },
+      where: { shopCode: dto.shopCode },
     });
     if (!shop) {
-      throw new ClientNotFoundException(dto.shopCode);
+      throw new ShopNotFoundException(dto.shopCode);
     }
 
     const assignee = await this.prisma.staff.findUnique({
@@ -61,9 +61,9 @@ export class JobsService {
           ? new Date(dto.expectedArriveAt)
           : null,
         assigneeId: assignee.staffId,
-        shopCode: shop.clientCode,
+        shopCode: shop.shopCode,
       },
-      include: { shop: true, assignee: true },
+      include: { shop: { include: { client: true } }, assignee: true },
     });
 
     const detail = toJobDetail(job, now);
@@ -89,7 +89,7 @@ export class JobsService {
         type: JobType.FIELD_SUPPORT,
         ...(staffId ? { assigneeId: staffId } : {}),
       },
-      include: { shop: true, assignee: true },
+      include: { shop: { include: { client: true } }, assignee: true },
       orderBy: [{ expectedArriveAt: 'asc' }, { createdAt: 'asc' }],
     });
 
@@ -100,7 +100,7 @@ export class JobsService {
   async getDetail(jobId: string): Promise<JobDetail> {
     const job = await this.prisma.job.findUnique({
       where: { jobId },
-      include: { shop: true, assignee: true },
+      include: { shop: { include: { client: true } }, assignee: true },
     });
 
     if (!job) {
@@ -117,7 +117,7 @@ export class JobsService {
   ): Promise<JobDetail> {
     const job = await this.prisma.job.findUnique({
       where: { jobId },
-      include: { shop: true, assignee: true },
+      include: { shop: { include: { client: true } }, assignee: true },
     });
 
     if (!job) {
@@ -143,7 +143,7 @@ export class JobsService {
           ? { staffJobStatus: 'PENDING' }
           : {}),
       },
-      include: { shop: true, assignee: true },
+      include: { shop: { include: { client: true } }, assignee: true },
     });
 
     const detail = toJobDetail(updated, new Date());

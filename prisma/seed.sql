@@ -7,43 +7,75 @@ VALUES
 ON CONFLICT ("staffId") DO UPDATE
 SET "name" = EXCLUDED."name", "updatedAt" = now();
 
+-- 連鎖線
+INSERT INTO "li_chain" ("code", "nameZh", "nameEn", "updatedAt")
+VALUES
+  ('TAO-HS', '稻香集團', 'Rice Grain Group', now()),
+  ('HHG', '海港飲食集團', 'Harbour Group', now())
+ON CONFLICT ("code") DO UPDATE
+SET "nameZh" = EXCLUDED."nameZh", "nameEn" = EXCLUDED."nameEn", "updatedAt" = now();
+
+-- 客戶 / 服務主體
+INSERT INTO "li_client" (
+  "clientCode", "chainCode", "nameZh", "nameEn", "billName", "maName",
+  "tel", "fax", "email", "address", "region",
+  "maActive", "warrantyStart", "warrantyEnd", "remark", "updatedAt"
+)
+VALUES
+  ('C001', 'TAO-HS', '稻香集團', 'Rice Grain Group',
+   '稻香集團有限公司', '稻香集團',
+   '+852 2123 4500', '+852 2123 4501', 'group@ricegrain.example',
+   '香港尖沙咀彌敦道63號', 'HK',
+   true, '2026-01-01 00:00:00+00', '2027-12-31 00:00:00+00', NULL, now()),
+  ('C002', 'HHG', '海港飲食集團', 'Harbour Group',
+   '海港飲食集團有限公司', '海港飲食集團',
+   '+853 2871 1200', NULL, 'group@harbour.example',
+   '澳門新口岸友誼大馬路', 'MO',
+   true, '2026-06-01 00:00:00+00', '2027-05-31 00:00:00+00', NULL, now())
+ON CONFLICT ("clientCode") DO UPDATE
+SET "chainCode" = EXCLUDED."chainCode", "nameZh" = EXCLUDED."nameZh",
+    "nameEn" = EXCLUDED."nameEn", "billName" = EXCLUDED."billName",
+    "maName" = EXCLUDED."maName", "tel" = EXCLUDED."tel", "fax" = EXCLUDED."fax",
+    "email" = EXCLUDED."email", "address" = EXCLUDED."address",
+    "region" = EXCLUDED."region", "maActive" = EXCLUDED."maActive",
+    "warrantyStart" = EXCLUDED."warrantyStart", "warrantyEnd" = EXCLUDED."warrantyEnd",
+    "remark" = EXCLUDED."remark", "updatedAt" = now();
+
+-- 門店
 INSERT INTO "li_shop" (
-  "clientCode", "name", "nameEn", "company", "chainCode", "address", "contact",
-  "tel", "fax", "email", "region", "lat", "lng", "maActive",
-  "warrantyStart", "warrantyEnd",
+  "shopCode", "clientCode", "name", "nameEn", "address", "contact",
+  "tel", "region", "lat", "lng", "maActive",
   "broadbandCompany", "broadbandExpiry", "fixedIp", "currentIp",
   "remoteMethod1", "remotePort1", "remoteMethod2", "remotePort2",
   "remoteContact", "remoteRemark", "remoteUpdatedAt", "updatedAt"
 )
 VALUES
-  ('C001', '稻香-尖沙咀店', 'Rice Grain Restaurant - Tsim Sha Tsui', '稻香集團', 'TAO-HS',
-   '香港尖沙咀彌敦道63號', '陳生', '+852 2123 4567', '+852 2123 4568', 'tst@ricegrain.example',
-   'HK', 22.2988, 114.1722, true, '2026-01-01 00:00:00+00', '2027-12-31 00:00:00+00',
+  ('SH001', 'C001', '稻香-尖沙咀店', 'Rice Grain Restaurant - Tsim Sha Tsui',
+   '香港尖沙咀彌敦道63號', '陳生', '+852 2123 4567',
+   'HK', 22.2988, 114.1722, true,
    'HKT', '2027-03-31 00:00:00+00', true, '112.120.34.30',
    'TeamViewer', 5938, 'AnyDesk', 7070,
    '陳生 / +852 9123 4567',
    E'XT800: 9958109\ntv: 350669769（上八達通數）\nAD: 539775413（經理XP機，要客人接受，上八達通數）',
    '2026-09-23 09:17:13+00', now()),
-  ('C002', '稻香-旺角店', 'Rice Grain Restaurant - Mong Kok', '稻香集團', 'TAO-HS',
-   '香港旺角西洋菜南街1號', '黃小姐', '+852 2234 5678', NULL, 'mk@ricegrain.example',
-   'HK', 22.3193, 114.1694, false, NULL, NULL,
+  ('SH002', 'C001', '稻香-旺角店', 'Rice Grain Restaurant - Mong Kok',
+   '香港旺角西洋菜南街1號', '黃小姐', '+852 2234 5678',
+   'HK', 22.3193, 114.1694, false,
    'HGC', '2027-06-30 00:00:00+00', false, NULL,
    'TeamViewer', 5938, NULL, NULL,
    NULL, NULL, NULL, now()),
-  ('C003', '海港-澳門店', 'Harbour Restaurant - Macau', '海港飲食集團', 'HHG',
-   '澳門新口岸友誼大馬路', '李生', '+853 2871 1234', '+853 2871 1235', 'macau@harbour.example',
-   'MO', 22.1936, 113.5439, true, '2026-06-01 00:00:00+00', '2027-05-31 00:00:00+00',
+  ('SH003', 'C002', '海港-澳門店', 'Harbour Restaurant - Macau',
+   '澳門新口岸友誼大馬路', '李生', '+853 2871 1234',
+   'MO', 22.1936, 113.5439, true,
    'CTM', '2027-05-31 00:00:00+00', true, '202.86.12.40',
    'TeamViewer', 5938, 'RustDesk', 21118,
    '李生 / +853 6612 3456', '收銀機在二樓機房', '2026-11-02 03:20:00+00', now())
-ON CONFLICT ("clientCode") DO UPDATE
-SET "name" = EXCLUDED."name", "nameEn" = EXCLUDED."nameEn",
-    "company" = EXCLUDED."company", "chainCode" = EXCLUDED."chainCode",
-    "address" = EXCLUDED."address", "contact" = EXCLUDED."contact",
-    "tel" = EXCLUDED."tel", "fax" = EXCLUDED."fax", "email" = EXCLUDED."email",
+ON CONFLICT ("shopCode") DO UPDATE
+SET "clientCode" = EXCLUDED."clientCode", "name" = EXCLUDED."name",
+    "nameEn" = EXCLUDED."nameEn", "address" = EXCLUDED."address",
+    "contact" = EXCLUDED."contact", "tel" = EXCLUDED."tel",
     "region" = EXCLUDED."region", "lat" = EXCLUDED."lat", "lng" = EXCLUDED."lng",
     "maActive" = EXCLUDED."maActive",
-    "warrantyStart" = EXCLUDED."warrantyStart", "warrantyEnd" = EXCLUDED."warrantyEnd",
     "broadbandCompany" = EXCLUDED."broadbandCompany", "broadbandExpiry" = EXCLUDED."broadbandExpiry",
     "fixedIp" = EXCLUDED."fixedIp", "currentIp" = EXCLUDED."currentIp",
     "remoteMethod1" = EXCLUDED."remoteMethod1", "remotePort1" = EXCLUDED."remotePort1",
@@ -51,6 +83,11 @@ SET "name" = EXCLUDED."name", "nameEn" = EXCLUDED."nameEn",
     "remoteContact" = EXCLUDED."remoteContact", "remoteRemark" = EXCLUDED."remoteRemark",
     "remoteUpdatedAt" = EXCLUDED."remoteUpdatedAt",
     "updatedAt" = now();
+
+-- 迁移时按旧 company 回填的临时客户（CL-xxxx）在门店重新指向正式客户后清理
+DELETE FROM "li_client" c
+WHERE c."clientCode" LIKE 'CL-%'
+  AND NOT EXISTS (SELECT 1 FROM "li_shop" s WHERE s."clientCode" = c."clientCode");
 
 INSERT INTO "li_job" (
   "jobId", "jobNo", "type", "status", "staffJobStatus", "priority", "problem",
@@ -60,10 +97,10 @@ INSERT INTO "li_job" (
 VALUES
   ('J2026-90001', '2612-90001', 'FIELD_SUPPORT', 'OPEN', 'PENDING', 'URGENT',
    '收銀機無法開機，螢幕黑屏', '人工及零件', '客戶反映早上開始',
-   '2026-12-20 02:00:00+00', NULL, 'S001', 'C001', now(), now()),
+   '2026-12-20 02:00:00+00', NULL, 'S001', 'SH001', now(), now()),
   ('J2026-90002', '2612-90002', 'FIELD_SUPPORT', 'OPEN', 'PENDING', 'NORMAL',
    '廚房印機漏紙', '只包人工', NULL, NULL,
-   '2026-12-16 08:00:00+00', 'S001', 'C002', now(), now())
+   '2026-12-16 08:00:00+00', 'S001', 'SH002', now(), now())
 ON CONFLICT ("jobId") DO NOTHING;
 
 -- 发号器只向前推进，绝不回拨（回拨会导致 jobId 主键冲突 → 409000）
@@ -94,28 +131,28 @@ SET "nameZh" = EXCLUDED."nameZh", "nameEn" = EXCLUDED."nameEn",
     "equipmentTypeCode" = EXCLUDED."equipmentTypeCode",
     "warrantyScope" = EXCLUDED."warrantyScope", "updatedAt" = now();
 
--- 客户登记设备（PRD §4.1 演示数据：C001 四台，含一台 Seito 借机）
+-- 門店登记设备（PRD §4.1 演示数据：S001 四台，含一台 Seito 借机）
 INSERT INTO "li_device" (
   "id", "sn", "shopCode", "modelCode", "warrantyScope", "equipmentStatus",
   "warrantyStart", "warrantyEnd", "location", "installedAt", "updatedAt"
 )
 VALUES
-  ('DEV-C001-01', 'PP975500W003260043', 'C001', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER',
+  ('DEV-SH001-01', 'PP975500W003260043', 'SH001', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER',
    '2026-01-01 00:00:00+00', '2027-12-31 00:00:00+00', '前台收銀位', '2026-01-15 00:00:00+00', now()),
-  ('DEV-C001-02', 'PP975500W003260044', 'C001', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER',
+  ('DEV-SH001-02', 'PP975500W003260044', 'SH001', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER',
    '2026-03-01 00:00:00+00', '2027-02-28 00:00:00+00', '二樓收銀位', '2026-03-10 00:00:00+00', now()),
-  ('DEV-C001-03', 'XD7R005035', 'C001', 'XD7R', 'LABOUR_ONLY', 'CUSTOMER',
+  ('DEV-SH001-03', 'XD7R005035', 'SH001', 'XD7R', 'LABOUR_ONLY', 'CUSTOMER',
    NULL, NULL, '廚房出餐口', '2026-01-15 00:00:00+00', now()),
-  ('DEV-C001-04', 'TMT88001234', 'C001', 'TM-T88', 'PARTS_AND_LABOUR', 'SEITO_EQUIPMENT',
+  ('DEV-SH001-04', 'TMT88001234', 'SH001', 'TM-T88', 'PARTS_AND_LABOUR', 'SEITO_EQUIPMENT',
    NULL, NULL, '前台', '2026-11-01 00:00:00+00', now()),
-  ('DEV-C002-01', 'TMT88005678', 'C002', 'TM-T88', 'LABOUR_ONLY', 'CUSTOMER',
+  ('DEV-SH002-01', 'TMT88005678', 'SH002', 'TM-T88', 'LABOUR_ONLY', 'CUSTOMER',
    NULL, NULL, '收銀台', '2026-05-20 00:00:00+00', now()),
-  ('DEV-C002-02', 'XD7R009999', 'C002', 'XD7R', 'LABOUR_ONLY', 'CUSTOMER',
+  ('DEV-SH002-02', 'XD7R009999', 'SH002', 'XD7R', 'LABOUR_ONLY', 'CUSTOMER',
    NULL, NULL, '廚房', '2026-05-20 00:00:00+00', now()),
-  ('DEV-C003-01', 'PP975500W009999', 'C003', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER',
+  ('DEV-SH003-01', 'PP975500W009999', 'SH003', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER',
    '2026-06-01 00:00:00+00', '2027-05-31 00:00:00+00', '收銀台', '2026-06-05 00:00:00+00', now())
-ON CONFLICT ("id") DO UPDATE
-SET "sn" = EXCLUDED."sn", "shopCode" = EXCLUDED."shopCode",
+ON CONFLICT ("sn") DO UPDATE
+SET "id" = EXCLUDED."id", "shopCode" = EXCLUDED."shopCode",
     "modelCode" = EXCLUDED."modelCode", "warrantyScope" = EXCLUDED."warrantyScope",
     "equipmentStatus" = EXCLUDED."equipmentStatus",
     "warrantyStart" = EXCLUDED."warrantyStart", "warrantyEnd" = EXCLUDED."warrantyEnd",

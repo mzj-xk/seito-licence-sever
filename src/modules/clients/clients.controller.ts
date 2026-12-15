@@ -1,7 +1,6 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
-import type { ClientHardware } from '../hardware/hardware.service.js';
-import { HardwareService } from '../hardware/hardware.service.js';
-import { ListClientHardwareQueryDto } from '../hardware/dto/list-client-hardware-query.dto.js';
+import type { ShopSummary } from '../shops/shops.service.js';
+import { ShopsService } from '../shops/shops.service.js';
 import type { ClientDetail, ClientSummary } from './clients.service.js';
 import { ClientsService } from './clients.service.js';
 import { ClientsQueryDto } from './dto/clients-query.dto.js';
@@ -10,7 +9,7 @@ import { ClientsQueryDto } from './dto/clients-query.dto.js';
 export class ClientsController {
   constructor(
     private readonly clients: ClientsService,
-    private readonly hardware: HardwareService,
+    private readonly shops: ShopsService,
   ) {}
 
   @Get()
@@ -18,18 +17,17 @@ export class ClientsController {
     return this.clients.list(query.kw);
   }
 
-  /** 客户资料页：基本資料 + 保養 + 遠程支援 */
+  /** 客户资料：合约、账单名、连锁 */
   @Get(':clientCode')
   detail(@Param('clientCode') clientCode: string): Promise<ClientDetail> {
     return this.clients.get(clientCode);
   }
 
-  /** PRD P07：客户名下已登记硬件（分类、保养范围、型号、SN） */
-  @Get(':clientCode/hardware')
-  listHardware(
+  /** 客户名下门店 */
+  @Get(':clientCode/shops')
+  listShops(
     @Param('clientCode') clientCode: string,
-    @Query() query: ListClientHardwareQueryDto,
-  ): Promise<ClientHardware> {
-    return this.hardware.listByClient(clientCode, query.limit);
+  ): Promise<{ shops: ShopSummary[] }> {
+    return this.shops.listByClient(clientCode);
   }
 }

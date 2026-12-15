@@ -1,4 +1,4 @@
-import type { Job, Shop, Staff } from '../../generated/prisma/client.js';
+import type { Client, Job, Shop, Staff } from '../../generated/prisma/client.js';
 import {
   bookingStartInMin,
   resolveJobCategory,
@@ -30,6 +30,7 @@ export interface JobDetail {
   jobNo: string;
   category: JobCategory;
   shop: {
+    shopCode: string;
     clientCode: string;
     name: string;
     address: string | null;
@@ -38,6 +39,10 @@ export interface JobDetail {
     region: string;
     lat: number | null;
     lng: number | null;
+  };
+  client: {
+    clientCode: string;
+    name: string;
   };
   assignee: {
     staffId: string;
@@ -58,7 +63,10 @@ export interface JobDetail {
   maintenanceAt: string | null;
 }
 
-export type JobWithRelations = Job & { shop: Shop; assignee: Staff };
+export type JobWithRelations = Job & {
+  shop: Shop & { client: Client };
+  assignee: Staff;
+};
 
 export function toJobDetail(job: JobWithRelations, now: Date): JobDetail {
   return {
@@ -73,6 +81,7 @@ export function toJobDetail(job: JobWithRelations, now: Date): JobDetail {
       now,
     ),
     shop: {
+      shopCode: job.shop.shopCode,
       clientCode: job.shop.clientCode,
       name: job.shop.name,
       address: job.shop.address,
@@ -81,6 +90,10 @@ export function toJobDetail(job: JobWithRelations, now: Date): JobDetail {
       region: job.shop.region,
       lat: job.shop.lat,
       lng: job.shop.lng,
+    },
+    client: {
+      clientCode: job.shop.client.clientCode,
+      name: job.shop.client.nameZh,
     },
     assignee: {
       staffId: job.assignee.staffId,

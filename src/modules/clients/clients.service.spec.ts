@@ -1,39 +1,33 @@
-import type { Shop } from '../../generated/prisma/client.js';
+import type { Client } from '../../generated/prisma/client.js';
 import { ClientNotFoundException } from '../../common/http/business.exception.js';
 import { ErrorCode } from '../../common/http/error-codes.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ClientsService } from './clients.service.js';
 
-const client: Shop = {
+const client: Client = {
   clientCode: 'C001',
-  name: '稻香-尖沙咀店',
-  nameEn: 'Rice Grain Restaurant - Tsim Sha Tsui',
-  company: '稻香集團',
   chainCode: 'TAO-HS',
+  nameZh: '稻香集團',
+  nameEn: 'Rice Grain Group',
+  billName: '稻香集團有限公司',
+  maName: '稻香集團',
+  tel: '+852 2123 4500',
+  fax: '+852 2123 4501',
+  email: 'group@ricegrain.example',
   address: '香港尖沙咀彌敦道63號',
-  contact: '陳生',
-  tel: '+852 2123 4567',
-  fax: '+852 2123 4568',
-  email: 'tst@ricegrain.example',
   region: 'HK',
-  lat: 22.2988,
-  lng: 114.1722,
   maActive: true,
   warrantyStart: new Date('2026-01-01T00:00:00.000Z'),
   warrantyEnd: new Date('2027-12-31T00:00:00.000Z'),
-  broadbandCompany: 'HKT',
-  broadbandExpiry: new Date('2027-03-31T00:00:00.000Z'),
-  fixedIp: true,
-  currentIp: '112.120.34.30',
-  remoteMethod1: 'TeamViewer',
-  remotePort1: 5938,
-  remoteMethod2: 'AnyDesk',
-  remotePort2: 7070,
-  remoteContact: '陳生 / +852 9123 4567',
-  remoteRemark: 'XT800: 9958109',
-  remoteUpdatedAt: new Date('2026-09-23T09:17:13.000Z'),
+  remark: null,
   createdAt: new Date('2026-12-01T00:00:00.000Z'),
   updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+};
+
+const withChain = {
+  ...client,
+  chain: { nameZh: '稻香集團' },
+  _count: { shops: 2 },
 };
 
 describe('ClientsService', () => {
@@ -45,35 +39,38 @@ describe('ClientsService', () => {
     findMany = vi.fn();
     findUnique = vi.fn();
     service = new ClientsService({
-      shop: { findMany, findUnique },
+      client: { findMany, findUnique },
     } as unknown as PrismaService);
   });
 
   describe('list', () => {
-    it('返回客户列表摘要（含已登记设备数）', async () => {
-      findMany.mockResolvedValue([{ ...client, _count: { devices: 3 } }]);
+    it('返回客户列表摘要（含连锁名与门店数）', async () => {
+      findMany.mockResolvedValue([withChain]);
 
       const result = await service.list();
 
       expect(result.clients).toEqual([
         {
           clientCode: 'C001',
-          name: '稻香-尖沙咀店',
-          address: '香港尖沙咀彌敦道63號',
-          contact: '陳生',
-          tel: '+852 2123 4567',
+          name: '稻香集團',
+          nameEn: 'Rice Grain Group',
+          chainCode: 'TAO-HS',
+          chainName: '稻香集團',
+          tel: '+852 2123 4500',
+          email: 'group@ricegrain.example',
           region: 'HK',
-          lat: 22.2988,
-          lng: 114.1722,
           maActive: true,
-          deviceCount: 3,
+          shopCount: 2,
         },
       ]);
       expect(findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: undefined,
           take: 200,
-          include: { _count: { select: { devices: true } } },
+          include: {
+            chain: { select: { nameZh: true } },
+            _count: { select: { shops: true } },
+          },
         }),
       );
     });
@@ -87,7 +84,7 @@ describe('ClientsService', () => {
         expect.objectContaining({
           where: {
             OR: [
-              { name: { contains: '稻香', mode: 'insensitive' } },
+              { nameZh: { contains: '稻香', mode: 'insensitive' } },
               { clientCode: { contains: '稻香', mode: 'insensitive' } },
             ],
           },
@@ -103,41 +100,33 @@ describe('ClientsService', () => {
   });
 
   describe('get', () => {
-    it('返回客户资料：基本資料、保養、遠程支援', async () => {
-      findUnique.mockResolvedValue({ ...client, _count: { devices: 4 } });
+    it('返回客户资料：合约、账单名、连锁', async () => {
+      findUnique.mockResolvedValue(withChain);
 
       const result = await service.get('C001');
 
       expect(result).toMatchObject({
         clientCode: 'C001',
-        name: '稻香-尖沙咀店',
-        nameEn: 'Rice Grain Restaurant - Tsim Sha Tsui',
-        company: '稻香集團',
+        name: '稻香集團',
+        nameEn: 'Rice Grain Group',
         chainCode: 'TAO-HS',
-        fax: '+852 2123 4568',
-        email: 'tst@ricegrain.example',
+        chainName: '稻香集團',
+        billName: '稻香集團有限公司',
+        maName: '稻香集團',
+        fax: '+852 2123 4501',
+        email: 'group@ricegrain.example',
         maActive: true,
-        deviceCount: 4,
+        shopCount: 2,
         warrantyStart: '2026-01-01T00:00:00.000Z',
         warrantyEnd: '2027-12-31T00:00:00.000Z',
-        remote: {
-          broadbandCompany: 'HKT',
-          broadbandExpiry: '2027-03-31T00:00:00.000Z',
-          fixedIp: true,
-          currentIp: '112.120.34.30',
-          method1: 'TeamViewer',
-          port1: 5938,
-          method2: 'AnyDesk',
-          port2: 7070,
-          contact: '陳生 / +852 9123 4567',
-          remark: 'XT800: 9958109',
-          updatedAt: '2026-09-23T09:17:13.000Z',
-        },
       });
       expect(findUnique).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { clientCode: 'C001' },
-          include: { _count: { select: { devices: true } } },
+          include: {
+            chain: { select: { nameZh: true } },
+            _count: { select: { shops: true } },
+          },
         }),
       );
     });

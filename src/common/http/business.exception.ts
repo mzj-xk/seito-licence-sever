@@ -35,6 +35,16 @@ export class ClientNotFoundException extends BusinessException {
   }
 }
 
+export class ShopNotFoundException extends BusinessException {
+  constructor(shopCode: string) {
+    super(
+      HttpStatus.NOT_FOUND,
+      ErrorCode.SHOP_NOT_FOUND,
+      `Shop ${shopCode} not found`,
+    );
+  }
+}
+
 export class HardwareNotFoundException extends BusinessException {
   constructor(sn: string) {
     super(

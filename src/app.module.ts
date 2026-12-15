@@ -12,6 +12,7 @@ import { ClientsModule } from './modules/clients/clients.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { ModelsModule } from './modules/models/models.module.js';
 import { PartsModule } from './modules/parts/parts.module.js';
+import { ShopsModule } from './modules/shops/shops.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
 import { UploadsModule } from './modules/uploads/uploads.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -35,6 +36,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     }),
     PrismaModule,
     ClientsModule,
+    ShopsModule,
     JobsModule,
     StaffModule,
     PartsModule,

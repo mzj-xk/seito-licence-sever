@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 
-export class ListClientHardwareQueryDto {
+export class ListShopHardwareQueryDto {
   /** 单次最多返回多少台设备（默认 100，上限 200） */
   @IsOptional()
   @Type(() => Number)

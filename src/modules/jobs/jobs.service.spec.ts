@@ -1,7 +1,7 @@
-import type { Job, Shop, Staff } from '../../generated/prisma/client.js';
+import type { Client, Job, Shop, Staff } from '../../generated/prisma/client.js';
 import {
   JobNotFoundException,
-  ClientNotFoundException,
+  ShopNotFoundException,
   StaffNotFoundException,
 } from '../../common/http/business.exception.js';
 import { ErrorCode } from '../../common/http/error-codes.js';
@@ -10,23 +10,38 @@ import type { JobWithRelations } from './job-detail.js';
 import { JobsGateway } from './jobs.gateway.js';
 import { JobsService } from './jobs.service.js';
 
+const client: Client = {
+  clientCode: 'C001',
+  chainCode: null,
+  nameZh: '稻香集團',
+  nameEn: null,
+  billName: null,
+  maName: null,
+  tel: null,
+  fax: null,
+  email: null,
+  address: null,
+  region: 'HK',
+  maActive: true,
+  warrantyStart: null,
+  warrantyEnd: null,
+  remark: null,
+  createdAt: new Date('2026-12-01T00:00:00.000Z'),
+  updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+};
+
 const shop: Shop = {
+  shopCode: 'SH001',
   clientCode: 'C001',
   name: '稻香-尖沙咀店',
   nameEn: null,
-  company: null,
-  chainCode: null,
   address: '香港尖沙咀彌敦道63號',
   contact: '陳生',
   tel: '+852 2123 4567',
-  fax: null,
-  email: null,
   region: 'HK',
   lat: 22.2988,
   lng: 114.1722,
   maActive: true,
-  warrantyStart: null,
-  warrantyEnd: null,
   broadbandCompany: null,
   broadbandExpiry: null,
   fixedIp: false,
@@ -68,12 +83,18 @@ const job: Job = {
   maintenanceAt: null,
   expectedArriveAt: null,
   assigneeId: 'S001',
-  shopCode: 'C001',
+  shopCode: 'SH001',
   createdAt: new Date('2026-12-15T01:00:00.000Z'),
   updatedAt: new Date('2026-12-15T01:00:00.000Z'),
 };
 
-const jobWithRelations: JobWithRelations = { ...job, shop, assignee: staff };
+const shopWithClient = { ...shop, client };
+
+const jobWithRelations: JobWithRelations = {
+  ...job,
+  shop: shopWithClient,
+  assignee: staff,
+};
 
 function createPrismaMock() {
   return {
@@ -105,7 +126,7 @@ describe('JobsService', () => {
 
   describe('create', () => {
     const dto = {
-      shopCode: 'C001',
+      shopCode: 'SH001',
       assigneeId: 'S001',
       problem: '收銀機無法開機',
     };
@@ -118,7 +139,7 @@ describe('JobsService', () => {
         ...job,
         jobId: 'J2026-1024',
         jobNo: '2612-01024',
-        shop,
+        shop: shopWithClient,
         assignee: staff,
       });
 
@@ -137,9 +158,9 @@ describe('JobsService', () => {
             type: 'FIELD_SUPPORT',
             priority: 'NORMAL',
             assigneeId: 'S001',
-            shopCode: 'C001',
+            shopCode: 'SH001',
           }),
-          include: { shop: true, assignee: true },
+          include: { shop: { include: { client: true } }, assignee: true },
         }),
       );
 
@@ -168,7 +189,7 @@ describe('JobsService', () => {
         ...job,
         jobId: 'J2026-1024',
         jobNo: '2612-01024',
-        shop,
+        shop: shopWithClient,
         assignee: staff,
       });
 
@@ -189,14 +210,14 @@ describe('JobsService', () => {
       expect(serialized).not.toContain('已轉派');
     });
 
-    it('客户不存在时抛 ClientNotFoundException', async () => {
+    it('门店不存在时抛 ShopNotFoundException', async () => {
       prisma.shop.findUnique.mockResolvedValue(null);
 
       await expect(service.create(dto, 'trace-1')).rejects.toMatchObject({
-        code: ErrorCode.CLIENT_NOT_FOUND,
+        code: ErrorCode.SHOP_NOT_FOUND,
       });
       await expect(service.create(dto, 'trace-1')).rejects.toBeInstanceOf(
-        ClientNotFoundException,
+        ShopNotFoundException,
       );
     });
 
@@ -316,6 +337,7 @@ describe('JobsService', () => {
 
       expect(result.jobId).toBe('J2026-1001');
       expect(result.shop.name).toBe('稻香-尖沙咀店');
+      expect(result.client.name).toBe('稻香集團');
       expect(result.assignee.name).toBe('陳大文');
       expect(result.distanceHintM).toBeNull();
     });

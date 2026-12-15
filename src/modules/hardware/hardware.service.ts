@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
-  ClientNotFoundException,
   HardwareNotFoundException,
+  ShopNotFoundException,
 } from '../../common/http/business.exception.js';
 import type {
   EquipmentStatus,
@@ -35,12 +35,17 @@ export interface HardwareItem {
 }
 
 export interface ClientHardware {
-  client: { clientCode: string; name: string };
+  shop: {
+    shopCode: string;
+    name: string;
+    client: { clientCode: string; name: string };
+  };
   hardware: HardwareItem[];
 }
 
-/** PRD P08：扫 SN 反查设备，附带当前所属客户 */
+/** PRD P08：扫 SN 反查设备，附带门店与客户 */
 export interface HardwareDetail extends HardwareItem {
+  shop: { shopCode: string; name: string };
   client: { clientCode: string; name: string };
 }
 
@@ -102,28 +107,42 @@ function toHardwareItem(device: DeviceRow): HardwareItem {
 export class HardwareService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** PRD P07：客户名下已登记设备 */
-  async listByClient(
-    clientCode: string,
+  /** PRD P07：门店名下已登记设备 */
+  async listByShop(
+    shopCode: string,
     limit: number = DEFAULT_LIMIT,
   ): Promise<ClientHardware> {
-    const client = await this.prisma.shop.findUnique({
-      where: { clientCode },
-      select: { clientCode: true, name: true },
+    const shop = await this.prisma.shop.findUnique({
+      where: { shopCode },
+      select: {
+        shopCode: true,
+        name: true,
+        client: { select: { clientCode: true, nameZh: true } },
+      },
     });
 
-    if (!client) {
-      throw new ClientNotFoundException(clientCode);
+    if (!shop) {
+      throw new ShopNotFoundException(shopCode);
     }
 
     const devices = await this.prisma.device.findMany({
-      where: { shopCode: clientCode },
+      where: { shopCode },
       orderBy: [{ equipmentStatus: 'asc' }, { sn: 'asc' }],
       take: limit,
       select: HARDWARE_SELECT,
     });
 
-    return { client, hardware: devices.map(toHardwareItem) };
+    return {
+      shop: {
+        shopCode: shop.shopCode,
+        name: shop.name,
+        client: {
+          clientCode: shop.client.clientCode,
+          name: shop.client.nameZh,
+        },
+      },
+      hardware: devices.map(toHardwareItem),
+    };
   }
 
   /** PRD P08：按 SN 反查设备 */
@@ -132,7 +151,13 @@ export class HardwareService {
       where: { sn },
       select: {
         ...HARDWARE_SELECT,
-        shop: { select: { clientCode: true, name: true } },
+        shop: {
+          select: {
+            shopCode: true,
+            name: true,
+            client: { select: { clientCode: true, nameZh: true } },
+          },
+        },
       },
     });
 
@@ -142,6 +167,13 @@ export class HardwareService {
 
     const { shop, ...hardware } = device;
 
-    return { ...toHardwareItem(hardware), client: shop };
+    return {
+      ...toHardwareItem(hardware),
+      shop: { shopCode: shop.shopCode, name: shop.name },
+      client: {
+        clientCode: shop.client.clientCode,
+        name: shop.client.nameZh,
+      },
+    };
   }
 }

@@ -81,8 +81,10 @@ test/                       # e2e 测试
 | 表 | 说明 |
 | --- | --- |
 | `li_staff` | 员工（现场支援工程师），`staffId` 如 `S001` |
-| `li_shop` | 店铺，`clientCode` 如 `C001`，含 WGS-84 坐标与 `maActive`（是否有保养合约） |
-| `li_job` | 工单，`jobId` 如 `J2026-1024`、`jobNo` 如 `2612-01024`，由序列 `li_job_seq` 发号 |
+| `li_chain` | 连锁线，`code` 如 `TAO-HS` |
+| `li_client` | 客户 / 服务主体（旧版 `li_client.type = Office`），`clientCode` 如 `C001`，含合约、账单名、连锁 |
+| `li_shop` | 门店（旧版 `li_client.type = Shop`），`shopCode` 如 `SH001`、`clientCode` 指向客户，含 WGS-84 坐标、`maActive` 与远程支援 |
+| `li_job` | 工单，`jobId` 如 `J2026-1024`、`jobNo` 如 `2612-01024`，`shopCode` 指向门店，由序列 `li_job_seq` 发号 |
 | `li_model` | 硬件型号（`code` 如 `TM-T88`，中/英名、品牌） |
 | `li_part` | 零件主档：中/英名、`stock`/`minStock`/`maxStock`、`price`/`cost`/`maxDiscount` + `currency`、`iconUrl`、状态与软删除 |
 | `li_part_model` | 零件 ↔ 型号 合用关系（复合主键，双向可查） |
@@ -106,10 +108,13 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | GET | `/api/jobs/today?staffId=S001` | 今日 Call 列表（`status=OPEN` ∧ `type=FIELD_SUPPORT`，`staffId` 可选） |
 | GET | `/api/jobs/{jobId}` | 工单详情 |
 | PATCH | `/api/jobs/{jobId}/status` | 更改工单状态，body `{ "status": "COMPLETED" }`；成功后推送 `job.updated` |
-| GET | `/api/clients?kw=` | 客户列表（按名称/编码模糊搜索，最多 200 条，含已登记设备数），供后台下拉选择 |
-| GET | `/api/clients/{clientCode}` | 客户资料页（基本資料、保養、遠程支援） |
-| GET | `/api/clients/{clientCode}/hardware?limit=100` | 客户已登记硬件（PRD §4.1：分类、保养范围、型号、SN） |
-| GET | `/api/hardware/by-sn/{sn}` | 按 SN 反查设备（PRD §4.2，含所属客户） |
+| GET | `/api/clients?kw=` | 客户列表（按名称/编码模糊搜索，最多 200 条，含连锁名与门店数） |
+| GET | `/api/clients/{clientCode}` | 客户资料（基本資料、合约、账单名） |
+| GET | `/api/clients/{clientCode}/shops` | 客户名下门店 |
+| GET | `/api/shops?kw=` | 全部门店（名称/编码模糊搜索，最多 200 条），供新建工单下拉选择 |
+| GET | `/api/shops/{shopCode}` | 门店资料（地址、联系人、保养状态、远程支援） |
+| GET | `/api/shops/{shopCode}/hardware?limit=100` | 门店已登记硬件（PRD §4.1：分类、保养范围、型号、SN） |
+| GET | `/api/hardware/by-sn/{sn}` | 按 SN 反查设备（PRD §4.2，含门店与客户） |
 | GET | `/api/staff` | 在职员工列表（最多 200 条），供后台下拉选择 |
 | GET | `/api/models` | 硬件型号列表 |
 | GET | `/api/models/{modelCode}/parts?kw=&sort=min_stock_desc` | 某型号的合用零件（PRD §4.4） |
@@ -179,7 +184,8 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | `404100` | 404 | 工单不存在 | `GET /jobs/{jobId}`、状态变更 | 已用 |
 | `404101` | 404 | 硬件 SN 不存在 | `GET /hardware/by-sn/{sn}` | 已用 |
 | `404102` | 404 | 维修单不存在 | `/records/{srNo}` | 预留 |
-| `404103` | 404 | 客户不存在 | `POST /jobs`、`GET /clients/{clientCode}`、`GET /clients/{clientCode}/hardware` | 已用 |
+| `404103` | 404 | 客户不存在 | `GET /clients/{clientCode}`、`GET /clients/{clientCode}/shops` | 已用 |
+| `404107` | 404 | 门店不存在 | `GET /shops/{shopCode}`、`GET /shops/{shopCode}/hardware`、`POST /jobs` | 已用 |
 | `404104` | 404 | 员工不存在 | `POST /jobs` 校验 | 已用 |
 | `404105` | 404 | 零件不存在 | `/parts` 查询、更新、删除 | 已用 |
 | `404106` | 404 | 型号不存在 | `/parts` 的 `modelCodes`、`/models/{code}/parts` | 已用 |
@@ -264,7 +270,7 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 
 | 类别 | 覆盖路由 | 额度 |
 | --- | --- | --- |
-| 读 | `GET /jobs*`、`/parts*`、`/models*`、`/shops`、`/staff` | `RATE_LIMIT_LIMIT`（默认 120/分钟） |
+| 读 | `GET /jobs*`、`/parts*`、`/models*`、`/clients*`、`/shops*`、`/staff` | `RATE_LIMIT_LIMIT`（默认 120/分钟） |
 | 写 | `POST /jobs`、`PATCH /jobs/:id/status`、parts 的 POST/PATCH/DELETE | 30/分钟（`@Throttle` 覆盖） |
 | 上传 | `POST /uploads` | 10/分钟（`@Throttle` 覆盖） |
 | 探针 | `GET /api` | 豁免（`@SkipThrottle`） |

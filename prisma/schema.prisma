@@ -27,31 +27,67 @@ model Staff {
   @@map("li_staff")
 }
 
-/// 店舖（客戶門店）
-model Shop {
-  clientCode String   @id
-  /// 名檔（中）
-  name       String
-  /// 名檔（英）
+/// 連鎖線（旧版 li_client.chain_code / li_client_chain）
+model Chain {
+  code      String   @id @db.VarChar(16)
+  nameZh    String   @db.VarChar(200)
+  nameEn    String?  @db.VarChar(200)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  clients Client[]
+
+  @@map("li_chain")
+}
+
+/// 客戶 / 服務主體（旧版 li_client.type = Office）
+model Client {
+  clientCode String   @id @db.VarChar(32)
+  chainCode  String?  @db.VarChar(16)
+  /// 名檔（中 / 英）
+  nameZh     String   @db.VarChar(200)
   nameEn     String?  @db.VarChar(200)
-  /// 所屬公司 / 連鎖
-  company    String?  @db.VarChar(200)
-  chainCode  String?  @db.VarChar(50)
-  address    String?
-  contact    String?
+  /// 賬單名稱 / 保養合約名稱
+  billName   String?  @db.VarChar(200)
+  maName     String?  @db.VarChar(200)
   tel        String?
   fax        String?  @db.VarChar(30)
   email      String?  @db.VarChar(100)
+  address    String?
+  region     Region   @default(HK)
+  /// 保養合約（服務主體層）
+  maActive      Boolean   @default(true)
+  warrantyStart DateTime?
+  warrantyEnd   DateTime?
+  remark        String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  chain Chain? @relation(fields: [chainCode], references: [code])
+  shops Shop[]
+
+  @@index([chainCode])
+  @@map("li_client")
+}
+
+/// 門店（旧版 li_client.type = Shop，office_code 指回服務主體）
+model Shop {
+  shopCode   String   @id @db.VarChar(32)
+  clientCode String   @db.VarChar(32)
+  /// 名檔（中 / 英）
+  name       String   @db.VarChar(200)
+  nameEn     String?  @db.VarChar(200)
+  address    String?
+  contact    String?
+  tel        String?
   region     Region   @default(HK)
   /// WGS-84
   lat        Float?
   lng        Float?
-  /// 是否有保養合約；false → 「沒有保養客戶」分類
+  /// 是否在保養範圍內；false → 「沒有保養客戶」分類
   maActive   Boolean  @default(true)
-  warrantyStart DateTime?
-  warrantyEnd   DateTime?
 
-  /// 遠程支援資料（旧版 li_client 的 remote_* 字段）
+  /// 遠程支援資料（旧版 li_client 的 remote_* 字段；每店不同）
   broadbandCompany String?   @db.VarChar(100)
   broadbandExpiry  DateTime?
   fixedIp          Boolean   @default(false)
@@ -67,9 +103,11 @@ model Shop {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
+  client  Client @relation(fields: [clientCode], references: [clientCode])
   jobs    Job[]
   devices Device[]
 
+  @@index([clientCode])
   @@map("li_shop")
 }
 
@@ -107,7 +145,7 @@ model Device {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
-  shop  Shop  @relation(fields: [shopCode], references: [clientCode])
+  shop  Shop  @relation(fields: [shopCode], references: [shopCode])
   model Model @relation(fields: [modelCode], references: [code])
 
   @@index([shopCode])
@@ -134,7 +172,7 @@ model Job {
   updatedAt        DateTime       @updatedAt
 
   assignee Staff @relation(fields: [assigneeId], references: [staffId])
-  shop     Shop  @relation(fields: [shopCode], references: [clientCode])
+  shop     Shop  @relation(fields: [shopCode], references: [shopCode])
 
   @@index([assigneeId, status, type])
   @@index([expectedArriveAt])

@@ -37,7 +37,7 @@
 | 400xxx | 请求错误 | `400100` 参数校验失败、`400101` opId 格式非法 |
 | 401xxx | 认证/会话 | `401100` token 失效、`401101` `SESSION_REVOKED`（他机登入互踢）、`401102` `SESSION_EXPIRED`（02:00） |
 | 403xxx | 权限/业务禁止 | `403100` 通用禁止、`403101` `GEOFENCE_REJECT`（>100m）、`403102` 工单状态不允许该操作 |
-| 404xxx | 不存在 | `404000` 资源不存在（通用）、`404100` 工单、`404101` SN、`404102` SR 单、`404103` 客户、`404104` 员工、`404105` 零件、`404106` 型号 |
+| 404xxx | 不存在 | `404000` 资源不存在（通用）、`404100` 工单、`404101` SN、`404102` SR 单、`404103` 客户、`404104` 员工、`404105` 零件、`404106` 型号、`404107` 门店 |
 | 409xxx | 冲突 | `409000` 通用冲突（唯一约束/外键）、`409100` 幂等冲突（同 opId 不同 payload）、`409101` 零件编号已存在 |
 | 413xxx | 上传体积 | `413100` 文件超过限制（5MB） |
 | 415xxx | 上传类型 | `415100` 不支持的文件类型（仅 png/jpeg/webp/gif） |
@@ -123,8 +123,9 @@ refresh 入参 `{refreshToken, deviceId}`，返回新 `accessToken+expiresAt`；
 {
   "jobId": "J2026-01024", "jobNo": "2610-01024",
   "category": "urgent"|"booked_today"|"no_ma"|"booked_future"|"normal", // 5色分类，服务端定
-  "shop": { "clientCode":"C001","name":"稻香-尖沙咀店","address":"...",
+  "shop": { "shopCode":"SH001","clientCode":"C001","name":"稻香-尖沙咀店","address":"...",
             "contact":"陳生","tel":"...","region":"HK","lat":22.3,"lng":114.1 },
+  "client": { "clientCode":"C001","name":"稻香集團" },
   "problem": "...", "createdAt": "...",
   "expectedArriveAt": "2026-11-08T16:00:00.000Z" | null,  // 预订时间；无则 null，前端留空
   "bookingStartInMin": 45 | null,                          // ≤60 时供冲突警告
@@ -143,75 +144,98 @@ refresh 入参 `{refreshToken, deviceId}`，返回新 `accessToken+expiresAt`；
 
 depart/arrive/submit 等写操作一律走 `/sync/batch`（在线时 batch 立即发，等价直发）。
 
-## 6. 客户与查询 `/clients` `/hardware` `/parts`
+## 6. 客户 / 门店与查询 `/clients` `/shops` `/hardware` `/parts`
 
-> 术语：**客户（client）** 是 Seito POS 軟硬體服務的簽約對象（旧版 `li_client`）；
-> 旧文档/旧代码里的「店舖」同指此对象。
+> 术语（三层模型，对应旧版 `li_client.type = Office/Shop` + `office_code`）：
+> **客户 / 服务主体（Client）** = 签约、账单、保养合同；**门店（Shop）** = 地址、设备、工单、远程接入；**连锁（Chain）** = 分组。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/clients?kw=` | 客户列表（名称/编码模糊搜索，含已登记设备数） |
-| GET | `/clients/{clientCode}` | 客户资料页：基本資料、保養、遠程支援 |
-| GET | `/clients/{clientCode}/hardware?limit=100` | P07 硬件卡片：分类、保养范围标签、型号、SN |
+| GET | `/clients?kw=` | 客户列表（名称/编码模糊搜索，含连锁名与门店数） |
+| GET | `/clients/{clientCode}` | 客户资料：基本資料、合约、账单名 |
+| GET | `/clients/{clientCode}/shops` | 客户名下门店 |
+| GET | `/shops?kw=` | 全部门店（名称/编码模糊搜索，新建工单下拉用） |
+| GET | `/shops/{shopCode}` | 门店资料：地址、联系人、保养状态、远程支援 |
+| GET | `/shops/{shopCode}/hardware?limit=100` | P07 硬件卡片：分类、保养范围标签、型号、SN |
 | GET | `/hardware/by-sn/{sn}` | P08 扫 SN 反查设备（型号/状态含 `SEITO_EQUIPMENT`） |
 | GET | `/hardware/{sn}/records?limit=5` | P08 最近 5 次维修（未实现） |
 | GET | `/records/{srNo}` | P09/P26 维修单 READ ONLY 详情（5 问题栏等） |
-| GET | `/clients/{clientCode}/records?type=SR\|RM&limit=10` | P11 客户历史 |
+| GET | `/shops/{shopCode}/records?type=SR\|RM&limit=10` | P11 门店历史 |
 | GET | `/models/{modelId}/parts?kw=&sort=min_stock_desc` | P10 零件搜索（中/英名即时筛选服务端做） |
 
-### 6.1 `GET /clients/{clientCode}/hardware`
+### 6.1 `GET /clients/{clientCode}`
 
-`limit` 默认 100、上限 200；客户不存在返回 `404` + `404103`。
-
-```jsonc
-{
-  "code": 200000, "message": "OK", "traceId": "...", "timestamp": "...",
-  "data": {
-    "client": { "clientCode": "C001", "name": "稻香-尖沙咀店" },
-    "hardware": [{
-      "id": "DEV-C001-01",
-      "sn": "PP975500W003260043",
-      "model": { "code": "PP-9755W", "nameZh": "15.6 吋輕觸電腦",
-                 "nameEn": "FEC PP-9755W 15.6-inch Terminal", "brand": "FEC" },
-      "equipmentType": { "code": "TOUCH_PC", "nameZh": "輕觸電腦", "nameEn": "Touch Terminal" },
-      "warrantyScope": "PARTS_AND_LABOUR" | "LABOUR_ONLY",
-      "equipmentStatus": "CUSTOMER" | "SEITO_EQUIPMENT",
-      "warrantyEnd": "2027-12-31T00:00:00.000Z" | null,
-      "location": "前台收銀位" | null
-    }]
-  }
-}
-```
-
-### 6.2 `GET /clients/{clientCode}`
-
-客户资料页数据（对应旧版 `li_client` 的基本資料 / 保養 / 遠程資料）。客户不存在返回 `404` + `404103`。
+客户 / 服务主体资料；不存在返回 `404` + `404103`。
 
 ```jsonc
 {
-  "clientCode": "C001", "name": "稻香-尖沙咀店",
-  "nameEn": "Rice Grain Restaurant - Tsim Sha Tsui",
-  "company": "稻香集團", "chainCode": "TAO-HS",
-  "address": "…", "contact": "陳生", "tel": "+852 2123 4567",
-  "fax": "+852 2123 4568", "email": "tst@ricegrain.example",
-  "region": "HK", "lat": 22.2988, "lng": 114.1722,
-  "maActive": true, "deviceCount": 4,
+  "clientCode": "C001", "name": "稻香集團", "nameEn": "Rice Grain Group",
+  "chainCode": "TAO-HS", "chainName": "稻香集團",
+  "billName": "稻香集團有限公司", "maName": "稻香集團",
+  "tel": "+852 2123 4500", "fax": "+852 2123 4501", "email": "group@ricegrain.example",
+  "address": "香港尖沙咀彌敦道63號", "region": "HK",
+  "maActive": true, "shopCount": 2,
   "warrantyStart": "2026-01-01T00:00:00.000Z", "warrantyEnd": "2027-12-31T00:00:00.000Z",
-  "remote": {
-    "broadbandCompany": "HKT", "broadbandExpiry": "2027-03-31T00:00:00.000Z",
-    "fixedIp": true, "currentIp": "112.120.34.30",
-    "method1": "TeamViewer", "port1": 5938,
-    "method2": "AnyDesk", "port2": 7070,
-    "contact": "陳生 / +852 9123 4567",
-    "remark": "XT800: 9958109\ntv: …", "updatedAt": "2026-09-23T09:17:13.000Z"
-  },
-  "createdAt": "…", "updatedAt": "…"
+  "remark": null, "createdAt": "…", "updatedAt": "…"
 }
 ```
 
-### 6.3 `GET /hardware/by-sn/{sn}`
+### 6.2 `GET /clients/{clientCode}/shops`
 
-返回单台设备（同 6.1 的 `hardware[]` 元素）并附带 `client`；SN 不存在返回 `404` + `404101`。
+```jsonc
+{
+  "shops": [{
+    "shopCode": "SH001", "clientCode": "C001",
+    "name": "稻香-尖沙咀店", "nameEn": "Rice Grain Restaurant - Tsim Sha Tsui",
+    "address": "…", "contact": "陳生", "tel": "+852 2123 4567",
+    "region": "HK", "maActive": true
+  }]
+}
+```
+
+### 6.3 `GET /shops/{shopCode}`
+
+门店资料；不存在返回 `404` + `404107`。
+
+```jsonc
+{
+  "shopCode": "SH001", "clientCode": "C001",
+  "name": "稻香-尖沙咀店", "nameEn": "…", "address": "…", "contact": "陳生",
+  "tel": "+852 2123 4567", "region": "HK", "maActive": true,
+  "client": { "clientCode": "C001", "name": "稻香集團" },
+  "lat": 22.2988, "lng": 114.1722,
+  "broadbandCompany": "HKT", "broadbandExpiry": "2027-03-31T00:00:00.000Z",
+  "fixedIp": true, "currentIp": "112.120.34.30",
+  "method1": "TeamViewer", "port1": 5938, "method2": "AnyDesk", "port2": 7070,
+  "remoteContact": "陳生 / +852 9123 4567", "remoteRemark": "…",
+  "remoteUpdatedAt": "2026-09-23T09:17:13.000Z", "createdAt": "…", "updatedAt": "…"
+}
+```
+
+### 6.4 `GET /shops/{shopCode}/hardware`
+
+`limit` 默认 100、上限 200；门店不存在返回 `404` + `404107`。
+
+```jsonc
+{
+  "shop": { "shopCode": "SH001", "name": "稻香-尖沙咀店",
+            "client": { "clientCode": "C001", "name": "稻香集團" } },
+  "hardware": [{
+    "id": "DEV-SH001-01", "sn": "PP975500W003260043",
+    "model": { "code": "PP-9755W", "nameZh": "15.6 吋輕觸電腦",
+               "nameEn": "FEC PP-9755W 15.6-inch Terminal", "brand": "FEC" },
+    "equipmentType": { "code": "TOUCH_PC", "nameZh": "輕觸電腦", "nameEn": "Touch Terminal" },
+    "warrantyScope": "PARTS_AND_LABOUR" | "LABOUR_ONLY",
+    "equipmentStatus": "CUSTOMER" | "SEITO_EQUIPMENT",
+    "warrantyEnd": "2027-12-31T00:00:00.000Z" | null,
+    "location": "前台收銀位" | null
+  }]
+}
+```
+
+### 6.5 `GET /hardware/by-sn/{sn}`
+
+返回单台设备并附带 `shop` 与 `client`；SN 不存在返回 `404` + `404101`。
 
 ## 7. 维修单 `/records` `/photos`
 
