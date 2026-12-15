@@ -29,8 +29,12 @@ VALUES
    '2026-12-16 08:00:00+00', 'S001', 'C002', now(), now())
 ON CONFLICT ("jobId") DO NOTHING;
 
--- 发号器从 1000 起，避免与示例工单编号冲突
-SELECT setval('li_job_seq', 1000, true);
+-- 发号器只向前推进，绝不回拨（回拨会导致 jobId 主键冲突 → 409000）
+SELECT setval(
+  'li_job_seq',
+  GREATEST((SELECT last_value FROM li_job_seq), 1000),
+  true
+);
 
 -- 型号与零件（PRD §4.4 演示数据）
 INSERT INTO "li_model" ("code", "nameZh", "nameEn", "brand", "updatedAt")
