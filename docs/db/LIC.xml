@@ -1,0 +1,626 @@
+
+<database version="001">
+    <table name="li_client" key_name="li_client_pkey">
+        <field name="code" type="char" length="6" key="1" >
+        </field>
+        <field name="office_code" type="varchar" length="6" >
+        </field>
+        <field name="chain_code" type="varchar" length="50">
+        </field>
+        <field name="name1" type="varchar" length="200">
+        </field>
+        <field name="name2" type="varchar" length="200">
+        </field>
+        <field name="bill_name" type="varchar" length="200">
+        </field>
+        <field name="ma_name" type="varchar" length="200">
+        </field>
+        <field name="tel" type="varchar" length="30">
+        </field>
+        <field name="fax" type="varchar" length="20">
+        </field>
+        <field name="email" type="varchar" length="60">
+        </field>
+        <field name="type" type="char" length="1">
+        </field>
+        <field name="status" type="char" length="1">
+        </field>
+        <field name="br_code" type="varchar" length="30">
+        </field>
+        <field name="br_expire_date" type="date">
+        </field>
+        <field name="handled_by" type="varchar" length="200">
+        </field>
+        <field name="start_use_date" type="date">
+        </field>
+        <field name="closed_date" type="date">
+        </field>
+        <field name="expected_close_date" type="date">
+        </field>
+        <field name="system_used" type="text">
+        </field>
+        <field name="remarks" type="text">
+        </field>
+        <field name="address1" type="varchar" length="60">
+        </field>
+        <field name="address2" type="varchar" length="60">
+        </field>
+        <field name="address3" type="varchar" length="60">
+        </field>
+        <field name="region" type="varchar" length="3" >
+        </field>
+        <field name="country" type="varchar" length="3" >
+        </field>
+        <field name="zip" type="varchar" length="10">
+        </field>
+        <field name="warranty_num" type="varchar" length="50">
+        </field>
+        <field name="warranty_invoice_no" type="varchar" length="50">
+        </field>
+        <field name="old_warranty_end_date" type="date">
+        </field>
+        <field name="warranty_start_date" type="date">
+        </field>
+        <field name="warranty_end_date" type="date">
+        </field>
+        <field name="warranty_terms" type="text">
+        </field>
+        <field name="warranty_contract_hour" type="double">
+        </field>
+        <field name="warranty_hour_bal" type="double">
+        </field>
+        <field name="warranty_handled_by" type="varchar" length="200">
+        </field>
+        <field name="quotation_num" type="varchar" length="50">
+        </field>
+        <field name="invoice_num" type="varchar" length="50">
+        </field>
+        <field name="salesman" type="varchar" length="200">
+        </field>
+        <field name="project_num" type="varchar" length="20">
+        </field>
+        <field name="projectman" type="varchar" length="200">
+        </field>
+        <field name="install_date" type="date">
+        </field>
+        <field name="use_date" type="date">
+        </field>
+        <field name="hasp_type" type="char" length="5" >
+        </field>
+        <field name="hasp_code" type="char" length="10">
+        </field>
+        <field name="hasp_expiry_date" type="date">
+        </field>
+        <field name="hasp_auto_update" type="boolean" default="false">
+        </field>
+        <field name="software_remarks" type="text">
+        </field>
+        <field name="deposit_receive_date" type="date">
+        </field>
+        <field name="second_payment_receive_date" type="date">
+        </field>
+        <field name="special_approved_by" type="char" length="7">
+        </field>
+        <field name="special_approved_on" type="timestamp">
+        </field>
+        <field name="normal_service_start" type="time">
+        </field>
+        <field name="normal_service_end" type="time">
+        </field>
+        <field name="holiday_service_start" type="time">
+        </field>
+        <field name="holiday_service_end" type="time">
+        </field>
+        <field name="warranty_type" type="char" length="2">
+        </field>
+        <field name="payment_terms" type="char" length="1">
+        </field>
+        <field name="credit_limit" type="double">
+        </field>
+        <field name="bussiness_type" type="char" length="2">
+        </field>
+        <field name="delivery_cod" type="boolean">
+        </field>
+        <field name="receipt_num_deposit" type="varchar" length="20">
+        </field>
+        <field name="receipt_num_2nd_payment" type="varchar" length="20">
+        </field>
+        <field name="allow_add_hardware_serial" type="boolean">
+        </field>
+        <field name="project_remark" type="text">
+        </field>
+<!--        <field name="warranty_grace_period" type="int2">
+        </field>-->
+        <field name="last_warranty_type" type="char" length="2">
+        </field>
+        <field name="job_count_service" type="boolean">
+        </field>
+        <field name="on_site_job_count_bal" type="int2">
+        </field>
+        <field name="remote_job_count_bal" type="int2">
+        </field>
+        <field name="on_site_job_count" type="int4">
+        </field>
+        <field name="remote_job_count" type="int4">
+        </field>
+        <field name="web_login_alias" type="varchar" length="20" unique="1">
+        </field>
+        <field name="web_report_period" type="char" length="1">
+        </field>
+        <field name="warranty_remark" type="text">
+        </field>
+        <field name="broadband_company" type="char" length="3" >
+        </field>
+        <field name="broadband_expiry" type="date">
+        </field>
+        <field name="remote_method1" type="char" length="3" >
+        </field>
+        <field name="remote_method1_port" type="int4">
+        </field>
+        <field name="remote_method2" type="char" length="3" >
+        </field>
+        <field name="remote_method2_port" type="int4">
+        </field>
+        <field name="fix_ip" type="boolean">
+        </field>
+        <field name="remote_contact" type="varchar" length="100">
+        </field>
+        <field name="remote_remark" type="text">
+        </field>
+        <field name="mtr_station_1" type="int2">
+        </field>
+        <field name="mtr_station_2" type="int2">
+        </field>
+        <field name="light_rail_station" type="int2">
+        </field>
+        <field name="stop_service" type="boolean" default="false">
+        </field>
+        <field name="delivery_cod_date" type="date">
+        </field>
+        <field name="project_type" type="char" length="3" >
+        </field>
+        <field name="bussiness_partner_code" type="varchar" length="10">
+        </field>
+        <field name="damage_rank" type="double">
+        </field>
+        <field name="sms_alias" type="varchar" length="20">
+        </field>
+        <field name="check_octopus" type="boolean" default="false">
+        </field>
+        <field name="bill_location" type="char" length="2">
+        </field>
+        <field name="licence_code" type="char" length="7">
+        </field>
+        <field name="monitor_passkey" type="varchar" length="50">
+        </field>
+        <field name="allow_register" type="boolean" default="false">
+        </field>
+        <field name="allow_connect" type="boolean" default="false">
+        </field>
+        <field name="contact_date" type="date">
+        </field>
+        <field name="stop_service_remark" type="text">
+        </field>
+        <field name="hasp_count_as_five" type="boolean" default="false">
+        </field>
+        <field name="license_limit" type="int2" default="1">
+        </field>
+        <field name="loan_license_default_periods" type="int4" default="30">
+        </field>
+        <field name="grace_period_per_call" type="boolean">
+        </field>
+        <field name="grace_period" type="int2">
+        </field>
+        <field name="force_subscription_check" type="boolean">
+        </field>
+    </table>
+    <table name="li_client_software" key_name="li_client_software_pkey">
+        <field name="client_code" type="char" length="6" key="1"  ref_table="li_client"  ref_field="code" parent_key="true">
+        </field>
+        <field name="model_code" type="varchar" length="16" key="1"  ref_table="li_model"  ref_field="code" >
+        </field>
+        <field name="version" type="varchar" length="20" key="1" >
+        </field>
+        <field name="licence_code" type="char" length="7" key="1" >
+        </field>
+        <field name="add_code" type="char" length="8" key="1" >
+        </field>
+        <field name="max_user" type="int2">
+        </field>
+        <field name="qty" type="int2">
+        </field>
+        <field name="delivered_qty" type="int2">
+        </field>
+        <field name="maintenance_qty" type="int2">
+        </field>
+        <field name="extend_by_client_warranty" type="boolean">
+        </field>
+        <field name="start_use_date" type="date">
+        </field>
+        <field name="warranty_start_date" type="date">
+        </field>
+        <field name="warranty_end_date" type="date">
+        </field>
+        <field name="warranty_type" type="char" length="2">
+        </field>
+        <field name="verify" type="boolean">
+        </field>
+        <field name="remark" type="text">
+        </field>
+        <field name="end_use_date" type="date">
+        </field>
+        <field name="grace_periods" type="int2">
+        </field>
+    </table>
+    <table name="li_model" key_name="li_model_pkey">
+        <field name="code" type="varchar" length="16" key="1" >
+        </field>
+        <field name="desc1" type="varchar" length="200">
+        </field>
+        <field name="desc2" type="varchar" length="200">
+        </field>
+        <field name="brand_code" type="varchar" length="10">
+        </field>
+        <field name="equipment_type_code" type="varchar" length="16" ref_table="li_equipment_type"  ref_field="code" >
+        </field>
+        <field name="version" type="varchar" length="20">
+        </field>
+        <field name="stock" type="int2">
+        </field>
+        <field name="start_date" type="date">
+        </field>
+        <field name="discontinue_date" type="date">
+        </field>
+        <field name="min_stock" type="int2">
+        </field>
+        <field name="max_stock" type="int2">
+        </field>
+        <field name="active_level" type="int2">
+        </field>
+        <field name="remarks" type="text">
+        </field>
+        <field name="warranty_month" type="int2">
+        </field>
+        <field name="large_file_name" type="varchar" length="200">
+        </field>
+        <field name="small_file_name" type="varchar" length="200">
+        </field>
+        <field name="standard_selling_price" type="double">
+        </field>
+        <field name="max_discount" type="double">
+        </field>
+        <field name="warranty_start_equal_start_use" type="boolean">
+        </field>
+        <field name="need_rfid" type="boolean">
+        </field>
+        <field name="reserve_stock" type="int2">
+        </field>
+        <field name="onloan_stock" type="int2">
+        </field>
+        <field name="require_serial" type="boolean">
+        </field>
+        <field name="inhouse_stock" type="int2">
+        </field>
+        <field name="demo_unit" type="boolean">
+        </field>
+        <field name="power_consumption" type="int2">
+        </field>
+        <field name="dimension_height" type="int2">
+        </field>
+        <field name="dimension_width" type="int2">
+        </field>
+        <field name="dimension_depth" type="int2">
+        </field>
+        <field name="required_height" type="int2">
+        </field>
+        <field name="required_width" type="int2">
+        </field>
+        <field name="required_depth" type="int2">
+        </field>
+        <field name="power_count" type="int2">
+        </field>
+        <field name="utp_count" type="int2">
+        </field>
+        <field name="project_remarks" type="text">
+        </field>
+        <field name="damage_rank" type="double">
+        </field>
+        <field name="verify_by" type="char" length="7">
+        </field>
+        <field name="verify_on" type="timestamp">
+        </field>
+        <field name="not_use_in_new_ref" type="boolean">
+        </field>
+        <field name="delivery_points" type="double">
+        </field>
+        <field name="pm_points" type="double">
+        </field>
+        <field name="inhouse_points" type="double">
+        </field>
+        <field name="seito_module" type="int2">
+        </field>
+        <field name="ma_labour_only" type="double">
+        </field>
+        <field name="ma_labour_part" type="double">
+        </field>
+        <field name="ma_gift" type="boolean">
+        </field>
+        <field name="ma_remark" type="text">
+        </field>
+    </table>
+    <table name="li_equipment_type" key_name="li_equipment_type_pkey">
+        <field name="code" type="varchar" length="16" key="1" >
+        </field>
+        <field name="type" type="char" length="2">
+        </field>
+        <field name="desc1" type="varchar" length="200">
+        </field>
+        <field name="desc2" type="varchar" length="200">
+        </field>
+        <field name="remarks" type="text">
+        </field>
+        <field name="initial_char" type="char" length="1">
+        </field>
+        <field name="loan_license_avaiable" type="boolean">  
+        </field>
+    </table>
+    <table name="li_client_register" key_name="li_client_register_pkey">
+        <field name="client_code" type="char" length="6" ref_table="li_client" ref_field="code" key="1">
+        </field>
+        <field name="license_id" type="varchar" length="50" key="1">
+        </field>
+        <field name="hardware_id" type="varchar" length="20">
+        </field>
+        <field name="created_datetime" type="timestamp">
+        </field>
+        <field name="last_modifited_datetime" type="timestamp">
+        </field>
+        <field name="registered_datetime" type="timestamp">
+        </field>
+        <field name="license_content" type="text">
+        </field>
+        <field name="allow_temp_license" type="boolean" default="false">
+        </field>
+        <field name="suspend" type="boolean" default="false">
+        </field>
+    </table> 
+    <table name="li_client_register_loan_type" key_name="li_client_register_loan_type_pkey">
+        <field name="code" type="char" length="5" key="1">
+        </field>
+        <field name="type_desc" type="varchar" length="50">
+        </field>
+        <field name="offline_action" type="boolean" default="false">
+        </field>
+    </table>
+    <table name="li_client_register_loan" key_name="li_client_register_loan_pkey">
+        <field name="license_id" type="varchar" length="50" key="1">
+        </field>
+        <field name="client_code" type="char" length="6" ref_table="li_client" ref_field="code">
+        </field>
+        <field name="hardware_id" type="varchar" length="20">
+        </field>
+        <field name="created_datetime" type="timestamp">
+        </field>
+        <field name="last_modifited_datetime" type="timestamp">
+        </field>
+        <field name="registered_datetime" type="timestamp">
+        </field>
+        <field name="license_content" type="text">
+        </field>
+        <field name="allow_temp_license" type="boolean" default="false">
+        </field>
+        <field name="suspend" type="boolean" default="false">
+        </field>
+        <field name="hardware_desc" type="varchar" length="250">
+        </field>
+        <field name="loan_type" type="char" length="5" ref_table="li_client_register_loan_type" ref_field="code">
+        </field>
+    </table>  
+    <table name="li_client_register_log">
+        <field name="client_code" type="char" length="6">
+        </field>
+        <field name="license_id" type="varchar" length="50">
+        </field>
+        <field name="hardware_id" type="varchar" length="20">
+        </field>
+        <field name="created_datetime" type="timestamp">
+        </field>
+        <field name="username" type="varchar" length="250">
+        </field>
+        <field name="action" type="char" length="4" enum_type="actionType">
+        </field>
+        <field name="alert" type="boolean" default="false">
+        </field>
+        <field name="extra_info" type="text">
+        </field>
+        <enum name="actionType">
+            <element name="REGISTER" code="REGR">
+            </element>
+            <element name="UNREGISTER" code="UNRE">
+            </element>
+            <element name="LOAN" code="LOAN">
+            </element>
+            <element name="RETURN" code="RETU">
+            </element>
+        </enum>
+    </table>
+    <table name="li_client_register_hardware">
+        <field name="hardware_id" type="varchar" length="20" key="1">
+        </field>
+        <field name="suspend" type="boolean" default="false">
+        </field>
+    </table>
+    <table name="mn_api_user" key_name="mn_api_user_pkey">
+        <field name="staff" type="char" length="7" key="1" >
+        </field>
+        <field name="username" type="varchar" length="60">
+        </field>
+        <field name="password" type="text">
+        </field>
+        <field name="suspended" type="boolean">
+        </field>
+    </table>
+    <table name="mn_staff" key_name="mn_staff_pk">
+        <field name="code" type="char" length="7" key="1">
+        </field>
+        <field name="password" type="text">
+        </field>
+        <field name="name1" type="varchar" length="60">
+        </field>
+        <field name="name2" type="varchar" length="60">
+        </field>
+        <field name="birth" type="varchar" length="10">
+        </field>
+        <field name="sex" type="char" length="1">
+        </field>
+        <field name="id" type="text">
+        </field>
+        <field name="tel1" type="varchar" length="20">
+        </field>
+        <field name="tel2" type="varchar" length="20">
+        </field>
+        <field name="add1_1" type="varchar" length="60">
+        </field>
+        <field name="add1_2" type="varchar" length="60">
+        </field>
+        <field name="add1_3" type="varchar" length="60">
+        </field>
+        <field name="region1" type="char" length="3">
+        </field>
+        <field name="zip1" type="varchar" length="10">
+        </field>
+        <field name="add2_1" type="varchar" length="60">
+        </field>
+        <field name="add2_2" type="varchar" length="60">
+        </field>
+        <field name="add2_3" type="varchar" length="60">
+        </field>
+        <field name="region2" type="char" length="3">
+        </field>
+        <field name="zip2" type="varchar" length="10">
+        </field>
+        <field name="country" type="char" length="3">
+        </field>
+        <field name="contract" type="varchar" length="10">
+        </field>
+        <field name="e_contact" type="varchar" length="20">
+        </field>
+        <field name="e_tel" type="varchar" length="20">
+        </field>
+        <field name="email" type="varchar" length="60">
+        </field>
+        <field name="outlet" type="char" length="5">
+        </field>
+        <field name="dept" type="char" length="3">
+        </field>
+        <field name="post" type="char" length="3">
+        </field>
+        <field name="salary_type" type="varchar" length="4">
+        </field>
+        <field name="salary" type="double">
+        </field>
+        <field name="hour_rate" type="double">
+        </field>
+        <field name="in_date" type="date">
+        </field>
+        <field name="in_outlet" type="char" length="5">
+        </field>
+        <field name="in_dept" type="char" length="3">
+        </field>
+        <field name="in_post" type="char" length="3">
+        </field>
+        <field name="in_salary" type="double">
+        </field>
+        <field name="status" type="char" length="1">
+        </field>
+        <field name="status_datetime" type="timestamp">
+        </field>
+        <field name="education" type="text">
+        </field>
+        <field name="bank_acc" type="varchar" length="20">
+        </field>
+        <field name="mpf_number" type="varchar" length="20">
+        </field>
+        <field name="year_leave" type="double">
+        </field>
+        <field name="month_leave" type="double">
+        </field>
+        <field name="tips_part" type="double">
+        </field>
+        <field name="double_pay" type="double">
+        </field>
+        <field name="bonus" type="double">
+        </field>
+        <field name="allowance1" type="double">
+        </field>
+        <field name="allowance2" type="double">
+        </field>
+        <field name="allowance3" type="double">
+        </field>
+        <field name="intro" type="varchar" length="20">
+        </field>
+        <field name="remark1" type="text">
+        </field>
+        <field name="remark2" type="text">
+        </field>
+        <field name="remark3" type="text">
+        </field>
+        <field name="last_job1" type="varchar" length="20">
+        </field>
+        <field name="last_job2" type="varchar" length="20">
+        </field>
+        <field name="card_code" type="varchar" length="12">
+        </field>
+        <field name="active_from_date" type="date">
+        </field>
+        <field name="active_to_date" type="date">
+        </field>
+        <field name="free_quota_def" type="double"/>
+        <field name="free_quota_type" type="char" length="1"/>
+        <field name="last_reset_date" type="date"/>
+        <field name="job_title" type="varchar" length="100">
+        </field>
+        <field name="marital_status" type="char" length="2">
+        </field>
+        <field name="probat_end_date" type="date">
+        </field>
+        <field name="general_hour" type="boolean">
+        </field>
+        <field name="sat_type" type="char" length="2">
+        </field>
+        <field name="al_balance" type="double"/>
+        <field name="ot_balance" type="double"/>
+        <field name="travelling" type="varchar" length="60">
+        </field>
+        <field name="birthday" type="date">
+        </field>
+        <field name="halfday_al_bal" type="int2"/>
+        <field name="sms_tel" type="varchar" length="20">
+        </field>
+        <field name="halfday_ot_bal" type="int2"/>
+        <field name="office_location" type="char" length="2">
+        </field>
+        <field name="home_to_office_time" type="int2"/>
+        <field name="home_to_office_fare" type="double"/>
+        <field name="office_to_home_time" type="int2"/>
+        <field name="office_to_home_fare" type="double"/>
+        <field name="duty_start_time" type="time"></field>
+        <field name="check_lapse_hour" type="boolean"></field>	
+        <field name="short_name" type="varchar" length="60"></field>
+        <field name="travel_insurance_expiry_date" type="date"></field>
+        <field name="team" type="char" length="3"></field>	
+        <field name="view_io" type="boolean"></field>	
+    </table>
+    <table name="li_brand" key_name="li_brand_pkey">
+        <field name="code" type="varchar" length="10" key="1" >
+        </field>
+        <field name="desc1" type="varchar" length="200">
+        </field>
+        <field name="desc2" type="varchar" length="200">
+        </field>
+        <field name="suppliers" type="varchar" length="200">
+        </field>
+        <field name="remarks" type="text">
+        </field>
+    </table>
+</database>
