@@ -1,0 +1,210 @@
+# 03 - API 契约（licence-mobile-api ↔ App）
+
+> **App 只依赖本契约，不依赖后端实现语言。**
+> 目标：接口稳定到可让 App 与后端并行开发。
+
+## 1. 基本约定
+
+| 项 | 约定 |
+|---|---|
+| Base URL | `API_BASE_URL`（`--dart-define`）；debug 默认 `http://10.0.2.2:3000/api`（Android 模拟器）/ `http://localhost:3000/api`（iOS） |
+| JSON 字段 | camelCase |
+| 时间 | ISO 8601 UTC（`2026-12-14T02:00:00.000Z`）；业务展示按门店时区换算 |
+| 认证 | `Authorization: Bearer <accessToken>`；`X-Device-Id: <deviceUuid>` |
+| Content-Type | `application/json`（相片上传用 `multipart/form-data`） |
+| 追踪 | 响应头 `X-Trace-Id` + body `traceId`，错误日志必填 |
+
+### 1.1 统一响应信封
+
+```json
+{
+  "code": 200000,
+  "message": "OK",
+  "data": { },
+  "traceId": "0b9c7f3e-...",
+  "timestamp": "2026-12-14T02:00:00.000Z"
+}
+```
+
+- `code` 是唯一判断依据：`200000 ≤ code < 300000` 成功；`message` 是开发者英文说明，**不直接显示给用户**
+- 用户可见错误文案由 App 按 `code` 映射 ARB
+
+### 1.2 错误码段
+
+| 段 | 含义 | 例 |
+|---|---|---|
+| 200xxx | 成功 | `200000` OK |
+| 400xxx | 请求错误 | `400100` 参数校验失败、`400101` opId 重复格式非法 |
+| 401xxx | 认证/会话 | `401100` token 失效、`401101` `SESSION_REVOKED`（他机登入互踢）、`401102` `SESSION_EXPIRED`（02:00） |
+| 403xxx | 权限/业务禁止 | `403100` 工单已转派非本人、`403101` `GEOFENCE_REJECT`（>100m）、`403102` 工单状态不允许该操作 |
+| 404xxx | 不存在 | `404100` 工单、`404101` SN、`404102` SR 单 |
+| 409xxx | 冲突 | `409100` 幂等冲突（同 opId 不同 payload） |
+| 500xxx | 服务端 | `500100` 通用 |
+
+## 2. 认证与会话 `/auth`
+
+### POST /auth/login
+Entra `idToken` 换 App session。**幂等**：同 device 重复登录返回当前有效 session。
+
+```jsonc
+// req
+{ "idToken": "eyJ...", "deviceId": "uuid", "deviceName": "Pixel 8", "platform": "android", "appVersion": "1.0.0" }
+// res.data
+{
+  "accessToken": "...", "refreshToken": "...",
+  "expiresAt": "2026-12-15T02:00:00.000Z",   // 恒为次日02:00(HKT)
+  "staff": { "staffId": "S001", "name": "陳大文", "nameEn": "Frankie Chan",
+             "position": "現場支援工程師", "initials": "FC" }
+}
+```
+
+副作用：吊销该 staff 在其他 deviceId 的 session（单设备互踢）。
+
+### POST /auth/logout　/　POST /auth/refresh
+refresh 入参 `{refreshToken, deviceId}`，返回新 `accessToken+expiresAt`；refresh 不重置 02:00 边界。
+
+## 3. 设备与推送 `/devices`
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/devices/push-token` | `{deviceId, channel: "fcm"\|"unipush", token, region}` 幂等 upsert |
+| DELETE | `/devices/push-token` | 登出时清理 |
+
+## 4. 离线同步 `/sync`
+
+### GET /sync/snapshot?since=<iso8601>
+早班/手动「同步」拉取离线工作所需全部数据；`since` 增量，无参全量。
+
+```jsonc
+// res.data
+{
+  "serverTime": "...",
+  "jobs": [ /* Job 全量，见 §5.1 */ ],
+  "dicts": {
+    "problemSets": [ { "code": "PS01", "descZh": "...", "descEn": "..." } ],
+    "problemCauses": [ ... ],
+    "feeTypes": [ "NON_MA_CLIENT","NON_MA_HOUR","TRANSPORT","LOAN","OTHER" ]
+  },
+  "shops": [ { "clientCode": "...", "name": "...", "region": "HK"|"MO"|"CN",
+               "lat": 22.3, "lng": 114.1 } ]   // 坐标恒为 WGS-84
+}
+```
+
+### POST /sync/batch —— outbox 批量补传
+
+```jsonc
+// req
+{ "deviceId": "uuid", "operations": [
+  { "opId": "uuid-1", "type": "job.depart",  "clientTs": "...", "payload": {"jobId":"J1"} },
+  { "opId": "uuid-2", "type": "job.arrive",  "clientTs": "...", "payload": {"jobId":"J1","lat":22.3,"lng":114.1,"accuracyM":18} },
+  { "opId": "uuid-3", "type": "record.submit","clientTs": "...", "payload": { /* §7.1 record payload */ } }
+]}
+// res.data.results —— 逐条对应，顺序处理、独立成败
+[ { "opId": "uuid-1", "code": 200000 },
+  { "opId": "uuid-2", "code": 200000 },
+  { "opId": "uuid-3", "code": 403101, "message": "GEOFENCE_REJECT" } ]
+```
+
+- 服务端按 `opId` 幂等：重发同 opId 返回首次结果；同 opId 不同 payload → `409100`
+- `clientTs` 为事件发生真机时间，落库并标 `offlineReported=true`；服务端不以其越权（仍查围栏/归属）
+
+## 5. 工单 `/jobs`
+
+### 5.1 GET /jobs/today —— 今日 Call 列表
+服务端已过滤：`assignee=当前staff` ∧ `type=現場支援` ∧ `status=open`。
+
+```jsonc
+// res.data.jobs[]（每张卡片的数据）
+{
+  "jobId": "J2026-01024", "jobNo": "2610-01024",
+  "category": "urgent"|"booked_today"|"no_ma"|"booked_future"|"normal", // 5色分类，服务端定
+  "shop": { "clientCode":"C001","name":"稻香-尖沙咀店","address":"...",
+            "contact":"陳生","tel":"...","region":"HK","lat":22.3,"lng":114.1 },
+  "problem": "...", "createdAt": "...",
+  "expectedArriveAt": "2026-11-08T16:00:00.000Z" | null,  // 预订时间；无则 null，前端留空
+  "bookingStartInMin": 45 | null,                          // ≤60 时供冲突警告
+  "myStatus": "pending"|"enRoute"|"onSite"|"repairing"|"awaitingSign"|"completed",
+  "distanceHintM": 320 | null                              // 服务端可算则给，否则前端本地算
+}
+```
+
+### 5.2 其他
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/jobs/{jobId}` | P05 详情（READ ONLY 8 字段 + 保养时间/备注） |
+| GET | `/jobs/{jobId}/depart-check` | 返回 1h 内预订工单冲突列表，供「我現在過去」警告弹窗 |
+| GET | `/orders/recent?limit=10` | P25 已完成 SR 列表（新→旧） |
+
+depart/arrive/submit 等写操作一律走 `/sync/batch`（在线时 batch 立即发，等价直发）。
+
+## 6. 店舖与查询 `/shops` `/parts`
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/shops/{clientCode}/hardware` | P07 硬件卡片：分类、保养范围标签、型号、SN |
+| GET | `/hardware/by-sn/{sn}` | P08 扫 SN 反查设备（型号/状态含 `SEITO_EQUIPMENT`） |
+| GET | `/hardware/{sn}/records?limit=5` | P08 最近 5 次维修 |
+| GET | `/records/{srNo}` | P09/P26 维修单 READ ONLY 详情（5 问题栏等） |
+| GET | `/shops/{clientCode}/records?type=SR\|RM&limit=10` | P11 店舖历史 |
+| GET | `/models/{modelId}/parts?kw=&sort=min_stock_desc` | P10 零件搜索（中/英名即时筛选服务端做） |
+
+## 7. 维修单 `/records` `/photos`
+
+### POST /photos（multipart）
+`{opId, jobId, hwKey, category: machine|before|after|remark, file}` → `res.data.photoId`。
+**幂等** by opId；离线时入 outbox 优先于 record.submit 上传。
+
+### 7.1 record.submit payload（经 /sync/batch）
+
+```jsonc
+{
+  "jobId": "J2026-01024",
+  "deliveryNoteNo": "DN123",                    // 送貨單號碼，可空
+  "hardware": [ {
+    "hwKey": "uuid-本地硬件键",
+    "sn": "XD7R005035", "modelCode": "PP-9755W",
+    "equipmentStatus": "CUSTOMER"|"SEITO_EQUIPMENT",
+    "photos": { "machine": ["p1"], "before": ["p2"], "after": ["p3"], "remark": [] },
+    "problem": { "problem":"...","problemSet":"PS01","problemCause":"...",
+                 "solution":"...","remark":"..." },
+    "parts": [ {"partCode":"PART-001","qty":1} ],
+    "loan":  { "action":"none"|"collect"|"repair"|"replace", "targetSn":"..." } 
+  } ],
+  "fees": [ {"type":"TRANSPORT","amount":1000} ],
+  "signature": { "signerName":"陳先生","signerRole":"店長",
+                 "imagePhotoId":"pSign",                     // 签名图先走 /photos 上传
+                 "signedAt":"...","lat":22.3,"lng":114.1,"accuracyM":20 }
+}
+```
+
+服务端校验顺序：归属(jobStillMine) → 围栏(≤100m) → 幂等 → 生成 SR 号 → 写 `li_service_record` 族表 → `res.data.srNo`。
+
+## 8. 交付 `/delivery`（须在线）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/records/{srNo}/jpg` | 返回 JPG URL（服务端渲染，紧凑排版分页） |
+| POST | `/records/{srNo}/qr` | 签发下载 token，返回 `{qrContent, expiresAt, ttlSec:1800}` |
+| GET | `/download/{token}` | QR 指向地址；exp 校验，过期 410 |
+| POST | `/records/{srNo}/send` | `{channel:"email","to":"..."}`（WhatsApp 走客户端 `whatsapp://`，不经后端） |
+| GET | `/records/{srNo}` | P23「選擇以往維修單」补发数据源 |
+
+## 9. 推送消息格式（FCM data）
+
+```json
+{ "type": "job.created|job.updated|job.deleted|job.reassigned",
+  "jobId": "J2026-01024", "jobNo": "2610-01024", "summary": "已轉派予其他同事", "traceId": "..." }
+```
+
+消息不含客户 PII；App 收到 → invalidate 列表 + 系统通知。
+
+## 10. 客户端映射速查
+
+| 错误码 | App 行为 |
+|---|---|
+| 401101 SESSION_REVOKED | 清 session → P02「登入已失效」页（草稿保留） |
+| 401102 SESSION_EXPIRED | 清 session → P03「02:00」页 |
+| 403101 GEOFENCE_REJECT | op 置 failed；提示返回 100m 内重试 |
+| 403100 工单已转派 | 卡片置灰 removedByServer + 通知 |
+| 409100 | 按服务端返回结果视为已同步 |
