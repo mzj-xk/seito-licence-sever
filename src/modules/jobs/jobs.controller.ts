@@ -10,6 +10,7 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { RequestWithTrace } from '../../common/http/request-with-trace.js';
 import { CreateJobDto } from './dto/create-job.dto.js';
 import { TodayJobsQueryDto } from './dto/today-jobs-query.dto.js';
@@ -22,6 +23,7 @@ export class JobsController {
   constructor(private readonly jobs: JobsService) {}
 
   @Post()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @HttpCode(HttpStatus.CREATED)
   create(
     @Body() dto: CreateJobDto,
@@ -41,6 +43,7 @@ export class JobsController {
   }
 
   @Patch(':jobId/status')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   updateStatus(
     @Param('jobId') jobId: string,

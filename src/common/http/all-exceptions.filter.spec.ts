@@ -29,6 +29,9 @@ function runFilter(exception: unknown): Captured {
       captured.headers[name] = value;
       return this;
     },
+    getHeader(name: string) {
+      return captured.headers[name];
+    },
     json(payload: Record<string, unknown>) {
       captured.body = payload;
       return this;

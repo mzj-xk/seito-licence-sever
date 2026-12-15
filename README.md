@@ -185,7 +185,7 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | `409101` | 409 | 零件编号已存在 | `POST /parts` | 已用 |
 | `413100` | 413 | 上传文件过大（>5MB） | `POST /uploads` | 已用 |
 | `415100` | 415 | 不支持的文件类型 | `POST /uploads` | 已用 |
-| `429100` | 429 | 请求过于频繁 | 限流（未启用） | 预留 |
+| `429100` | 429 | 请求过于频繁 | 触发限流，响应含 `Retry-After` 与 `data.retryAfterSec` | 已用 |
 | `500100` | 500 | 服务端错误 | 未捕获异常 | 已用 |
 
 ### HTTP → 默认业务码（`DEFAULT_CODE_BY_STATUS`）
@@ -244,12 +244,36 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | `NODE_ENV` | `development` | `development` / `test` / `production` |
 | `PORT` | `3000` | HTTP 监听端口 |
 | `DATABASE_URL` | 无（必填） | PostgreSQL 连接串 |
+| `TRUST_PROXY` | `1` | 反向代理层数；决定 `req.ip` 是否可信（直连设 `0`） |
+| `RATE_LIMIT_ENABLED` | `true` | 限流总开关（测试环境设 `false`） |
+| `RATE_LIMIT_TTL_MS` | `60000` | 限流窗口（毫秒） |
+| `RATE_LIMIT_LIMIT` | `120` | 默认额度（读接口），写接口/上传在路由上单独收紧 |
 
 变量在启动时由 `src/config/env.schema.ts` 校验，非法值会直接导致启动失败。配置统一通过 `ConfigService` 读取。
 
 ## 开发约定
 
 完整的后端开发规范见 `.devin/skills/nestjs-backend/SKILL.md`。提交前请确保 `npm run lint`、`npm test`、`npm run build` 全部通过。
+
+## 限流
+
+基于 `@nestjs/throttler`，按 IP + 路由维度计数（**内存存储，单实例有效**）。
+
+| 类别 | 覆盖路由 | 额度 |
+| --- | --- | --- |
+| 读 | `GET /jobs*`、`/parts*`、`/models*`、`/shops`、`/staff` | `RATE_LIMIT_LIMIT`（默认 120/分钟） |
+| 写 | `POST /jobs`、`PATCH /jobs/:id/status`、parts 的 POST/PATCH/DELETE | 30/分钟（`@Throttle` 覆盖） |
+| 上传 | `POST /uploads` | 10/分钟（`@Throttle` 覆盖） |
+| 探针 | `GET /api` | 豁免（`@SkipThrottle`） |
+
+触发限流时返回 `429` + `429100`，响应头带 `Retry-After`，body 的 `data.retryAfterSec` 为剩余秒数。
+
+注意事项：
+
+- **部署在代理后面必须配 `TRUST_PROXY`**，否则 `req.ip` 全是代理 IP，要么全站共用一个桶、要么限流失效。
+- 内存存储重启清零，**多实例各自计数**；上多副本前需换 Redis storage。
+- 静态资源（`/uploads`、`/static`）走 Express 层，不经过 Guard，不在限流范围（由网关兜）。
+- WebSocket 不受 HTTP 限流影响。
 
 ## 种子图片
 

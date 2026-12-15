@@ -7,6 +7,14 @@ export const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().max(65535).default(3000),
   DATABASE_URL: z.string().min(1),
   UPLOAD_DIR: z.string().optional(),
+  /** 反向代理层数：决定 req.ip 是否可信，默认 1（单层 nginx） */
+  TRUST_PROXY: z.coerce.number().int().min(0).default(1),
+  RATE_LIMIT_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  RATE_LIMIT_TTL_MS: z.coerce.number().int().positive().default(60_000),
+  RATE_LIMIT_LIMIT: z.coerce.number().int().positive().default(120),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

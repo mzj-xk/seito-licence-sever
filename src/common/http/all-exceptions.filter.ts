@@ -59,10 +59,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
       );
     }
 
+    const retryAfter = res.getHeader('Retry-After');
+    const details =
+      error.status === HttpStatus.TOO_MANY_REQUESTS && retryAfter !== undefined
+        ? { retryAfterSec: Number(retryAfter) }
+        : error.details;
+
     const body: ApiEnvelope<unknown> = {
       code: error.code,
       message: error.message,
-      data: error.details ?? null,
+      data: details ?? null,
       traceId: req.traceId,
       timestamp: new Date().toISOString(),
     };
@@ -139,6 +145,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
   private sanitizeMessage(message: string, status: number): string {
     if (status === HttpStatus.BAD_REQUEST && /JSON/i.test(message)) {
       return 'Malformed JSON body';
+    }
+
+    if (status === HttpStatus.TOO_MANY_REQUESTS) {
+      return 'Too many requests';
     }
 
     return message;

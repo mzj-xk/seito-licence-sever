@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { CreatePartDto } from './dto/create-part.dto.js';
 import { ListPartsQueryDto } from './dto/list-parts-query.dto.js';
 import { UpdatePartDto } from './dto/update-part.dto.js';
@@ -38,12 +39,14 @@ export class PartsController {
   }
 
   @Post()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @HttpCode(HttpStatus.CREATED)
   create(@Body() dto: CreatePartDto): Promise<PartSummary> {
     return this.parts.create(dto);
   }
 
   @Patch(':code')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   update(
     @Param('code') code: string,
     @Body() dto: UpdatePartDto,
@@ -52,6 +55,7 @@ export class PartsController {
   }
 
   @Delete(':code')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   remove(
     @Param('code') code: string,

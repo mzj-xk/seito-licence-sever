@@ -34,6 +34,7 @@ async function bootstrap(): Promise<void> {
   configureApp(app);
 
   const config = app.get(ConfigService);
+  app.set('trust proxy', config.get<number>('TRUST_PROXY') ?? 1);
   const uploadDir =
     config.get<string>('UPLOAD_DIR') ?? join(process.cwd(), 'uploads');
   app.useStaticAssets(uploadDir, { prefix: '/uploads/' });

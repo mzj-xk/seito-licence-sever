@@ -1,12 +1,16 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
-import { PrismaService } from './../src/prisma/prisma.service.js';
+import type { App } from 'supertest/types.js';
 
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
+// ConfigModule.forRoot 在导入时读取 env，必须先设置再动态导入 AppModule
+process.env.RATE_LIMIT_ENABLED = 'false';
+
+const { AppModule } = await import('./../src/app.module.js');
+const { configureApp } = await import('./../src/app.setup.js');
+const { PrismaService } = await import('./../src/prisma/prisma.service.js');
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
