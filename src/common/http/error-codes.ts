@@ -12,6 +12,7 @@ export const ErrorCode = {
   GEOFENCE_REJECT: 403101,
   JOB_STATE_INVALID: 403102,
 
+  NOT_FOUND: 404000,
   JOB_NOT_FOUND: 404100,
   HARDWARE_NOT_FOUND: 404101,
   SERVICE_RECORD_NOT_FOUND: 404102,
@@ -20,20 +21,29 @@ export const ErrorCode = {
   PART_NOT_FOUND: 404105,
   MODEL_NOT_FOUND: 404106,
 
+  CONFLICT: 409000,
   IDEMPOTENCY_CONFLICT: 409100,
   PART_CODE_CONFLICT: 409101,
+
+  FILE_TOO_LARGE: 413100,
+  UNSUPPORTED_MEDIA_TYPE: 415100,
+  RATE_LIMITED: 429100,
 
   INTERNAL: 500100,
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
+/** HTTP 状态码 → 未具名异常时使用的默认业务码 */
 export const DEFAULT_CODE_BY_STATUS: Readonly<Record<number, number>> = {
   400: ErrorCode.VALIDATION_FAILED,
   401: ErrorCode.UNAUTHORIZED,
   403: ErrorCode.FORBIDDEN,
-  404: ErrorCode.JOB_NOT_FOUND,
-  409: ErrorCode.IDEMPOTENCY_CONFLICT,
-  429: ErrorCode.VALIDATION_FAILED,
+  404: ErrorCode.NOT_FOUND,
+  409: ErrorCode.CONFLICT,
+  413: ErrorCode.FILE_TOO_LARGE,
+  415: ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+  422: ErrorCode.VALIDATION_FAILED,
+  429: ErrorCode.RATE_LIMITED,
   500: ErrorCode.INTERNAL,
 };

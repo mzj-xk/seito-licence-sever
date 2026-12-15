@@ -7,16 +7,39 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { Prisma } from '../../generated/prisma/client.js';
 import type { ApiEnvelope } from './envelope.js';
 import { DEFAULT_CODE_BY_STATUS, ErrorCode } from './error-codes.js';
 import type { RequestWithTrace } from './request-with-trace.js';
 import { TRACE_ID_HEADER } from './trace-id.middleware.js';
 
 interface NormalizedError {
+  status: number;
   code: number;
   message: string;
   details?: unknown;
 }
+
+/** Prisma 已知错误 → HTTP 状态与业务码 */
+const PRISMA_ERRORS: Readonly<
+  Record<string, { status: HttpStatus; code: ErrorCode; message: string }>
+> = {
+  P2002: {
+    status: HttpStatus.CONFLICT,
+    code: ErrorCode.CONFLICT,
+    message: 'Unique constraint violated',
+  },
+  P2003: {
+    status: HttpStatus.CONFLICT,
+    code: ErrorCode.CONFLICT,
+    message: 'Foreign key constraint violated',
+  },
+  P2025: {
+    status: HttpStatus.NOT_FOUND,
+    code: ErrorCode.NOT_FOUND,
+    message: 'Record not found',
+  },
+};
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -27,13 +50,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const res = ctx.getResponse<Response>();
     const req = ctx.getRequest<RequestWithTrace>();
 
-    const status =
-      exception instanceof HttpException
-        ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
-    const error = this.normalize(exception, status);
+    const error = this.normalize(exception);
 
-    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+    if (error.status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
         { traceId: req.traceId, path: req.originalUrl, message: error.message },
         exception instanceof Error ? exception.stack : undefined,
@@ -48,17 +67,26 @@ export class AllExceptionsFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
     };
 
-    res.status(status).header(TRACE_ID_HEADER, req.traceId).json(body);
+    res.status(error.status).header(TRACE_ID_HEADER, req.traceId).json(body);
   }
 
-  private normalize(exception: unknown, status: number): NormalizedError {
-    const fallbackCode = DEFAULT_CODE_BY_STATUS[status] ?? ErrorCode.INTERNAL;
+  private normalize(exception: unknown): NormalizedError {
+    const prismaError = this.normalizePrisma(exception);
+    if (prismaError) {
+      return prismaError;
+    }
 
     if (exception instanceof HttpException) {
+      const status = exception.getStatus();
+      const fallbackCode = DEFAULT_CODE_BY_STATUS[status] ?? ErrorCode.INTERNAL;
       const response = exception.getResponse();
 
       if (typeof response === 'string') {
-        return { code: fallbackCode, message: response };
+        return {
+          status,
+          code: fallbackCode,
+          message: this.sanitizeMessage(response, status),
+        };
       }
 
       const body = response as {
@@ -74,12 +102,45 @@ export class AllExceptionsFilter implements ExceptionFilter {
           : exception.message;
 
       return {
+        status,
         code: typeof body.code === 'number' ? body.code : fallbackCode,
-        message,
+        message: this.sanitizeMessage(message, status),
         details: body.details,
       };
     }
 
-    return { code: ErrorCode.INTERNAL, message: 'Internal server error' };
+    return {
+      status: HttpStatus.INTERNAL_SERVER_ERROR,
+      code: ErrorCode.INTERNAL,
+      message: 'Internal server error',
+    };
+  }
+
+  private normalizePrisma(exception: unknown): NormalizedError | null {
+    if (!(exception instanceof Prisma.PrismaClientKnownRequestError)) {
+      return null;
+    }
+
+    const mapped = PRISMA_ERRORS[exception.code];
+
+    if (!mapped) {
+      return null;
+    }
+
+    return {
+      status: mapped.status,
+      code: mapped.code,
+      message: mapped.message,
+      details: { prismaCode: exception.code },
+    };
+  }
+
+  /** 不把解析器/驱动的内部信息直接暴露给客户端 */
+  private sanitizeMessage(message: string, status: number): string {
+    if (status === HttpStatus.BAD_REQUEST && /JSON/i.test(message)) {
+      return 'Malformed JSON body';
+    }
+
+    return message;
   }
 }

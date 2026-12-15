@@ -36,10 +36,10 @@ describe('AppController (e2e)', () => {
     expect(res.headers['x-trace-id']).toBe(res.body.traceId);
   });
 
-  it('未知路由返回 404 业务码', async () => {
+  it('未知路由返回通用「资源不存在」业务码', async () => {
     const res = await request(app.getHttpServer()).get('/api/nope').expect(404);
 
-    expect(res.body.code).toBe(404100);
+    expect(res.body.code).toBe(404000);
     expect(res.body.data).toBeNull();
   });
 
