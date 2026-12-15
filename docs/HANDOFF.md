@@ -36,7 +36,7 @@ npm run start:dev
 
 | 模块 | 接口 |
 |---|---|
-| 工单 | `POST /api/jobs`、`GET /api/jobs/today?staffId=`、`GET /api/jobs/{jobId}`、`PATCH /api/jobs/{jobId}/status` |
+| 工单 | `POST /api/jobs`、`GET /api/jobs/today?staffId=`、`GET /api/jobs/{jobId}`、`PATCH /api/jobs/{jobId}`（编辑）、`PATCH /api/jobs/{jobId}/status` |
 | 客户/员工 | `GET /api/clients?kw=`（含连锁名与门店数）、`GET /api/clients/{clientCode}`（合约/账单名）、`GET /api/clients/{clientCode}/shops`、`GET /api/staff` |
 | 门店 | `GET /api/shops?kw=`（新建工单下拉）、`GET /api/shops/{shopCode}`（地址/联系人/保养状态/远程支援） |
 | 硬件（P07/P08） | `GET /api/shops/{shopCode}/hardware?limit=100`、`GET /api/hardware/by-sn/{sn}` |
@@ -54,7 +54,7 @@ npm run start:dev
 |---|---|
 | 登录与会话 | 完全没有；`/jobs/today` 用 `staffId` 查询参数代替；WS 全量广播 |
 | `/sync/batch` | 未实现 → App 的出发/到场/签收会抛 `UnsupportedError` |
-| 改单/删单/转派 | 未实现 → 只发 `job.created` / `job.updated`，`deleted/reassigned` 是预留类型 |
+| 删单/转派 | 未实现；编辑已实现并发 `job.updated`，`deleted/reassigned` 仍是预留类型 |
 | 维修单/维修记录 | 未实现；硬件与扫 SN 已实现，`/hardware/{sn}/records`、`/records` 未做（`404102` 已留） |
 | JPG/QR/邮件交付 | 未实现 |
 | FCM 推送 | 未实现（App 侧 `NoopPushGateway`） |

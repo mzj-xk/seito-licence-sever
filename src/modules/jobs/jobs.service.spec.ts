@@ -231,6 +231,83 @@ describe('JobsService', () => {
     });
   });
 
+  describe('update', () => {
+    it('更新字段并推送 job.updated', async () => {
+      prisma.job.findUnique.mockResolvedValue(jobWithRelations);
+      prisma.job.update.mockResolvedValue({
+        ...jobWithRelations,
+        problem: '新問題',
+        maintenanceNote: '已聯絡客戶',
+      });
+
+      const result = await service.update(
+        'J2026-1001',
+        { problem: '新問題', maintenanceNote: '已聯絡客戶' },
+        'trace-3',
+      );
+
+      expect(result.problem).toBe('新問題');
+      expect(prisma.job.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { jobId: 'J2026-1001' },
+          data: { problem: '新問題', maintenanceNote: '已聯絡客戶' },
+        }),
+      );
+      expect(gateway.emitJobEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'job.updated',
+          subject: 'J2026-1001',
+          traceid: 'trace-3',
+        }),
+      );
+    });
+
+    it('清空可空字段时传 null', async () => {
+      prisma.job.findUnique.mockResolvedValue(jobWithRelations);
+      prisma.job.update.mockResolvedValue(jobWithRelations);
+
+      await service.update(
+        'J2026-1001',
+        { expectedArriveAt: null, maintenanceAt: null },
+        'trace-3',
+      );
+
+      expect(prisma.job.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { expectedArriveAt: null, maintenanceAt: null },
+        }),
+      );
+    });
+
+    it('改门店时校验门店存在', async () => {
+      prisma.job.findUnique.mockResolvedValue(jobWithRelations);
+      prisma.shop.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.update('J2026-1001', { shopCode: 'SH999' }, 'trace-3'),
+      ).rejects.toBeInstanceOf(ShopNotFoundException);
+      expect(prisma.job.update).not.toHaveBeenCalled();
+    });
+
+    it('改负责人时校验员工存在', async () => {
+      prisma.job.findUnique.mockResolvedValue(jobWithRelations);
+      prisma.staff.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.update('J2026-1001', { assigneeId: 'S999' }, 'trace-3'),
+      ).rejects.toBeInstanceOf(StaffNotFoundException);
+      expect(prisma.job.update).not.toHaveBeenCalled();
+    });
+
+    it('工单不存在时抛 JobNotFoundException', async () => {
+      prisma.job.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.update('J2026-9999', { problem: 'x' }, 'trace-3'),
+      ).rejects.toBeInstanceOf(JobNotFoundException);
+    });
+  });
+
   describe('updateStatus', () => {
     function mockExisting(status: 'OPEN' | 'COMPLETED' | 'CANCELLED') {
       prisma.job.findUnique.mockResolvedValue({ ...jobWithRelations, status });

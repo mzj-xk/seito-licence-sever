@@ -13,6 +13,7 @@ import {
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { CreateJobDto } from './dto/create-job.dto.js';
+import type { UpdateJobDto } from './dto/update-job.dto.js';
 import { toJobDetail, type JobDetail } from './job-detail.js';
 import { JobEventType, buildJobCloudEvent } from './job-events.js';
 import { hktYearMonth } from './job-category.js';
@@ -108,6 +109,93 @@ export class JobsService {
     }
 
     return toJobDetail(job, new Date());
+  }
+
+  /** 编辑工单：更新可编辑字段并推送 job.updated */
+  async update(
+    jobId: string,
+    dto: UpdateJobDto,
+    traceId: string,
+  ): Promise<JobDetail> {
+    const job = await this.prisma.job.findUnique({
+      where: { jobId },
+      include: { shop: { include: { client: true } }, assignee: true },
+    });
+
+    if (!job) {
+      throw new JobNotFoundException(jobId);
+    }
+
+    if (dto.shopCode !== undefined && dto.shopCode !== job.shopCode) {
+      const shop = await this.prisma.shop.findUnique({
+        where: { shopCode: dto.shopCode },
+        select: { shopCode: true },
+      });
+      if (!shop) {
+        throw new ShopNotFoundException(dto.shopCode);
+      }
+    }
+
+    if (dto.assigneeId !== undefined && dto.assigneeId !== job.assigneeId) {
+      const staff = await this.prisma.staff.findUnique({
+        where: { staffId: dto.assigneeId },
+        select: { staffId: true },
+      });
+      if (!staff) {
+        throw new StaffNotFoundException(dto.assigneeId);
+      }
+    }
+
+    const data: {
+      shopCode?: string;
+      assigneeId?: string;
+      problem?: string;
+      expectedArriveAt?: Date | null;
+      maintenanceType?: string | null;
+      maintenanceNote?: string | null;
+      maintenanceAt?: Date | null;
+      priority?: JobPriority;
+    } = {};
+
+    if (dto.shopCode !== undefined) data.shopCode = dto.shopCode;
+    if (dto.assigneeId !== undefined) data.assigneeId = dto.assigneeId;
+    if (dto.problem !== undefined) data.problem = dto.problem;
+    if (dto.expectedArriveAt !== undefined) {
+      data.expectedArriveAt =
+        dto.expectedArriveAt === null ? null : new Date(dto.expectedArriveAt);
+    }
+    if (dto.maintenanceType !== undefined) {
+      data.maintenanceType = dto.maintenanceType;
+    }
+    if (dto.maintenanceNote !== undefined) {
+      data.maintenanceNote = dto.maintenanceNote;
+    }
+    if (dto.maintenanceAt !== undefined) {
+      data.maintenanceAt =
+        dto.maintenanceAt === null ? null : new Date(dto.maintenanceAt);
+    }
+    if (dto.priority !== undefined) data.priority = dto.priority;
+
+    const updated = await this.prisma.job.update({
+      where: { jobId },
+      data,
+      include: { shop: { include: { client: true } }, assignee: true },
+    });
+
+    const detail = toJobDetail(updated, new Date());
+
+    this.gateway.emitJobEvent(
+      buildJobCloudEvent({
+        type: JobEventType.Updated,
+        jobId: detail.jobId,
+        jobNo: detail.jobNo,
+        assigneeId: detail.assignee.staffId,
+        category: detail.category,
+        traceId,
+      }),
+    );
+
+    return detail;
   }
 
   async updateStatus(

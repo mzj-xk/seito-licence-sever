@@ -134,7 +134,24 @@ refresh 入参 `{refreshToken, deviceId}`，返回新 `accessToken+expiresAt`；
 }
 ```
 
-### 5.2 其他
+### 5.2 编辑工单
+
+`PATCH /jobs/{jobId}`，所有字段可选；传 `null` 表示清空可空字段。成功后推送 `job.updated`（CloudEvents）。
+
+```jsonc
+{
+  "shopCode": "SH001", "assigneeId": "S001",
+  "problem": "…", "expectedArriveAt": "2026-12-20T02:00:00.000Z" | null,
+  "maintenanceType": "人工及零件" | null,
+  "maintenanceNote": "…" | null,
+  "maintenanceAt": "…" | null,
+  "priority": "NORMAL" | "URGENT"
+}
+```
+
+校验：工单不存在 `404100`；门店不存在 `404107`；员工不存在 `404104`。
+
+### 5.3 其他
 
 | 方法 | 路径 | 说明 |
 |---|---|---|

@@ -14,6 +14,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { RequestWithTrace } from '../../common/http/request-with-trace.js';
 import { CreateJobDto } from './dto/create-job.dto.js';
 import { TodayJobsQueryDto } from './dto/today-jobs-query.dto.js';
+import { UpdateJobDto } from './dto/update-job.dto.js';
 import { UpdateJobStatusDto } from './dto/update-job-status.dto.js';
 import type { JobDetail } from './job-detail.js';
 import { JobsService } from './jobs.service.js';
@@ -40,6 +41,18 @@ export class JobsController {
   @Get(':jobId')
   detail(@Param('jobId') jobId: string): Promise<JobDetail> {
     return this.jobs.getDetail(jobId);
+  }
+
+  /** 编辑工单（所有可编辑字段），成功后推送 job.updated */
+  @Patch(':jobId')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  update(
+    @Param('jobId') jobId: string,
+    @Body() dto: UpdateJobDto,
+    @Req() req: RequestWithTrace,
+  ): Promise<JobDetail> {
+    return this.jobs.update(jobId, dto, req.traceId);
   }
 
   @Patch(':jobId/status')

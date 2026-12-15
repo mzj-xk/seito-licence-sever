@@ -107,6 +107,7 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | POST | `/api/jobs` | 新建工单，返回工单详情；创建后通过 WebSocket 推送 `job.created` |
 | GET | `/api/jobs/today?staffId=S001` | 今日 Call 列表（`status=OPEN` ∧ `type=FIELD_SUPPORT`，`staffId` 可选） |
 | GET | `/api/jobs/{jobId}` | 工单详情 |
+| PATCH | `/api/jobs/{jobId}` | 编辑工单（门店/负责人/问题/时间/保养/优先级），成功后推送 `job.updated` |
 | PATCH | `/api/jobs/{jobId}/status` | 更改工单状态，body `{ "status": "COMPLETED" }`；成功后推送 `job.updated` |
 | GET | `/api/clients?kw=` | 客户列表（按名称/编码模糊搜索，最多 200 条，含连锁名与门店数） |
 | GET | `/api/clients/{clientCode}` | 客户资料（基本資料、合约、账单名） |

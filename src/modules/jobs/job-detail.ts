@@ -52,6 +52,7 @@ export interface JobDetail {
     initials: string | null;
   };
   problem: string;
+  priority: string;
   status: string;
   myStatus: MyStatus;
   createdAt: string;
@@ -103,6 +104,7 @@ export function toJobDetail(job: JobWithRelations, now: Date): JobDetail {
       initials: job.assignee.initials,
     },
     problem: job.problem,
+    priority: job.priority,
     status: job.status,
     myStatus:
       MY_STATUS_BY_STAFF_JOB_STATUS[job.staffJobStatus] ?? MyStatus.Pending,
