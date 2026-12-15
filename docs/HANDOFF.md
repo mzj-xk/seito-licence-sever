@@ -89,6 +89,7 @@ npm run start:dev
    - `20261215060000_equipment_types_and_devices`：`li_equipment_type`、`li_device`，`li_model` 加 `equipmentTypeCode` / `warrantyScope`
    - `20261215070000_client_profile_fields`：`li_shop` 加 `nameEn` / `company` / `chainCode` / `fax` / `email` / 保養起止 / `remote*`
    - `20261215080000_client_shop_chain_split`：新增 `li_chain`、`li_client`；`li_shop.clientCode` 改名 `shopCode` 并挂 `clientCode`，公司/连锁/合约字段迁到 `li_client`
+   - `20261215090000_device_detail_fields`：`li_device` 补设备状态、原/现时保养起止与类型、交付/开始使用日期、位置补充与备注（对应旧版 `li_item` + `li_client_hardware`）
    部署前先 `npm run db:deploy`，再 `npm run db:seed`。
 
 ## 7. 已知坑 / 设计取舍

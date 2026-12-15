@@ -131,33 +131,53 @@ SET "nameZh" = EXCLUDED."nameZh", "nameEn" = EXCLUDED."nameEn",
     "equipmentTypeCode" = EXCLUDED."equipmentTypeCode",
     "warrantyScope" = EXCLUDED."warrantyScope", "updatedAt" = now();
 
--- 門店登记设备（PRD §4.1 演示数据：S001 四台，含一台 Seito 借机）
+-- 門店登记设备（PRD §4.1 演示数据：SH001 四台，含一台 Seito 借机）
 INSERT INTO "li_device" (
-  "id", "sn", "shopCode", "modelCode", "warrantyScope", "equipmentStatus",
-  "warrantyStart", "warrantyEnd", "location", "installedAt", "updatedAt"
+  "id", "sn", "shopCode", "modelCode", "warrantyScope", "equipmentStatus", "status",
+  "warrantyStart", "warrantyEnd",
+  "currentWarrantyScope", "currentWarrantyStart", "currentWarrantyEnd",
+  "location", "locationAdditional", "deliveredAt", "startUseDate", "remark", "updatedAt"
 )
 VALUES
-  ('DEV-SH001-01', 'PP975500W003260043', 'SH001', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER',
-   '2026-01-01 00:00:00+00', '2027-12-31 00:00:00+00', '前台收銀位', '2026-01-15 00:00:00+00', now()),
-  ('DEV-SH001-02', 'PP975500W003260044', 'SH001', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER',
-   '2026-03-01 00:00:00+00', '2027-02-28 00:00:00+00', '二樓收銀位', '2026-03-10 00:00:00+00', now()),
-  ('DEV-SH001-03', 'XD7R005035', 'SH001', 'XD7R', 'LABOUR_ONLY', 'CUSTOMER',
-   NULL, NULL, '廚房出餐口', '2026-01-15 00:00:00+00', now()),
-  ('DEV-SH001-04', 'TMT88001234', 'SH001', 'TM-T88', 'PARTS_AND_LABOUR', 'SEITO_EQUIPMENT',
-   NULL, NULL, '前台', '2026-11-01 00:00:00+00', now()),
-  ('DEV-SH002-01', 'TMT88005678', 'SH002', 'TM-T88', 'LABOUR_ONLY', 'CUSTOMER',
-   NULL, NULL, '收銀台', '2026-05-20 00:00:00+00', now()),
-  ('DEV-SH002-02', 'XD7R009999', 'SH002', 'XD7R', 'LABOUR_ONLY', 'CUSTOMER',
-   NULL, NULL, '廚房', '2026-05-20 00:00:00+00', now()),
-  ('DEV-SH003-01', 'PP975500W009999', 'SH003', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER',
-   '2026-06-01 00:00:00+00', '2027-05-31 00:00:00+00', '收銀台', '2026-06-05 00:00:00+00', now())
+  ('DEV-SH001-01', 'PP975500W003260043', 'SH001', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER', 'IN_USE',
+   '2026-01-01 00:00:00+00', '2027-12-31 00:00:00+00',
+   'PARTS_AND_LABOUR', '2026-01-01 00:00:00+00', '2027-12-31 00:00:00+00',
+   '前台收銀位', '收銀台 1 號機', '2026-01-10 00:00:00+00', '2026-01-15 00:00:00+00', NULL, now()),
+  ('DEV-SH001-02', 'PP975500W003260044', 'SH001', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER', 'IN_USE',
+   '2026-03-01 00:00:00+00', '2027-02-28 00:00:00+00',
+   'PARTS_AND_LABOUR', '2026-03-01 00:00:00+00', '2027-02-28 00:00:00+00',
+   '二樓收銀位', '收銀台 2 號機', '2026-03-05 00:00:00+00', '2026-03-10 00:00:00+00', NULL, now()),
+  ('DEV-SH001-03', 'XD7R005035', 'SH001', 'XD7R', 'LABOUR_ONLY', 'CUSTOMER', 'IN_USE',
+   NULL, NULL,
+   'LABOUR_ONLY', NULL, NULL,
+   '廚房出餐口', '廚房 A 區', '2026-01-10 00:00:00+00', '2026-01-15 00:00:00+00', '出餐口第一台', now()),
+  ('DEV-SH001-04', 'TMT88001234', 'SH001', 'TM-T88', 'PARTS_AND_LABOUR', 'SEITO_EQUIPMENT', 'ON_LOAN',
+   NULL, NULL,
+   'PARTS_AND_LABOUR', NULL, NULL,
+   '前台', NULL, '2026-10-25 00:00:00+00', '2026-11-01 00:00:00+00', 'Seito 借機', now()),
+  ('DEV-SH002-01', 'TMT88005678', 'SH002', 'TM-T88', 'LABOUR_ONLY', 'CUSTOMER', 'IN_USE',
+   NULL, NULL,
+   'LABOUR_ONLY', NULL, NULL,
+   '收銀台', NULL, '2026-05-15 00:00:00+00', '2026-05-20 00:00:00+00', NULL, now()),
+  ('DEV-SH002-02', 'XD7R009999', 'SH002', 'XD7R', 'LABOUR_ONLY', 'CUSTOMER', 'UNDER_REPAIR',
+   NULL, NULL,
+   'LABOUR_ONLY', NULL, NULL,
+   '廚房', '廚房 B 區', '2026-05-15 00:00:00+00', '2026-05-20 00:00:00+00', '待維修', now()),
+  ('DEV-SH003-01', 'PP975500W009999', 'SH003', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER', 'IN_USE',
+   '2026-06-01 00:00:00+00', '2027-05-31 00:00:00+00',
+   'PARTS_AND_LABOUR', '2026-06-01 00:00:00+00', '2027-05-31 00:00:00+00',
+   '收銀台', NULL, '2026-05-28 00:00:00+00', '2026-06-05 00:00:00+00', NULL, now())
 ON CONFLICT ("sn") DO UPDATE
 SET "id" = EXCLUDED."id", "shopCode" = EXCLUDED."shopCode",
     "modelCode" = EXCLUDED."modelCode", "warrantyScope" = EXCLUDED."warrantyScope",
-    "equipmentStatus" = EXCLUDED."equipmentStatus",
+    "equipmentStatus" = EXCLUDED."equipmentStatus", "status" = EXCLUDED."status",
     "warrantyStart" = EXCLUDED."warrantyStart", "warrantyEnd" = EXCLUDED."warrantyEnd",
-    "location" = EXCLUDED."location", "installedAt" = EXCLUDED."installedAt",
-    "updatedAt" = now();
+    "currentWarrantyScope" = EXCLUDED."currentWarrantyScope",
+    "currentWarrantyStart" = EXCLUDED."currentWarrantyStart",
+    "currentWarrantyEnd" = EXCLUDED."currentWarrantyEnd",
+    "location" = EXCLUDED."location", "locationAdditional" = EXCLUDED."locationAdditional",
+    "deliveredAt" = EXCLUDED."deliveredAt", "startUseDate" = EXCLUDED."startUseDate",
+    "remark" = EXCLUDED."remark", "updatedAt" = now();
 
 INSERT INTO "li_part" (
   "code", "nameZh", "nameEn", "stock", "minStock", "maxStock",

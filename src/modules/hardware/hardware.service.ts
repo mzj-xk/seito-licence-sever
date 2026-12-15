@@ -4,6 +4,7 @@ import {
   ShopNotFoundException,
 } from '../../common/http/business.exception.js';
 import type {
+  DeviceStatus,
   EquipmentStatus,
   WarrantyScope,
 } from '../../generated/prisma/enums.js';
@@ -28,10 +29,19 @@ export interface HardwareItem {
   sn: string;
   model: HardwareModelSummary;
   equipmentType: EquipmentTypeSummary | null;
-  warrantyScope: WarrantyScope;
   equipmentStatus: EquipmentStatus;
+  status: DeviceStatus;
+  warrantyScope: WarrantyScope;
+  warrantyStart: string | null;
   warrantyEnd: string | null;
+  currentWarrantyScope: WarrantyScope | null;
+  currentWarrantyStart: string | null;
+  currentWarrantyEnd: string | null;
+  deliveredAt: string | null;
+  startUseDate: string | null;
   location: string | null;
+  locationAdditional: string | null;
+  remark: string | null;
 }
 
 export interface ClientHardware {
@@ -52,10 +62,19 @@ export interface HardwareDetail extends HardwareItem {
 interface DeviceRow {
   id: string;
   sn: string;
-  warrantyScope: WarrantyScope;
   equipmentStatus: EquipmentStatus;
+  status: DeviceStatus;
+  warrantyScope: WarrantyScope;
+  warrantyStart: Date | null;
   warrantyEnd: Date | null;
+  currentWarrantyScope: WarrantyScope | null;
+  currentWarrantyStart: Date | null;
+  currentWarrantyEnd: Date | null;
+  deliveredAt: Date | null;
+  startUseDate: Date | null;
   location: string | null;
+  locationAdditional: string | null;
+  remark: string | null;
   model: {
     code: string;
     nameZh: string;
@@ -68,10 +87,19 @@ interface DeviceRow {
 const HARDWARE_SELECT = {
   id: true,
   sn: true,
-  warrantyScope: true,
   equipmentStatus: true,
+  status: true,
+  warrantyScope: true,
+  warrantyStart: true,
   warrantyEnd: true,
+  currentWarrantyScope: true,
+  currentWarrantyStart: true,
+  currentWarrantyEnd: true,
+  deliveredAt: true,
+  startUseDate: true,
   location: true,
+  locationAdditional: true,
+  remark: true,
   model: {
     select: {
       code: true,
@@ -96,10 +124,19 @@ function toHardwareItem(device: DeviceRow): HardwareItem {
       brand: device.model.brand,
     },
     equipmentType: device.model.equipmentType,
-    warrantyScope: device.warrantyScope,
     equipmentStatus: device.equipmentStatus,
+    status: device.status,
+    warrantyScope: device.warrantyScope,
+    warrantyStart: device.warrantyStart?.toISOString() ?? null,
     warrantyEnd: device.warrantyEnd?.toISOString() ?? null,
+    currentWarrantyScope: device.currentWarrantyScope,
+    currentWarrantyStart: device.currentWarrantyStart?.toISOString() ?? null,
+    currentWarrantyEnd: device.currentWarrantyEnd?.toISOString() ?? null,
+    deliveredAt: device.deliveredAt?.toISOString() ?? null,
+    startUseDate: device.startUseDate?.toISOString() ?? null,
     location: device.location,
+    locationAdditional: device.locationAdditional,
+    remark: device.remark,
   };
 }
 

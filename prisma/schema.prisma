@@ -132,16 +132,25 @@ model Device {
   sn              String          @unique @db.VarChar(100)
   shopCode        String
   modelCode       String
-  /// 保养范围：人工及零件 / 只包人工
-  warrantyScope   WarrantyScope
   /// 设备归属：客户设备 / Seito 借机
   equipmentStatus EquipmentStatus @default(CUSTOMER)
+  /// 设备状态：In Use / 停用 / 维修中 / 报废 / 借出
+  status          DeviceStatus    @default(IN_USE)
+  /// 原保养类型与起止
+  warrantyScope   WarrantyScope
   warrantyStart   DateTime?
   warrantyEnd     DateTime?
+  /// 现时保养类型与起止（续保后与原始值不同）
+  currentWarrantyScope WarrantyScope?
+  currentWarrantyStart DateTime?
+  currentWarrantyEnd   DateTime?
   /// 店内位置（P05/P06 到店找机器用）
-  location        String?         @db.VarChar(100)
-  installedAt     DateTime?
-  remark          String?
+  location           String? @db.VarChar(100)
+  locationAdditional String? @db.VarChar(100)
+  /// 交付日期 / 开始使用日期
+  deliveredAt  DateTime?
+  startUseDate DateTime?
+  remark       String?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -220,6 +229,15 @@ enum WarrantyScope {
 enum EquipmentStatus {
   CUSTOMER
   SEITO_EQUIPMENT
+}
+
+/// 设备状态（旧版 li_item.status / ItemStatus）
+enum DeviceStatus {
+  IN_USE
+  IDLE
+  UNDER_REPAIR
+  WRITTEN_OFF
+  ON_LOAN
 }
 
 /// 硬件型号（旧版 li_model 的精简版）

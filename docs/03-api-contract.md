@@ -225,10 +225,21 @@ depart/arrive/submit 等写操作一律走 `/sync/batch`（在线时 batch 立�
     "model": { "code": "PP-9755W", "nameZh": "15.6 吋輕觸電腦",
                "nameEn": "FEC PP-9755W 15.6-inch Terminal", "brand": "FEC" },
     "equipmentType": { "code": "TOUCH_PC", "nameZh": "輕觸電腦", "nameEn": "Touch Terminal" },
-    "warrantyScope": "PARTS_AND_LABOUR" | "LABOUR_ONLY",
     "equipmentStatus": "CUSTOMER" | "SEITO_EQUIPMENT",
+    "status": "IN_USE" | "IDLE" | "UNDER_REPAIR" | "WRITTEN_OFF" | "ON_LOAN",
+    // 原保养
+    "warrantyScope": "PARTS_AND_LABOUR" | "LABOUR_ONLY",
+    "warrantyStart": "2026-01-01T00:00:00.000Z" | null,
     "warrantyEnd": "2027-12-31T00:00:00.000Z" | null,
-    "location": "前台收銀位" | null
+    // 现时保养（续保后与原始值不同）
+    "currentWarrantyScope": "PARTS_AND_LABOUR" | "LABOUR_ONLY" | null,
+    "currentWarrantyStart": "2026-01-01T00:00:00.000Z" | null,
+    "currentWarrantyEnd": "2027-12-31T00:00:00.000Z" | null,
+    "deliveredAt": "2026-01-10T00:00:00.000Z" | null,
+    "startUseDate": "2026-01-15T00:00:00.000Z" | null,
+    "location": "前台收銀位" | null,
+    "locationAdditional": "收銀台 1 號機" | null,
+    "remark": null
   }]
 }
 ```
