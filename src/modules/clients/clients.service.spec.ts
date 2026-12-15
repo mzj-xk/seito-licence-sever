@@ -1,8 +1,8 @@
 import type { Shop } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { ShopsService } from './shops.service.js';
+import { ClientsService } from './clients.service.js';
 
-const shop: Shop = {
+const client: Shop = {
   clientCode: 'C001',
   name: '稻香-尖沙咀店',
   address: '香港尖沙咀彌敦道63號',
@@ -16,23 +16,23 @@ const shop: Shop = {
   updatedAt: new Date('2026-12-01T00:00:00.000Z'),
 };
 
-describe('ShopsService', () => {
+describe('ClientsService', () => {
   let findMany: ReturnType<typeof vi.fn>;
-  let service: ShopsService;
+  let service: ClientsService;
 
   beforeEach(() => {
     findMany = vi.fn();
-    service = new ShopsService({
+    service = new ClientsService({
       shop: { findMany },
     } as unknown as PrismaService);
   });
 
-  it('返回店铺列表摘要', async () => {
-    findMany.mockResolvedValue([shop]);
+  it('返回客户列表摘要（含已登记设备数）', async () => {
+    findMany.mockResolvedValue([{ ...client, _count: { devices: 3 } }]);
 
     const result = await service.list();
 
-    expect(result.shops).toEqual([
+    expect(result.clients).toEqual([
       {
         clientCode: 'C001',
         name: '稻香-尖沙咀店',
@@ -43,10 +43,15 @@ describe('ShopsService', () => {
         lat: 22.2988,
         lng: 114.1722,
         maActive: true,
+        deviceCount: 3,
       },
     ]);
     expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: undefined, take: 200 }),
+      expect.objectContaining({
+        where: undefined,
+        take: 200,
+        include: { _count: { select: { devices: true } } },
+      }),
     );
   });
 
@@ -65,5 +70,11 @@ describe('ShopsService', () => {
         },
       }),
     );
+  });
+
+  it('没有匹配客户时返回空数组', async () => {
+    findMany.mockResolvedValue([]);
+
+    await expect(service.list('不存在')).resolves.toEqual({ clients: [] });
   });
 });

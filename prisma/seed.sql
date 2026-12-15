@@ -36,14 +36,54 @@ SELECT setval(
   true
 );
 
--- 型号与零件（PRD §4.4 演示数据）
-INSERT INTO "li_model" ("code", "nameZh", "nameEn", "brand", "updatedAt")
+-- 设备分类（PRD §4.1：輕觸電腦 / 廳面印機 / 廚房印機）
+INSERT INTO "li_equipment_type" ("code", "nameZh", "nameEn", "sortOrder", "updatedAt")
 VALUES
-  ('PP-9755W', '15.6 吋輕觸電腦', 'FEC PP-9755W 15.6-inch Terminal', 'FEC', now()),
-  ('TM-T88', '熱感票據印機', 'Epson TM-T88 Thermal Printer', 'Epson', now()),
-  ('XD7R', '廚房印機', 'Kitchen Printer XD7R', 'Seito', now())
+  ('TOUCH_PC', '輕觸電腦', 'Touch Terminal', 10, now()),
+  ('HALL_PRINTER', '廳面印機', 'Hall Printer', 20, now()),
+  ('KITCHEN_PRINTER', '廚房印機', 'Kitchen Printer', 30, now())
 ON CONFLICT ("code") DO UPDATE
-SET "nameZh" = EXCLUDED."nameZh", "nameEn" = EXCLUDED."nameEn", "updatedAt" = now();
+SET "nameZh" = EXCLUDED."nameZh", "nameEn" = EXCLUDED."nameEn",
+    "sortOrder" = EXCLUDED."sortOrder", "updatedAt" = now();
+
+-- 型号与零件（PRD §4.4 演示数据）
+INSERT INTO "li_model" ("code", "nameZh", "nameEn", "brand", "equipmentTypeCode", "warrantyScope", "updatedAt")
+VALUES
+  ('PP-9755W', '15.6 吋輕觸電腦', 'FEC PP-9755W 15.6-inch Terminal', 'FEC', 'TOUCH_PC', 'PARTS_AND_LABOUR', now()),
+  ('TM-T88', '熱感票據印機', 'Epson TM-T88 Thermal Printer', 'Epson', 'HALL_PRINTER', 'PARTS_AND_LABOUR', now()),
+  ('XD7R', '廚房印機', 'Kitchen Printer XD7R', 'Seito', 'KITCHEN_PRINTER', 'LABOUR_ONLY', now())
+ON CONFLICT ("code") DO UPDATE
+SET "nameZh" = EXCLUDED."nameZh", "nameEn" = EXCLUDED."nameEn",
+    "equipmentTypeCode" = EXCLUDED."equipmentTypeCode",
+    "warrantyScope" = EXCLUDED."warrantyScope", "updatedAt" = now();
+
+-- 客户登记设备（PRD §4.1 演示数据：C001 四台，含一台 Seito 借机）
+INSERT INTO "li_device" (
+  "id", "sn", "shopCode", "modelCode", "warrantyScope", "equipmentStatus",
+  "warrantyStart", "warrantyEnd", "location", "installedAt", "updatedAt"
+)
+VALUES
+  ('DEV-C001-01', 'PP975500W003260043', 'C001', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER',
+   '2026-01-01 00:00:00+00', '2027-12-31 00:00:00+00', '前台收銀位', '2026-01-15 00:00:00+00', now()),
+  ('DEV-C001-02', 'PP975500W003260044', 'C001', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER',
+   '2026-03-01 00:00:00+00', '2027-02-28 00:00:00+00', '二樓收銀位', '2026-03-10 00:00:00+00', now()),
+  ('DEV-C001-03', 'XD7R005035', 'C001', 'XD7R', 'LABOUR_ONLY', 'CUSTOMER',
+   NULL, NULL, '廚房出餐口', '2026-01-15 00:00:00+00', now()),
+  ('DEV-C001-04', 'TMT88001234', 'C001', 'TM-T88', 'PARTS_AND_LABOUR', 'SEITO_EQUIPMENT',
+   NULL, NULL, '前台', '2026-11-01 00:00:00+00', now()),
+  ('DEV-C002-01', 'TMT88005678', 'C002', 'TM-T88', 'LABOUR_ONLY', 'CUSTOMER',
+   NULL, NULL, '收銀台', '2026-05-20 00:00:00+00', now()),
+  ('DEV-C002-02', 'XD7R009999', 'C002', 'XD7R', 'LABOUR_ONLY', 'CUSTOMER',
+   NULL, NULL, '廚房', '2026-05-20 00:00:00+00', now()),
+  ('DEV-C003-01', 'PP975500W009999', 'C003', 'PP-9755W', 'PARTS_AND_LABOUR', 'CUSTOMER',
+   '2026-06-01 00:00:00+00', '2027-05-31 00:00:00+00', '收銀台', '2026-06-05 00:00:00+00', now())
+ON CONFLICT ("id") DO UPDATE
+SET "sn" = EXCLUDED."sn", "shopCode" = EXCLUDED."shopCode",
+    "modelCode" = EXCLUDED."modelCode", "warrantyScope" = EXCLUDED."warrantyScope",
+    "equipmentStatus" = EXCLUDED."equipmentStatus",
+    "warrantyStart" = EXCLUDED."warrantyStart", "warrantyEnd" = EXCLUDED."warrantyEnd",
+    "location" = EXCLUDED."location", "installedAt" = EXCLUDED."installedAt",
+    "updatedAt" = now();
 
 INSERT INTO "li_part" (
   "code", "nameZh", "nameEn", "stock", "minStock", "maxStock",

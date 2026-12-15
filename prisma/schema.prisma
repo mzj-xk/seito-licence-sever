@@ -43,9 +43,52 @@ model Shop {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  jobs Job[]
+  jobs    Job[]
+  devices Device[]
 
   @@map("li_shop")
+}
+
+/// 设备分类（对应旧版 li_equipment_type：輕觸電腦 / 廳面印機 / 廚房印機）
+model EquipmentType {
+  code      String   @id @db.VarChar(16)
+  nameZh    String   @db.VarChar(100)
+  nameEn    String?  @db.VarChar(100)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  models  Model[]
+
+  @@map("li_equipment_type")
+}
+
+/// 客户登记设备（吸收旧版 li_client_hardware + li_item 的最小版）
+model Device {
+  id              String          @id @default(cuid())
+  /// 硬件序列号（PRD P07 卡片 SN）
+  sn              String          @unique @db.VarChar(100)
+  shopCode        String
+  modelCode       String
+  /// 保养范围：人工及零件 / 只包人工
+  warrantyScope   WarrantyScope
+  /// 设备归属：客户设备 / Seito 借机
+  equipmentStatus EquipmentStatus @default(CUSTOMER)
+  warrantyStart   DateTime?
+  warrantyEnd     DateTime?
+  /// 店内位置（P05/P06 到店找机器用）
+  location        String?         @db.VarChar(100)
+  installedAt     DateTime?
+  remark          String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  shop  Shop  @relation(fields: [shopCode], references: [clientCode])
+  model Model @relation(fields: [modelCode], references: [code])
+
+  @@index([shopCode])
+  @@index([modelCode])
+  @@map("li_device")
 }
 
 /// 工單
@@ -105,16 +148,34 @@ enum StaffJobStatus {
   COMPLETED
 }
 
+/// 保养范围（PRD P07 卡片右上角标签）
+enum WarrantyScope {
+  PARTS_AND_LABOUR
+  LABOUR_ONLY
+}
+
+/// 设备归属（PRD P14 借机流程）
+enum EquipmentStatus {
+  CUSTOMER
+  SEITO_EQUIPMENT
+}
+
 /// 硬件型号（旧版 li_model 的精简版）
 model Model {
-  code      String   @id @db.VarChar(16)
-  nameZh    String   @db.VarChar(200)
-  nameEn    String?  @db.VarChar(200)
-  brand     String?  @db.VarChar(100)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  code              String         @id @db.VarChar(16)
+  nameZh            String         @db.VarChar(200)
+  nameEn            String?        @db.VarChar(200)
+  brand             String?        @db.VarChar(100)
+  /// 设备分类（旧版 li_model.equipment_type_code）
+  equipmentTypeCode String?        @db.VarChar(16)
+  /// 型号默认保养范围；建 Device 时复制成设备自己的值
+  warrantyScope     WarrantyScope?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
-  parts PartModel[]
+  equipmentType EquipmentType? @relation(fields: [equipmentTypeCode], references: [code])
+  parts         PartModel[]
+  devices       Device[]
 
   @@map("li_model")
 }

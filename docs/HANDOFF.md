@@ -37,7 +37,8 @@ npm run start:dev
 | 模块 | 接口 |
 |---|---|
 | 工单 | `POST /api/jobs`、`GET /api/jobs/today?staffId=`、`GET /api/jobs/{jobId}`、`PATCH /api/jobs/{jobId}/status` |
-| 店铺/员工 | `GET /api/shops?kw=`、`GET /api/staff` |
+| 客户/员工 | `GET /api/clients?kw=`（含已登记设备数）、`GET /api/staff` |
+| 硬件（P07/P08） | `GET /api/clients/{clientCode}/hardware?limit=100`、`GET /api/hardware/by-sn/{sn}` |
 | 零件 | `GET /api/parts?kw=&modelCode=&sort=&status=`、`GET/POST/PATCH/DELETE /api/parts[/{code}]`、`GET /api/parts/{code}/models` |
 | 型号 | `GET /api/models`、`GET /api/models/{modelCode}/parts` |
 | 上传 | `POST /api/uploads`（≤5MB，png/jpeg/webp/gif）→ `/uploads/<uuid>` |
@@ -53,7 +54,7 @@ npm run start:dev
 | 登录与会话 | 完全没有；`/jobs/today` 用 `staffId` 查询参数代替；WS 全量广播 |
 | `/sync/batch` | 未实现 → App 的出发/到场/签收会抛 `UnsupportedError` |
 | 改单/删单/转派 | 未实现 → 只发 `job.created` / `job.updated`，`deleted/reassigned` 是预留类型 |
-| 维修单/硬件/扫 SN | 未实现（码位 `404101/404102` 已留） |
+| 维修单/维修记录 | 未实现；硬件与扫 SN 已实现，`/hardware/{sn}/records`、`/records` 未做（`404102` 已留） |
 | JPG/QR/邮件交付 | 未实现 |
 | FCM 推送 | 未实现（App 侧 `NoopPushGateway`） |
 | 限流 Redis 存储 | 现在内存，**多实例会各自计数** |
@@ -68,6 +69,8 @@ npm run start:dev
 - **金额/日期**：DB 存 UTC；「今天」「02:00」等按 UTC+8 计算（`job-category.ts`）。
 - **静态目录**：`/uploads` → `UPLOAD_DIR`（git 忽略）；`/static` → `public/`（种子图）。
 - **文件命名**：`xxx.service.ts` / `xxx.controller.ts` / `xxx.module.ts`，ESM 相对导入带 `.js`。
+- **术语**：**客户（client）** ＝ 旧版 `li_client`；Prisma 模型仍叫 `Shop`（表 `li_shop`），API 与 UI 一律用 `client` / 「客戶」。
+  设备表 `li_device`（`Device`）通过 `shopCode` 指向客户，`modelCode` 指向型号，分类经 `Model.equipmentTypeCode` → `li_equipment_type`。
 
 ## 6. 数据与迁移的坑
 
@@ -81,6 +84,7 @@ npm run start:dev
 2. **`seed.sql` 里的发号器只前进不回拨**（`GREATEST(last_value, 1000)`）。回拨会导致 `jobId` 主键冲突 → 409000。
 3. **示例工单固定用 `J2026-9xxxx` 区段**，避开 `li_job_seq` 的正常区段。
 4. 工单号规则：`jobId = J<年>-<seq 4位>`、`jobNo = <YYMM>-<seq 5位>`（HKT）。
+5. `20261215060000_equipment_types_and_devices` 新增 `li_equipment_type`、`li_device`，并给 `li_model` 加 `equipmentTypeCode` / `warrantyScope`；部署前先 `npm run db:deploy`，再 `npm run db:seed` 灌演示设备。
 
 ## 7. 已知坑 / 设计取舍
 
@@ -100,6 +104,6 @@ npm run start:dev
 
 ## 9. 和另外两个仓库的关系
 
-- Web（Vue）已接：工单列表/建单/详情/状态、零件 CRUD、分类筛选、错误码映射、限流提示。
+- Web（Vue）已接：工单列表/建单/详情/状态、零件 CRUD、分类筛选、错误码映射、限流提示；客户列表与客户硬件（PRD §4.1，`/clients`、`/clients/:clientCode/hardware`）。
 - App（Flutter）已接：工单列表（自动刷新 + 下拉刷新 + 分类筛选）、WS 实时、新单 SnackBar；登录/出发/到场仍是假实现或未接。
 - 三端共用的契约只有 `docs/03-api-contract.md` 与推送 payload 结构，改契约要三端一起看。

@@ -37,7 +37,7 @@
 | 400xxx | 请求错误 | `400100` 参数校验失败、`400101` opId 格式非法 |
 | 401xxx | 认证/会话 | `401100` token 失效、`401101` `SESSION_REVOKED`（他机登入互踢）、`401102` `SESSION_EXPIRED`（02:00） |
 | 403xxx | 权限/业务禁止 | `403100` 通用禁止、`403101` `GEOFENCE_REJECT`（>100m）、`403102` 工单状态不允许该操作 |
-| 404xxx | 不存在 | `404000` 资源不存在（通用）、`404100` 工单、`404101` SN、`404102` SR 单、`404103` 店铺、`404104` 员工、`404105` 零件、`404106` 型号 |
+| 404xxx | 不存在 | `404000` 资源不存在（通用）、`404100` 工单、`404101` SN、`404102` SR 单、`404103` 客户、`404104` 员工、`404105` 零件、`404106` 型号 |
 | 409xxx | 冲突 | `409000` 通用冲突（唯一约束/外键）、`409100` 幂等冲突（同 opId 不同 payload）、`409101` 零件编号已存在 |
 | 413xxx | 上传体积 | `413100` 文件超过限制（5MB） |
 | 415xxx | 上传类型 | `415100` 不支持的文件类型（仅 png/jpeg/webp/gif） |
@@ -143,16 +143,48 @@ refresh 入参 `{refreshToken, deviceId}`，返回新 `accessToken+expiresAt`；
 
 depart/arrive/submit 等写操作一律走 `/sync/batch`（在线时 batch 立即发，等价直发）。
 
-## 6. 店舖与查询 `/shops` `/parts`
+## 6. 客户与查询 `/clients` `/hardware` `/parts`
+
+> 术语：**客户（client）** 是 Seito POS 軟硬體服務的簽約對象（旧版 `li_client`）；
+> 旧文档/旧代码里的「店舖」同指此对象。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/shops/{clientCode}/hardware` | P07 硬件卡片：分类、保养范围标签、型号、SN |
+| GET | `/clients?kw=` | 客户列表（名称/编码模糊搜索，含已登记设备数） |
+| GET | `/clients/{clientCode}/hardware?limit=100` | P07 硬件卡片：分类、保养范围标签、型号、SN |
 | GET | `/hardware/by-sn/{sn}` | P08 扫 SN 反查设备（型号/状态含 `SEITO_EQUIPMENT`） |
-| GET | `/hardware/{sn}/records?limit=5` | P08 最近 5 次维修 |
+| GET | `/hardware/{sn}/records?limit=5` | P08 最近 5 次维修（未实现） |
 | GET | `/records/{srNo}` | P09/P26 维修单 READ ONLY 详情（5 问题栏等） |
-| GET | `/shops/{clientCode}/records?type=SR\|RM&limit=10` | P11 店舖历史 |
+| GET | `/clients/{clientCode}/records?type=SR\|RM&limit=10` | P11 客户历史 |
 | GET | `/models/{modelId}/parts?kw=&sort=min_stock_desc` | P10 零件搜索（中/英名即时筛选服务端做） |
+
+### 6.1 `GET /clients/{clientCode}/hardware`
+
+`limit` 默认 100、上限 200；客户不存在返回 `404` + `404103`。
+
+```jsonc
+{
+  "code": 200000, "message": "OK", "traceId": "...", "timestamp": "...",
+  "data": {
+    "client": { "clientCode": "C001", "name": "稻香-尖沙咀店" },
+    "hardware": [{
+      "id": "DEV-C001-01",
+      "sn": "PP975500W003260043",
+      "model": { "code": "PP-9755W", "nameZh": "15.6 吋輕觸電腦",
+                 "nameEn": "FEC PP-9755W 15.6-inch Terminal", "brand": "FEC" },
+      "equipmentType": { "code": "TOUCH_PC", "nameZh": "輕觸電腦", "nameEn": "Touch Terminal" },
+      "warrantyScope": "PARTS_AND_LABOUR" | "LABOUR_ONLY",
+      "equipmentStatus": "CUSTOMER" | "SEITO_EQUIPMENT",
+      "warrantyEnd": "2027-12-31T00:00:00.000Z" | null,
+      "location": "前台收銀位" | null
+    }]
+  }
+}
+```
+
+### 6.2 `GET /hardware/by-sn/{sn}`
+
+返回单台设备（同 6.1 的 `hardware[]` 元素）并附带 `client`；SN 不存在返回 `404` + `404101`。
 
 ## 7. 维修单 `/records` `/photos`
 

@@ -8,10 +8,10 @@ import { AllExceptionsFilter } from './common/http/all-exceptions.filter.js';
 import { AppThrottlerGuard } from './common/http/app-throttler.guard.js';
 import { TransformInterceptor } from './common/http/transform.interceptor.js';
 import { validateEnv } from './config/env.schema.js';
+import { ClientsModule } from './modules/clients/clients.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { ModelsModule } from './modules/models/models.module.js';
 import { PartsModule } from './modules/parts/parts.module.js';
-import { ShopsModule } from './modules/shops/shops.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
 import { UploadsModule } from './modules/uploads/uploads.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -34,8 +34,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
       ],
     }),
     PrismaModule,
+    ClientsModule,
     JobsModule,
-    ShopsModule,
     StaffModule,
     PartsModule,
     ModelsModule,

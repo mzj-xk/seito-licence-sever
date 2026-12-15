@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
-export interface ShopSummary {
+export interface ClientSummary {
   clientCode: string;
   name: string;
   address: string | null;
@@ -11,14 +11,16 @@ export interface ShopSummary {
   lat: number | null;
   lng: number | null;
   maActive: boolean;
+  /** 已登记设备数（PRD P07 入口列表用） */
+  deviceCount: number;
 }
 
 @Injectable()
-export class ShopsService {
+export class ClientsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(keyword?: string): Promise<{ shops: ShopSummary[] }> {
-    const shops = await this.prisma.shop.findMany({
+  async list(keyword?: string): Promise<{ clients: ClientSummary[] }> {
+    const clients = await this.prisma.shop.findMany({
       where: keyword
         ? {
             OR: [
@@ -29,19 +31,21 @@ export class ShopsService {
         : undefined,
       orderBy: { clientCode: 'asc' },
       take: 200,
+      include: { _count: { select: { devices: true } } },
     });
 
     return {
-      shops: shops.map((shop) => ({
-        clientCode: shop.clientCode,
-        name: shop.name,
-        address: shop.address,
-        contact: shop.contact,
-        tel: shop.tel,
-        region: shop.region,
-        lat: shop.lat,
-        lng: shop.lng,
-        maActive: shop.maActive,
+      clients: clients.map((client) => ({
+        clientCode: client.clientCode,
+        name: client.name,
+        address: client.address,
+        contact: client.contact,
+        tel: client.tel,
+        region: client.region,
+        lat: client.lat,
+        lng: client.lng,
+        maActive: client.maActive,
+        deviceCount: client._count.devices,
       })),
     };
   }

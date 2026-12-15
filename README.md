@@ -106,7 +106,9 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | GET | `/api/jobs/today?staffId=S001` | 今日 Call 列表（`status=OPEN` ∧ `type=FIELD_SUPPORT`，`staffId` 可选） |
 | GET | `/api/jobs/{jobId}` | 工单详情 |
 | PATCH | `/api/jobs/{jobId}/status` | 更改工单状态，body `{ "status": "COMPLETED" }`；成功后推送 `job.updated` |
-| GET | `/api/shops?kw=` | 店铺列表（按名称/编码模糊搜索，最多 200 条），供后台下拉选择 |
+| GET | `/api/clients?kw=` | 客户列表（按名称/编码模糊搜索，最多 200 条，含已登记设备数），供后台下拉选择 |
+| GET | `/api/clients/{clientCode}/hardware?limit=100` | 客户已登记硬件（PRD §4.1：分类、保养范围、型号、SN） |
+| GET | `/api/hardware/by-sn/{sn}` | 按 SN 反查设备（PRD §4.2，含所属客户） |
 | GET | `/api/staff` | 在职员工列表（最多 200 条），供后台下拉选择 |
 | GET | `/api/models` | 硬件型号列表 |
 | GET | `/api/models/{modelCode}/parts?kw=&sort=min_stock_desc` | 某型号的合用零件（PRD §4.4） |
@@ -174,9 +176,9 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | `403102` | 403 | 工单状态不允许该操作 | `PATCH /jobs/{jobId}/status` 非法流转 | 已用 |
 | `404000` | 404 | 资源不存在（通用） | 未匹配路由、未具名的 404 | 已用 |
 | `404100` | 404 | 工单不存在 | `GET /jobs/{jobId}`、状态变更 | 已用 |
-| `404101` | 404 | 硬件 SN 不存在 | `/hardware/by-sn/{sn}` | 预留 |
+| `404101` | 404 | 硬件 SN 不存在 | `GET /hardware/by-sn/{sn}` | 已用 |
 | `404102` | 404 | 维修单不存在 | `/records/{srNo}` | 预留 |
-| `404103` | 404 | 店铺不存在 | `POST /jobs` 校验 | 已用 |
+| `404103` | 404 | 客户不存在 | `POST /jobs`、`GET /clients/{clientCode}/hardware` | 已用 |
 | `404104` | 404 | 员工不存在 | `POST /jobs` 校验 | 已用 |
 | `404105` | 404 | 零件不存在 | `/parts` 查询、更新、删除 | 已用 |
 | `404106` | 404 | 型号不存在 | `/parts` 的 `modelCodes`、`/models/{code}/parts` | 已用 |

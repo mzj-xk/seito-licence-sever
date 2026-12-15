@@ -1,7 +1,7 @@
 import type { Job, Shop, Staff } from '../../generated/prisma/client.js';
 import {
   JobNotFoundException,
-  ShopNotFoundException,
+  ClientNotFoundException,
   StaffNotFoundException,
 } from '../../common/http/business.exception.js';
 import { ErrorCode } from '../../common/http/error-codes.js';
@@ -171,14 +171,14 @@ describe('JobsService', () => {
       expect(serialized).not.toContain('已轉派');
     });
 
-    it('店铺不存在时抛 ShopNotFoundException', async () => {
+    it('客户不存在时抛 ClientNotFoundException', async () => {
       prisma.shop.findUnique.mockResolvedValue(null);
 
       await expect(service.create(dto, 'trace-1')).rejects.toMatchObject({
-        code: ErrorCode.SHOP_NOT_FOUND,
+        code: ErrorCode.CLIENT_NOT_FOUND,
       });
       await expect(service.create(dto, 'trace-1')).rejects.toBeInstanceOf(
-        ShopNotFoundException,
+        ClientNotFoundException,
       );
     });
 

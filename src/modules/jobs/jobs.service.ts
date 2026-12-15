@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   BusinessException,
   JobNotFoundException,
-  ShopNotFoundException,
+  ClientNotFoundException,
   StaffNotFoundException,
 } from '../../common/http/business.exception.js';
 import { ErrorCode } from '../../common/http/error-codes.js';
@@ -31,7 +31,7 @@ export class JobsService {
       where: { clientCode: dto.shopCode },
     });
     if (!shop) {
-      throw new ShopNotFoundException(dto.shopCode);
+      throw new ClientNotFoundException(dto.shopCode);
     }
 
     const assignee = await this.prisma.staff.findUnique({

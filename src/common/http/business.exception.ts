@@ -25,12 +25,22 @@ export class JobNotFoundException extends BusinessException {
   }
 }
 
-export class ShopNotFoundException extends BusinessException {
+export class ClientNotFoundException extends BusinessException {
   constructor(clientCode: string) {
     super(
       HttpStatus.NOT_FOUND,
-      ErrorCode.SHOP_NOT_FOUND,
-      `Shop ${clientCode} not found`,
+      ErrorCode.CLIENT_NOT_FOUND,
+      `Client ${clientCode} not found`,
+    );
+  }
+}
+
+export class HardwareNotFoundException extends BusinessException {
+  constructor(sn: string) {
+    super(
+      HttpStatus.NOT_FOUND,
+      ErrorCode.HARDWARE_NOT_FOUND,
+      `Hardware ${sn} not found`,
     );
   }
 }
