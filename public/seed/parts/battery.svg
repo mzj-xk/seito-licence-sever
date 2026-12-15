@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="battery pack">
+  <rect x="26" y="46" width="108" height="68" rx="8" fill="#0d63a5" stroke="#083c63" stroke-width="3"/>
+  <rect x="26" y="70" width="108" height="14" fill="#0f3557" opacity="0.85"/>
+  <rect x="34" y="38" width="16" height="10" rx="2" fill="#c9a227"/>
+  <rect x="110" y="38" width="16" height="10" rx="2" fill="#c9a227"/>
+  <g fill="#ffffff" opacity="0.92">
+    <rect x="44" y="92" width="26" height="4" rx="2"/>
+    <rect x="57" y="79" width="4" height="26" rx="2"/>
+    <rect x="90" y="92" width="26" height="4" rx="2"/>
+  </g>
+  <path d="M26 120 h108" stroke="#083c63" stroke-width="3" opacity="0.5"/>
+</svg>

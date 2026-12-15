@@ -32,3 +32,15 @@ export class StaffNotFoundException extends BusinessException {
     super(404, ErrorCode.STAFF_NOT_FOUND, `Staff ${staffId} not found`);
   }
 }
+
+export class PartNotFoundException extends BusinessException {
+  constructor(code: string) {
+    super(404, ErrorCode.PART_NOT_FOUND, `Part ${code} not found`);
+  }
+}
+
+export class ModelNotFoundException extends BusinessException {
+  constructor(code: string) {
+    super(404, ErrorCode.MODEL_NOT_FOUND, `Model ${code} not found`);
+  }
+}

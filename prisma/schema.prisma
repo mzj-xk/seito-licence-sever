@@ -104,3 +104,65 @@ enum StaffJobStatus {
   AWAITING_SIGN
   COMPLETED
 }
+
+/// 硬件型号（旧版 li_model 的精简版）
+model Model {
+  code      String   @id @db.VarChar(16)
+  nameZh    String   @db.VarChar(200)
+  nameEn    String?  @db.VarChar(200)
+  brand     String?  @db.VarChar(100)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parts PartModel[]
+
+  @@map("li_model")
+}
+
+/// 零件主档
+model Part {
+  code          String     @id @db.VarChar(16)
+  nameZh        String     @db.VarChar(200)
+  nameEn        String?    @db.VarChar(200)
+  /// 现有库存
+  stock         Int        @default(0)
+  /// 最少存量：PRD §4.4 的排序依据
+  minStock      Int        @default(0)
+  /// 补货上限
+  maxStock      Int?
+  price         Decimal    @db.Decimal(12, 2)
+  cost          Decimal?   @db.Decimal(12, 2)
+  maxDiscount   Decimal?   @db.Decimal(5, 2)
+  currency      String     @default("HKD") @db.Char(3)
+  iconUrl       String?    @db.VarChar(500)
+  status        PartStatus @default(ACTIVE)
+  discontinueAt DateTime?
+  /// 软删除：查询默认过滤
+  deletedAt     DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  models PartModel[]
+
+  @@index([minStock])
+  @@index([status, deletedAt])
+  @@map("li_part")
+}
+
+/// 零件 ↔ 型号 合用关系（吸收旧版 li_part_item）
+model PartModel {
+  partCode  String @db.VarChar(16)
+  modelCode String @db.VarChar(16)
+
+  part  Part  @relation(fields: [partCode], references: [code], onDelete: Cascade)
+  model Model @relation(fields: [modelCode], references: [code], onDelete: Cascade)
+
+  @@id([partCode, modelCode])
+  @@index([modelCode])
+  @@map("li_part_model")
+}
+
+enum PartStatus {
+  ACTIVE
+  DISCONTINUED
+}

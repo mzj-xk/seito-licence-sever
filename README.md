@@ -53,6 +53,10 @@ npm run start:dev
 | `npm run db:seed` | 执行 `prisma/seed.sql` |
 | `npm run db:studio` | Prisma Studio |
 
+> 本地用 `npx prisma dev` 起的数据库不支持 shadow database，`prisma migrate dev` 会因枚举重复报错。
+> 改 schema 后生成迁移用差分：`git show HEAD:prisma/schema.prisma > /tmp/old.prisma && npx prisma migrate diff --from-schema /tmp/old.prisma --to-schema prisma/schema.prisma --script`，
+> 把输出存到 `prisma/migrations/<时间戳>_<名称>/migration.sql`，再 `npm run db:deploy`。
+
 ## 目录结构
 
 ```
@@ -79,6 +83,9 @@ test/                       # e2e 测试
 | `li_staff` | 员工（现场支援工程师），`staffId` 如 `S001` |
 | `li_shop` | 店铺，`clientCode` 如 `C001`，含 WGS-84 坐标与 `maActive`（是否有保养合约） |
 | `li_job` | 工单，`jobId` 如 `J2026-1024`、`jobNo` 如 `2612-01024`，由序列 `li_job_seq` 发号 |
+| `li_model` | 硬件型号（`code` 如 `TM-T88`，中/英名、品牌） |
+| `li_part` | 零件主档：中/英名、`stock`/`minStock`/`maxStock`、`price`/`cost`/`maxDiscount` + `currency`、`iconUrl`、状态与软删除 |
+| `li_part_model` | 零件 ↔ 型号 合用关系（复合主键，双向可查） |
 
 工单 5 色分类由服务端计算（优先级从高到低）：`urgent` → `booked_today` → `no_ma` → `booked_future` → `normal`，规则见 `src/modules/jobs/job-category.ts`。
 
@@ -101,6 +108,15 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | PATCH | `/api/jobs/{jobId}/status` | 更改工单状态，body `{ "status": "COMPLETED" }`；成功后推送 `job.updated` |
 | GET | `/api/shops?kw=` | 店铺列表（按名称/编码模糊搜索，最多 200 条），供后台下拉选择 |
 | GET | `/api/staff` | 在职员工列表（最多 200 条），供后台下拉选择 |
+| GET | `/api/models` | 硬件型号列表 |
+| GET | `/api/models/{modelCode}/parts?kw=&sort=min_stock_desc` | 某型号的合用零件（PRD §4.4） |
+| GET | `/api/parts?kw=&modelCode=&sort=&status=` | 零件列表，`kw` 匹配编号/中英名，`sort` 支持 `min_stock_desc` |
+| GET | `/api/parts/{code}` | 零件详情 |
+| GET | `/api/parts/{code}/models` | 零件适用的型号（反向查询） |
+| POST | `/api/parts` | 新建零件（`modelCodes` 传合用型号） |
+| PATCH | `/api/parts/{code}` | 更新零件；传 `modelCodes` 会整体替换合用关系 |
+| DELETE | `/api/parts/{code}` | 软删除（写 `deletedAt` 并置为 `DISCONTINUED`） |
+| POST | `/api/uploads` | 上传图片（multipart 字段 `file`，≤5MB，png/jpeg/webp/gif），返回 `{ url }` |
 
 工单状态流转（`src/modules/jobs/job-status.ts`）：
 
@@ -173,3 +189,16 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 ## 开发约定
 
 完整的后端开发规范见 `.devin/skills/nestjs-backend/SKILL.md`。提交前请确保 `npm run lint`、`npm test`、`npm run build` 全部通过。
+
+## 种子图片
+
+- 演示用的零件图标放在 `public/seed/parts/*.svg`（随仓库提交），通过 `/static/seed/parts/<file>` 访问。
+- 图标是本地生成的原生 SVG 插画（打印头 / 送纸滚轮 / 电源板 / 感应器 / 电池），无第三方版权，不需要署名。
+- 要换成真实照片：把图片放进 `public/seed/parts/`，然后把对应零件的 `iconUrl` 改成 `/static/seed/parts/<file>`（或直接在后台编辑页上传，走 `/uploads`）。
+- 静态目录：`/uploads/` → `UPLOAD_DIR`（用户上传，git 忽略）；`/static/` → `public/`（仓库内置资源）。
+
+## 图片上传
+
+- `POST /api/uploads`，字段名 `file`，限制 5MB，只接受 `image/png|jpeg|webp|gif`。
+- 文件落在 `UPLOAD_DIR`（默认 `<repo>/uploads/`，已加入 `.gitignore`），数据库只存 URL（如 `/uploads/xxx.png`）。
+- 通过 `http://localhost:3000/uploads/<file>` 静态访问；换对象存储时只需替换上传实现，表结构不变。

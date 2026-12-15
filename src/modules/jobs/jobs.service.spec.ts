@@ -205,7 +205,11 @@ describe('JobsService', () => {
         staffJobStatus: 'COMPLETED',
       });
 
-      const result = await service.updateStatus('J2026-1001', 'COMPLETED', 'trace-2');
+      const result = await service.updateStatus(
+        'J2026-1001',
+        'COMPLETED',
+        'trace-2',
+      );
 
       expect(result.status).toBe('COMPLETED');
       expect(prisma.job.update).toHaveBeenCalledWith(
@@ -230,7 +234,11 @@ describe('JobsService', () => {
         status: 'CANCELLED',
       });
 
-      const result = await service.updateStatus('J2026-1001', 'CANCELLED', 'trace-2');
+      const result = await service.updateStatus(
+        'J2026-1001',
+        'CANCELLED',
+        'trace-2',
+      );
 
       expect(result.status).toBe('CANCELLED');
       expect(prisma.job.update).toHaveBeenCalledWith(

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="feed roller">
+  <defs>
+    <linearGradient id="roller" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e6ecf2"/>
+      <stop offset="0.45" stop-color="#b6c3d0"/>
+      <stop offset="1" stop-color="#8d9aa8"/>
+    </linearGradient>
+  </defs>
+  <rect x="34" y="58" width="92" height="44" rx="22" fill="url(#roller)" stroke="#7d8b99" stroke-width="3"/>
+  <g stroke="#7d8b99" stroke-width="2" opacity="0.55">
+    <path d="M50 58 v44"/>
+    <path d="M64 58 v44"/>
+    <path d="M78 58 v44"/>
+    <path d="M92 58 v44"/>
+    <path d="M106 58 v44"/>
+  </g>
+  <rect x="14" y="74" width="20" height="12" rx="4" fill="#6b7885"/>
+  <rect x="126" y="74" width="20" height="12" rx="4" fill="#6b7885"/>
+  <rect x="70" y="102" width="20" height="14" rx="4" fill="#0d63a5" opacity="0.7"/>
+</svg>

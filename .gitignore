@@ -26,3 +26,6 @@ yarn-error.log*
 
 # Generated Prisma Client
 /src/generated/prisma
+
+# Uploaded files
+uploads/

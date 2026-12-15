@@ -31,3 +31,36 @@ ON CONFLICT ("jobId") DO NOTHING;
 
 -- 发号器从 1000 起，避免与示例工单编号冲突
 SELECT setval('li_job_seq', 1000, true);
+
+-- 型号与零件（PRD §4.4 演示数据）
+INSERT INTO "li_model" ("code", "nameZh", "nameEn", "brand", "updatedAt")
+VALUES
+  ('PP-9755W', '15.6 吋輕觸電腦', 'FEC PP-9755W 15.6-inch Terminal', 'FEC', now()),
+  ('TM-T88', '熱感票據印機', 'Epson TM-T88 Thermal Printer', 'Epson', now()),
+  ('XD7R', '廚房印機', 'Kitchen Printer XD7R', 'Seito', now())
+ON CONFLICT ("code") DO UPDATE
+SET "nameZh" = EXCLUDED."nameZh", "nameEn" = EXCLUDED."nameEn", "updatedAt" = now();
+
+INSERT INTO "li_part" (
+  "code", "nameZh", "nameEn", "stock", "minStock", "maxStock",
+  "price", "cost", "maxDiscount", "currency", "iconUrl", "status", "updatedAt"
+)
+VALUES
+  ('PART-001', '打印頭', 'Print Head', 12, 8, 30, 680.00, 420.00, 10.00, 'HKD', '/static/seed/parts/print-head.svg', 'ACTIVE', now()),
+  ('PART-002', '送紙滾輪', 'Paper Feed Roller', 5, 6, 20, 180.00, 95.00, 5.00, 'HKD', '/static/seed/parts/feed-roller.svg', 'ACTIVE', now()),
+  ('PART-003', '電源板', 'Power Board', 3, 2, 10, 1250.00, 800.00, 8.00, 'HKD', '/static/seed/parts/power-board.svg', 'ACTIVE', now()),
+  ('PART-004', '感應器', 'Sensor', 20, 15, 50, 95.00, 40.00, 0.00, 'HKD', '/static/seed/parts/sensor.svg', 'ACTIVE', now()),
+  ('PART-005', '收銀機電池', 'POS Battery', 1, 4, 15, 320.00, 180.00, 5.00, 'HKD', '/static/seed/parts/battery.svg', 'ACTIVE', now())
+ON CONFLICT ("code") DO UPDATE
+SET "stock" = EXCLUDED."stock", "minStock" = EXCLUDED."minStock",
+    "price" = EXCLUDED."price", "iconUrl" = EXCLUDED."iconUrl", "updatedAt" = now();
+
+INSERT INTO "li_part_model" ("partCode", "modelCode")
+VALUES
+  ('PART-001', 'TM-T88'),
+  ('PART-002', 'TM-T88'),
+  ('PART-003', 'PP-9755W'),
+  ('PART-004', 'PP-9755W'),
+  ('PART-004', 'XD7R'),
+  ('PART-005', 'PP-9755W')
+ON CONFLICT ("partCode", "modelCode") DO NOTHING;

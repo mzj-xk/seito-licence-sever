@@ -7,8 +7,11 @@ import { AllExceptionsFilter } from './common/http/all-exceptions.filter.js';
 import { TransformInterceptor } from './common/http/transform.interceptor.js';
 import { validateEnv } from './config/env.schema.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
+import { ModelsModule } from './modules/models/models.module.js';
+import { PartsModule } from './modules/parts/parts.module.js';
 import { ShopsModule } from './modules/shops/shops.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
+import { UploadsModule } from './modules/uploads/uploads.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
@@ -22,6 +25,9 @@ import { PrismaModule } from './prisma/prisma.module.js';
     JobsModule,
     ShopsModule,
     StaffModule,
+    PartsModule,
+    ModelsModule,
+    UploadsModule,
   ],
   controllers: [AppController],
   providers: [
