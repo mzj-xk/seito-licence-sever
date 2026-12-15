@@ -294,6 +294,7 @@ export class LicenceController {
 - 列表接口不分页、`findMany()` 全表扫描。
 - 生产环境 `synchronize: true` 或手动改库。
 - 日志打印 token、密码、完整用户信息。
+- 在事件/推送 payload 里塞可展示文案（应由接收方按 `type` 自行本地化），或把客户信息（店名、地址、联系人）带进推送。
 - 为通过 CI 而关闭 lint/audit/测试。
 
 ---

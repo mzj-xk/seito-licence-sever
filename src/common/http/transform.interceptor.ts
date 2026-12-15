@@ -11,9 +11,10 @@ import { ErrorCode } from './error-codes.js';
 import type { RequestWithTrace } from './request-with-trace.js';
 
 @Injectable()
-export class TransformInterceptor<T>
-  implements NestInterceptor<T, ApiEnvelope<T>>
-{
+export class TransformInterceptor<T> implements NestInterceptor<
+  T,
+  ApiEnvelope<T>
+> {
   intercept(
     context: ExecutionContext,
     next: CallHandler<T>,

@@ -65,6 +65,7 @@ function createPrismaMock() {
       create: vi.fn(),
       findMany: vi.fn(),
       findUnique: vi.fn(),
+      update: vi.fn(),
     },
     $queryRaw: vi.fn(),
   };
@@ -85,7 +86,11 @@ describe('JobsService', () => {
   });
 
   describe('create', () => {
-    const dto = { shopCode: 'C001', assigneeId: 'S001', problem: '收銀機無法開機' };
+    const dto = {
+      shopCode: 'C001',
+      assigneeId: 'S001',
+      problem: '收銀機無法開機',
+    };
 
     it('生成工单号、返回详情并推送 job.created', async () => {
       prisma.shop.findUnique.mockResolvedValue(shop);
@@ -122,13 +127,48 @@ describe('JobsService', () => {
 
       expect(gateway.emitJobEvent).toHaveBeenCalledWith(
         expect.objectContaining({
+          specversion: '1.0',
+          source: 'seito-licence-server',
           type: 'job.created',
-          jobId: 'J2026-1024',
-          jobNo: '2612-01024',
-          traceId: 'trace-1',
-          assigneeId: 'S001',
+          subject: 'J2026-1024',
+          traceid: 'trace-1',
+          data: {
+            jobId: 'J2026-1024',
+            jobNo: '2612-01024',
+            assigneeId: 'S001',
+            category: 'normal',
+          },
         }),
       );
+    });
+
+    it('推送事件不含任何文案与客户信息，只带结构化字段', async () => {
+      prisma.shop.findUnique.mockResolvedValue(shop);
+      prisma.staff.findUnique.mockResolvedValue(staff);
+      prisma.$queryRaw.mockResolvedValue([{ nextval: 1024n }]);
+      prisma.job.create.mockResolvedValue({
+        ...job,
+        jobId: 'J2026-1024',
+        jobNo: '2612-01024',
+        shop,
+        assignee: staff,
+      });
+
+      await service.create(dto, 'trace-1');
+
+      const event = gateway.emitJobEvent.mock.calls[0]?.[0] as Record<
+        string,
+        unknown
+      >;
+      const serialized = JSON.stringify(event);
+
+      expect(event).not.toHaveProperty('summary');
+      expect(event).not.toHaveProperty('summaryKey');
+      expect(serialized).not.toContain(shop.name);
+      expect(serialized).not.toContain(shop.address ?? '');
+      expect(serialized).not.toContain(shop.tel ?? '');
+      expect(serialized).not.toContain('新工單');
+      expect(serialized).not.toContain('已轉派');
     });
 
     it('店铺不存在时抛 ShopNotFoundException', async () => {
@@ -149,6 +189,96 @@ describe('JobsService', () => {
       await expect(service.create(dto, 'trace-1')).rejects.toBeInstanceOf(
         StaffNotFoundException,
       );
+    });
+  });
+
+  describe('updateStatus', () => {
+    function mockExisting(status: 'OPEN' | 'COMPLETED' | 'CANCELLED') {
+      prisma.job.findUnique.mockResolvedValue({ ...jobWithRelations, status });
+    }
+
+    it('OPEN → COMPLETED：更新状态、staffJobStatus 置为已完成并推送 job.updated', async () => {
+      mockExisting('OPEN');
+      prisma.job.update.mockResolvedValue({
+        ...jobWithRelations,
+        status: 'COMPLETED',
+        staffJobStatus: 'COMPLETED',
+      });
+
+      const result = await service.updateStatus('J2026-1001', 'COMPLETED', 'trace-2');
+
+      expect(result.status).toBe('COMPLETED');
+      expect(prisma.job.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { jobId: 'J2026-1001' },
+          data: { status: 'COMPLETED', staffJobStatus: 'COMPLETED' },
+        }),
+      );
+      expect(gateway.emitJobEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'job.updated',
+          subject: 'J2026-1001',
+          traceid: 'trace-2',
+        }),
+      );
+    });
+
+    it('OPEN → CANCELLED：允许取消，且不改动 staffJobStatus', async () => {
+      mockExisting('OPEN');
+      prisma.job.update.mockResolvedValue({
+        ...jobWithRelations,
+        status: 'CANCELLED',
+      });
+
+      const result = await service.updateStatus('J2026-1001', 'CANCELLED', 'trace-2');
+
+      expect(result.status).toBe('CANCELLED');
+      expect(prisma.job.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { status: 'CANCELLED' } }),
+      );
+    });
+
+    it('COMPLETED → OPEN：重开时把 staffJobStatus 复位为待处理', async () => {
+      mockExisting('COMPLETED');
+      prisma.job.update.mockResolvedValue({
+        ...jobWithRelations,
+        status: 'OPEN',
+        staffJobStatus: 'PENDING',
+      });
+
+      await service.updateStatus('J2026-1001', 'OPEN', 'trace-2');
+
+      expect(prisma.job.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { status: 'OPEN', staffJobStatus: 'PENDING' },
+        }),
+      );
+    });
+
+    it('非法流转（CANCELLED → COMPLETED）抛 403102', async () => {
+      mockExisting('CANCELLED');
+
+      await expect(
+        service.updateStatus('J2026-1001', 'COMPLETED', 'trace-2'),
+      ).rejects.toMatchObject({ code: ErrorCode.JOB_STATE_INVALID });
+      expect(prisma.job.update).not.toHaveBeenCalled();
+      expect(gateway.emitJobEvent).not.toHaveBeenCalled();
+    });
+
+    it('状态未变化时同样按非法流转处理', async () => {
+      mockExisting('OPEN');
+
+      await expect(
+        service.updateStatus('J2026-1001', 'OPEN', 'trace-2'),
+      ).rejects.toMatchObject({ code: ErrorCode.JOB_STATE_INVALID });
+    });
+
+    it('工单不存在时抛 JobNotFoundException', async () => {
+      prisma.job.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.updateStatus('J2026-9999', 'COMPLETED', 'trace-2'),
+      ).rejects.toBeInstanceOf(JobNotFoundException);
     });
   });
 

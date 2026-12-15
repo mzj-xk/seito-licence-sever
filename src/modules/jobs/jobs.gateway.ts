@@ -5,7 +5,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import type { Server } from 'socket.io';
-import type { JobEventPayload } from './job-events.js';
+import type { JobCloudEvent } from './job-events.js';
 
 @WebSocketGateway({ namespace: 'ws', cors: { origin: true } })
 export class JobsGateway {
@@ -14,15 +14,15 @@ export class JobsGateway {
   @WebSocketServer()
   private server!: Server;
 
-  emitJobEvent(payload: JobEventPayload): void {
+  emitJobEvent(event: JobCloudEvent): void {
     if (!this.server) {
       this.logger.warn(
-        `WebSocket server not ready, dropped ${payload.type} for ${payload.jobId}`,
+        `WebSocket server not ready, dropped ${event.type} for ${event.subject}`,
       );
       return;
     }
 
-    this.server.emit(payload.type, payload);
+    this.server.emit(event.type, event);
   }
 
   @SubscribeMessage('ping')

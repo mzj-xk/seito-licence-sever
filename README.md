@@ -98,6 +98,19 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | POST | `/api/jobs` | 新建工单，返回工单详情；创建后通过 WebSocket 推送 `job.created` |
 | GET | `/api/jobs/today?staffId=S001` | 今日 Call 列表（`status=OPEN` ∧ `type=FIELD_SUPPORT`，`staffId` 可选） |
 | GET | `/api/jobs/{jobId}` | 工单详情 |
+| PATCH | `/api/jobs/{jobId}/status` | 更改工单状态，body `{ "status": "COMPLETED" }`；成功后推送 `job.updated` |
+| GET | `/api/shops?kw=` | 店铺列表（按名称/编码模糊搜索，最多 200 条），供后台下拉选择 |
+| GET | `/api/staff` | 在职员工列表（最多 200 条），供后台下拉选择 |
+
+工单状态流转（`src/modules/jobs/job-status.ts`）：
+
+| 当前 | 可改为 | 副作用 |
+| --- | --- | --- |
+| `OPEN` | `COMPLETED` / `CANCELLED` | `COMPLETED` 时 `staffJobStatus` 置为 `COMPLETED` |
+| `COMPLETED` | `OPEN` | `staffJobStatus` 复位为 `PENDING` |
+| `CANCELLED` | `OPEN` | — |
+
+非法流转（含「改成当前状态」）返回 `403` + `403102`；`status` 取值非法返回 `400` + `400100`。
 
 新建工单请求体：
 
@@ -118,23 +131,34 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 ## WebSocket
 
 - 地址：`ws://localhost:3000/ws`（Socket.IO 命名空间 `/ws`）
-- 事件：`job.created` / `job.updated` / `job.deleted` / `job.reassigned`
-- 消息体与契约 §9 的 FCM data 一致：
+- 事件名：`job.created` / `job.updated` / `job.deleted` / `job.reassigned`
+- 消息体为 **CloudEvents 1.0** 信封，**纯结构化数据、不含任何文案**：
 
 ```json
 {
+  "specversion": "1.0",
+  "id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+  "source": "seito-licence-server",
   "type": "job.created",
-  "jobId": "J2026-1024",
-  "jobNo": "2610-01024",
-  "summary": "新工單 2610-01024 - 稻香-尖沙咀店",
-  "traceId": "0b9c7f3e-...",
-  "assigneeId": "S001",
-  "category": "booked_today",
-  "timestamp": "2026-12-14T02:00:00.000Z"
+  "subject": "J2026-1024",
+  "time": "2026-12-14T02:00:00.000Z",
+  "traceid": "0b9c7f3e-...",
+  "data": {
+    "jobId": "J2026-1024",
+    "jobNo": "2610-01024",
+    "assigneeId": "S001",
+    "category": "booked_today"
+  }
 }
 ```
 
-客户端可用 `ping` 事件探测连通性（返回 `pong`）。当前为全量广播，接入登录后会按 `assigneeId` 分房间投递。
+约定：
+
+- 通知与卡片文案由**接收方**按 `type` + `data.jobNo` 用本地资源组装，服务端不下发可展示文本。
+- `data` 不含客户信息（店名、地址、联系人、电话）；需要详情时按 `data.jobId` 调 `GET /api/jobs/{jobId}`。
+- `id` 用于客户端去重；`subject` 与 `data.jobId` 相同，便于按工单路由。
+- 事件不落库：断线重连后必须重新拉取列表补偿。
+- 客户端可用 `ping` 事件探测连通性（返回 `pong`）。当前为全量广播，接入登录后会按 `assigneeId` 分房间投递。
 
 ## 环境变量
 

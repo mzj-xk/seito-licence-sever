@@ -6,12 +6,17 @@ import {
   StaffNotFoundException,
 } from '../../common/http/business.exception.js';
 import { ErrorCode } from '../../common/http/error-codes.js';
-import { JobPriority, JobStatus, JobType } from '../../generated/prisma/enums.js';
+import {
+  JobPriority,
+  JobStatus,
+  JobType,
+} from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { CreateJobDto } from './dto/create-job.dto.js';
 import { toJobDetail, type JobDetail } from './job-detail.js';
-import { JobEventType } from './job-events.js';
+import { JobEventType, buildJobCloudEvent } from './job-events.js';
 import { hktYearMonth } from './job-category.js';
+import { canTransition } from './job-status.js';
 import { JobsGateway } from './jobs.gateway.js';
 
 @Injectable()
@@ -63,16 +68,16 @@ export class JobsService {
 
     const detail = toJobDetail(job, now);
 
-    this.gateway.emitJobEvent({
-      type: JobEventType.Created,
-      jobId: detail.jobId,
-      jobNo: detail.jobNo,
-      summary: `新工單 ${detail.jobNo} - ${detail.shop.name}`,
-      traceId,
-      assigneeId: detail.assignee.staffId,
-      category: detail.category,
-      timestamp: new Date().toISOString(),
-    });
+    this.gateway.emitJobEvent(
+      buildJobCloudEvent({
+        type: JobEventType.Created,
+        jobId: detail.jobId,
+        jobNo: detail.jobNo,
+        assigneeId: detail.assignee.staffId,
+        category: detail.category,
+        traceId,
+      }),
+    );
 
     return detail;
   }
@@ -103,6 +108,58 @@ export class JobsService {
     }
 
     return toJobDetail(job, new Date());
+  }
+
+  async updateStatus(
+    jobId: string,
+    status: JobStatus,
+    traceId: string,
+  ): Promise<JobDetail> {
+    const job = await this.prisma.job.findUnique({
+      where: { jobId },
+      include: { shop: true, assignee: true },
+    });
+
+    if (!job) {
+      throw new JobNotFoundException(jobId);
+    }
+
+    if (!canTransition(job.status, status)) {
+      throw new BusinessException(
+        403,
+        ErrorCode.JOB_STATE_INVALID,
+        `Cannot change job ${jobId} from ${job.status} to ${status}`,
+      );
+    }
+
+    const updated = await this.prisma.job.update({
+      where: { jobId },
+      data: {
+        status,
+        ...(status === JobStatus.COMPLETED
+          ? { staffJobStatus: 'COMPLETED' }
+          : {}),
+        ...(job.status === JobStatus.COMPLETED && status === JobStatus.OPEN
+          ? { staffJobStatus: 'PENDING' }
+          : {}),
+      },
+      include: { shop: true, assignee: true },
+    });
+
+    const detail = toJobDetail(updated, new Date());
+
+    this.gateway.emitJobEvent(
+      buildJobCloudEvent({
+        type: JobEventType.Updated,
+        jobId: detail.jobId,
+        jobNo: detail.jobNo,
+        assigneeId: detail.assignee.staffId,
+        category: detail.category,
+        traceId,
+      }),
+    );
+
+    return detail;
   }
 
   private async nextJobSequence(): Promise<number> {

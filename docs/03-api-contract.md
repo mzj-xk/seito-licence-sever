@@ -190,14 +190,44 @@ depart/arrive/submit 等写操作一律走 `/sync/batch`（在线时 batch 立�
 | POST | `/records/{srNo}/send` | `{channel:"email","to":"..."}`（WhatsApp 走客户端 `whatsapp://`，不经后端） |
 | GET | `/records/{srNo}` | P23「選擇以往維修單」补发数据源 |
 
-## 9. 推送消息格式（FCM data）
+## 9. 推送消息格式（CloudEvents 1.0）
 
-```json
-{ "type": "job.created|job.updated|job.deleted|job.reassigned",
-  "jobId": "J2026-01024", "jobNo": "2610-01024", "summary": "已轉派予其他同事", "traceId": "..." }
+> **⚠️ 旧格式已废弃 —— 此需求忽略**
+>
+> 原格式 `{ "type": "job.created|...", "jobId", "jobNo", "summary": "已轉派予其他同事", "traceId" }` 不再使用，原因：
+> 1. `summary` 是服务端硬编码文案，无法支持 App 的简/繁/英三语，文案必须由接收方组装；
+> 2. 文案字段容易夹带客户信息（店名、地址），与本节「消息不含客户 PII」自相矛盾；
+> 3. 缺少标准信封（无事件 ID、无发生时间），无法做去重、重试与事件总线对接。
+>
+> 后端现在**只推送纯结构化数据，不携带任何文案**。
+
+推送统一使用 **CloudEvents 1.0** 信封，WebSocket 与 FCM 复用同一结构：
+
+```jsonc
+{
+  "specversion": "1.0",
+  "id": "0f8fad5b-d9cb-469f-a165-70867728950e",   // 事件唯一 ID，客户端去重
+  "source": "seito-licence-server",
+  "type": "job.created",                            // job.created|job.updated|job.deleted|job.reassigned
+  "subject": "J2026-01024",                         // = data.jobId，便于路由/去重
+  "time": "2026-12-14T02:00:00.000Z",               // 事件发生时间（UTC）
+  "traceid": "0b9c7f3e-...",                        // CloudEvents 扩展属性
+  "data": {
+    "jobId": "J2026-01024",
+    "jobNo": "2610-01024",
+    "assigneeId": "S001",
+    "category": "booked_today"
+  }
+}
 ```
 
-消息不含客户 PII；App 收到 → invalidate 列表 + 系统通知。
+约定：
+
+- `data` **只放结构化字段**：不含 `summary`/任何文案，不含店名、地址、联系人、电话等客户信息。
+- 通知与卡片文案由接收方按 `type` + `data.jobNo` 用本地 ARB 资源组装，服务端不下发可展示文本。
+- 需要店名、地址等详情时，按 `data.jobId` 调 `GET /jobs/{jobId}` 拉取，不要在推送里携带。
+- 事件不落库：断线重连后必须重新拉取列表补偿，不能只依赖事件增量。
+- FCM 的 data 消息要求所有值为字符串，发送时把整个事件序列化为单个字段（如 `{"ce": "<json>"}`），结构不变。
 
 ## 10. 客户端映射速查
 

@@ -1,4 +1,11 @@
-import { IsEnum, IsISO8601, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import {
+  IsEnum,
+  IsISO8601,
+  IsOptional,
+  IsString,
+  Length,
+  MaxLength,
+} from 'class-validator';
 import { JobPriority, JobType } from '../../../generated/prisma/enums.js';
 
 export class CreateJobDto {

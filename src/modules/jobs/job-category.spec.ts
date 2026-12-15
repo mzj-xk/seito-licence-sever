@@ -49,7 +49,11 @@ describe('job-category', () => {
   it('无保养合约 → no_ma', () => {
     expect(
       resolveJobCategory(
-        { priority: 'NORMAL', expectedArriveAt: null, shop: { maActive: false } },
+        {
+          priority: 'NORMAL',
+          expectedArriveAt: null,
+          shop: { maActive: false },
+        },
         NOW,
       ),
     ).toBe('no_ma');
@@ -71,7 +75,11 @@ describe('job-category', () => {
   it('其余 → normal', () => {
     expect(
       resolveJobCategory(
-        { priority: 'NORMAL', expectedArriveAt: null, shop: { maActive: true } },
+        {
+          priority: 'NORMAL',
+          expectedArriveAt: null,
+          shop: { maActive: true },
+        },
         NOW,
       ),
     ).toBe('normal');
@@ -82,7 +90,11 @@ describe('job-category', () => {
     expect(bookingStartInMin(new Date('2026-12-15T05:00:00.000Z'), NOW)).toBe(
       60,
     );
-    expect(bookingStartInMin(new Date('2026-12-15T05:01:00.000Z'), NOW)).toBeNull();
-    expect(bookingStartInMin(new Date('2026-12-15T03:00:00.000Z'), NOW)).toBeNull();
+    expect(
+      bookingStartInMin(new Date('2026-12-15T05:01:00.000Z'), NOW),
+    ).toBeNull();
+    expect(
+      bookingStartInMin(new Date('2026-12-15T03:00:00.000Z'), NOW),
+    ).toBeNull();
   });
 });
