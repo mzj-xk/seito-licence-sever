@@ -31,6 +31,10 @@ In this project, `src/main.ts` creates the app and listens on `PORT` (3000 by de
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
 
+## Start here
+
+Read `docs/HANDOFF.md` first: current feature status, what is intentionally missing, data/migration gotchas, and next steps. It is the fastest way to get oriented.
+
 ## This project
 
 - `src/app.setup.ts` holds the app-wide configuration — the global `/api` prefix, CORS, the trace-id middleware, the global `ValidationPipe`, shutdown hooks — and is reused by `src/main.ts` and the e2e test. Add new global pipes, interceptors, filters and middleware there so tests and production stay in sync.
