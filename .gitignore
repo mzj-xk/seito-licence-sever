@@ -27,5 +27,6 @@ yarn-error.log*
 # Generated Prisma Client
 /src/generated/prisma
 
-# Uploaded files
-uploads/
+# Uploaded files（只忽略仓库根目录的运行时目录，
+# 不能写成 `uploads/`，否则会连 src/modules/uploads 一起忽略）
+/uploads/
