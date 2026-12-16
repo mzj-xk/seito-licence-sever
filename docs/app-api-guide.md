@@ -11,7 +11,7 @@
 | Base URL（Android 模拟器） | `http://10.0.2.2:3000/api` |
 | Base URL（真机/局域网） | `http://<你的电脑IP>:3000/api` |
 | WebSocket | `ws://<host>:3000/ws`（Socket.IO，namespace `/ws`） |
-| 鉴权 | **暂无**（不用带 token；登录未实现） |
+| 鉴权 | 登录已实现（OTP）。`AUTH_ENFORCE=true` 时除公开接口外都要带 `Authorization: Bearer <token>`；当前默认 `false`，不带也能访问（只记日志），见 §1.3 |
 | 限流 | 读 120/min、写 30/min、上传 10/min（超限 `429` + `429100`） |
 
 启动时建议先打 `GET /api/health`，返回 `"status":"ok","db":"up"` 说明服务和库都正常。
@@ -33,23 +33,64 @@
 | 码 | HTTP | 含义 | App 建议提示 |
 | --- | --- | --- | --- |
 | `400100` | 400 | 参数不合法 | 检查表单 |
+| `400102` | 400 | 员工未绑定邮箱 | 联系管理员 |
+| `401100` | 401 | 未登录 / token 失效 | 回登录页重新登录 |
+| `401101` | 401 | 他机登录互踢（预留，未启用） | 回登录页 |
+| `401102` | 401 | 会话过期（预留，未启用） | 回登录页 |
+| `401103` | 400 | 验证码错误 | 提示剩余次数 |
+| `401104` | 400 | 验证码过期 / 未申请 | 重新获取验证码 |
+| `401105` | 400 | 验证码错误次数超限 | 重新获取验证码 |
 | `403101` | 403 | 不在店铺 100m 内（**当前服务端已临时关闭**） | 请靠近店铺后重试 |
 | `403102` | 403 | 当前状态不允许该操作 | 刷新后重试 |
 | `404100` | 404 | 工单不存在 | 刷新列表 |
 | `404101` | 404 | 硬件 SN 不存在 | 检查 SN |
+| `404104` | 404 | 工号不存在 | 检查工号 |
 | `404105` / `404106` | 404 | 零件 / 型号不存在 | 刷新 |
 | `409100` | 409 | 幂等冲突（同 opId 不同 payload） | 内部错误 |
 | `413100` | 413 | 上传文件 >5MB | 压缩后重试 |
 | `415100` | 415 | 上传类型不支持 | 只支持图片 |
 | `429100` | 429 | 触发限流 | 稍后再试 |
 | `500100` | 500/503 | 服务端错误 | 稍后重试 |
+| `500101` | 500 | 验证码邮件发送失败 | 稍后重试 |
+
+> 验证码相关错误（`401103`–`401105`）HTTP 状态是 **400**，不是 401 —— 不要把它们当成「掉线」去清会话。
+
+### 1.3 登录与鉴权（OTP）
+
+```
+POST /api/auth/otp/send     { "staffId": "0001234" }
+  → { emailMasked: "m***@seitopos.com", expiresAt }
+
+POST /api/auth/otp/verify   { "staffId": "0001234", "code": "123456" }
+  → { token, expiresAt, staff: { staffId, name, nameEn, position, initials } }
+```
+
+- 验证码 6 位数字，10 分钟有效；错误次数超过 5 次需重新获取
+- token 有效期 24h；**服务端重启会让所有 token 失效**（会话存在进程内存）
+- 登录成功后，除下面这些公开接口外，其余请求都要带：
+
+```
+Authorization: Bearer <token>
+```
+
+| 公开接口（不需要 token） |
+| --- |
+| `GET /api` |
+| `GET /api/health` |
+| `POST /api/auth/otp/send`、`POST /api/auth/otp/verify` |
+
+- 服务端开关 `AUTH_ENFORCE` 默认 `false`：不带 token 也能访问，只在服务端记一条 warn 日志。切 `true` 后，缺少/无效 token 返回 **401 + `401100`**
+- 收到 `401100`（以及未来的 `401101`/`401102`）→ 清本地 token，回登录页；不要把后端 `message` 直接展示给用户
+- token 存平台安全存储（Keychain / EncryptedSharedPreferences），不要放普通 SharedPreferences 或日志里
 
 ## 2. 今日工单列表
 
 ```
-GET /api/jobs/today            # 全部开放工单（登录前不带 staffId）
-GET /api/jobs/today?staffId=1000001
+GET /api/jobs/today            # 全部开放工单（不带 staffId）
+GET /api/jobs/today?staffId=1000001   # 只看自己的
 ```
+
+> `staffId` 目前仍要显式传：服务端虽然会把 token 里的 `staffId` 注入请求，但这个接口还没改用它。
 
 响应 `data.jobs` 是 `JobDetail[]`，App 需要的字段：
 
@@ -209,6 +250,19 @@ POST /api/uploads      multipart，字段名 file
 
 ## 9. 实时推送（WebSocket）
 
+握手时带上登录 token：
+
+```dart
+IO.io('ws://<host>:3000/ws', <String, dynamic>{
+  'transports': ['websocket'],
+  'auth': {'token': token},
+});
+```
+
+- 服务端 `AUTH_ENFORCE=true` 时，无效/缺失 token 会收到 `connect_error: unauthorized`，需重新登录后再连
+- 当前默认 `false`：不带也能连，只在服务端记日志
+- 连上后断线重连由 Socket.IO 自动处理；重连成功建议重新拉一次 `GET /jobs/today`
+
 ```jsonc
 // 事件名 = CloudEvents 的 type
 job.created | job.updated | job.cancelled | job.completed | job.reopened
@@ -226,14 +280,15 @@ job.created | job.updated | job.cancelled | job.completed | job.reopened
 - `job.cancelled` / `job.completed` → 该单已不在今日列表，可本地移除
 - `job.reopened` → 重新拉列表（单子回到 OPEN）
 - `job.created` / `job.updated` → 重新拉 `GET /jobs/today`（事件不落库，重拉是唯一真相）
-- 目前**全量广播**，不按 `assigneeId` 过滤（登录接入后改）
+- 目前**全量广播**，不按 `assigneeId` 过滤（鉴权已接入，但分房间仍未实现）
 - `job.deleted` / `job.reassigned` 暂无对应接口，实际不会发出
 
 ## 10. 未实现（别依赖）
 
 | 项 | 状态 |
 | --- | --- |
-| 登录/会话（`/auth/*`、`401xxx`） | 未实现 |
+| 单设备互踢（`401101`）、02:00 强制过期（`401102`） | 未实现（token 24h 自然过期） |
+| WS 按 `staffId` 分房间 | 未实现（仍全量广播） |
 | `GET /sync/snapshot`（离线快照） | 未实现 |
 | `POST /sync/batch` | **已停用**（501） |
 | 维修单、`record.submit`、JPG/QR/邮件 | 未实现 |
@@ -244,11 +299,14 @@ job.created | job.updated | job.cancelled | job.completed | job.reopened
 ## 11. 联调 checklist
 
 1. `GET /api/health` → `status=ok, db=up`
-2. `GET /api/jobs/today` → 有工单
-3. 详情页点「我現在過去」→ `PATCH .../staff-status {status:EN_ROUTE}` → 200，`myStatus` 变 `enRoute`
-4. 点「到場確認」→ `{status:ON_SITE, lat, lng}` → 200，`myStatus` 变 `onSite`，`arrivedAt` 有值
-5. 点「完工」→ `PATCH .../status {status:COMPLETED}` → 200
-6. 另开 Web 端建一张单 → App 应在几秒内收到 `job.created` 并刷新列表
+2. `POST /api/auth/otp/send` → `emailMasked` 有值；收到验证码后 `POST /api/auth/otp/verify` → 拿到 `token`
+3. 之后所有请求带 `Authorization: Bearer <token>`；WS 握手带 `auth.token`
+4. `GET /api/jobs/today` → 有工单
+5. 详情页点「我現在過去」→ `PATCH .../staff-status {status:EN_ROUTE}` → 200，`myStatus` 变 `enRoute`
+6. 点「到場確認」→ `{status:ON_SITE, lat, lng}` → 200，`myStatus` 变 `onSite`，`arrivedAt` 有值
+7. 点「完工」→ `PATCH .../status {status:COMPLETED}` → 200
+8. 另开 Web 端建一张单 → App 应在几秒内收到 `job.created` 并刷新列表
+9. 手动删掉本地 token 再请求 → 服务端开启强制后应收到 `401` + `401100`，App 回到登录页
 
 ### 常见问题
 
@@ -257,5 +315,8 @@ job.created | job.updated | job.cancelled | job.completed | job.reopened
 | 所有请求失败 / `network` | base URL 不对：Android 模拟器要用 `10.0.2.2`，真机要用局域网 IP |
 | iOS 真机请求被拒 | ATS 限制明文 HTTP（开发期已在 `Info.plist` 放开） |
 | Android 9+ 明文被拒 | `usesCleartextTraffic="true"`（已配置） |
+| `401` + `401100` | 没带 `Authorization` 或 token 已失效 → 重新登录 |
+| WS `connect_error: unauthorized` | 握手没带 `auth.token`，或 token 已失效 |
+| `401103` | 验证码错误（HTTP 是 400，不是掉线） |
 | `403102` | 状态机不允许，比如已完成单再点「出发」 |
 | `501` | 调了已停用的 `/sync/batch` |
