@@ -94,6 +94,7 @@ test/                       # e2e 测试
 ## 接口
 
 > 已实现接口的完整清单（参数、示例、错误码）：[`docs/api-reference.md`](docs/api-reference.md)
+> App 端交接用的精简指南：[`docs/app-api-guide.md`](docs/app-api-guide.md)
 
 统一响应信封（`docs/03-api-contract.md` §1.1）：
 

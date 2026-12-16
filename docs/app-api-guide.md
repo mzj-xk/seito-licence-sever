@@ -1,0 +1,258 @@
+# App 端 API 使用指南（交接）
+
+> 面向 Flutter App 开发。只列 **App 会用到** 的接口与字段；完整清单见 `docs/api-reference.md`。
+> 最后更新：2026-12-16。
+
+## 1. 基础
+
+| 项 | 值 |
+| --- | --- |
+| Base URL（本机） | `http://localhost:3000/api` |
+| Base URL（Android 模拟器） | `http://10.0.2.2:3000/api` |
+| Base URL（真机/局域网） | `http://<你的电脑IP>:3000/api` |
+| WebSocket | `ws://<host>:3000/ws`（Socket.IO，namespace `/ws`） |
+| 鉴权 | **暂无**（不用带 token；登录未实现） |
+| 限流 | 读 120/min、写 30/min、上传 10/min（超限 `429` + `429100`） |
+
+启动时建议先打 `GET /api/health`，返回 `"status":"ok","db":"up"` 说明服务和库都正常。
+
+### 1.1 统一信封
+
+```jsonc
+{
+  "code": 200000,          // 唯一判断依据：200000 ≤ code < 300000 为成功
+  "message": "OK",         // 英文开发者信息，不要直接展示给用户
+  "data": { },             // 失败时为 null
+  "traceId": "…",          // 报障时带上它
+  "timestamp": "…"
+}
+```
+
+### 1.2 App 需要处理的错误码
+
+| 码 | HTTP | 含义 | App 建议提示 |
+| --- | --- | --- | --- |
+| `400100` | 400 | 参数不合法 | 检查表单 |
+| `403101` | 403 | 不在店铺 100m 内（**当前服务端已临时关闭**） | 请靠近店铺后重试 |
+| `403102` | 403 | 当前状态不允许该操作 | 刷新后重试 |
+| `404100` | 404 | 工单不存在 | 刷新列表 |
+| `404101` | 404 | 硬件 SN 不存在 | 检查 SN |
+| `404105` / `404106` | 404 | 零件 / 型号不存在 | 刷新 |
+| `409100` | 409 | 幂等冲突（同 opId 不同 payload） | 内部错误 |
+| `413100` | 413 | 上传文件 >5MB | 压缩后重试 |
+| `415100` | 415 | 上传类型不支持 | 只支持图片 |
+| `429100` | 429 | 触发限流 | 稍后再试 |
+| `500100` | 500/503 | 服务端错误 | 稍后重试 |
+
+## 2. 今日工单列表
+
+```
+GET /api/jobs/today            # 全部开放工单（登录前不带 staffId）
+GET /api/jobs/today?staffId=S001
+```
+
+响应 `data.jobs` 是 `JobDetail[]`，App 需要的字段：
+
+```jsonc
+{
+  "jobId": "J2026-1006",
+  "jobNo": "2612-01006",
+  "category": "urgent",       // urgent | booked_today | no_ma | booked_future | normal（服务端已算好，5 色直接用）
+  "myStatus": "pending",      // pending | enRoute | onSite | repairing | awaitingSign | completed
+  "status": "OPEN",           // 工单本身状态：OPEN | COMPLETED | CANCELLED
+  "priority": "NORMAL",
+  "problem": "收銀機無法開機",
+  "createdAt": "2026-12-16T01:00:00.000Z",
+  "expectedArriveAt": null,   // 预订到场时间；null = 无预订
+  "bookingStartInMin": null,
+  "departedAt": null,         // 出发时间（新接口写入）
+  "arrivedAt": null,          // 到场时间
+  "arrivedLat": null, "arrivedLng": null,
+  "offlineReported": false,
+  "shop": {
+    "shopCode": "SH001", "clientCode": "C001",
+    "name": "稻香-尖沙咀店", "address": "…", "contact": "陳生", "tel": "+852 …",
+    "region": "HK",            // HK | MO | CN
+    "lat": 22.2988, "lng": 114.1722   // 围栏/地图用
+  },
+  "client": { "clientCode": "C001", "name": "稻香集團" },
+  "assignee": { "staffId": "S001", "name": "陳大文", "nameEn": "Frankie Chan", "initials": "FC" }
+}
+```
+
+> `myStatus` 是**负责人进度**，`status` 是**工单业务状态**，两者独立。
+
+## 3. 工单详情
+
+```
+GET /api/jobs/{jobId}
+```
+
+返回同上单个对象。不存在 → `404100`。
+
+## 4. 更新负责人状态（最常用）
+
+```
+PATCH /api/jobs/{jobId}/staff-status
+```
+
+```jsonc
+// 我現在過去
+{ "status": "EN_ROUTE" }
+
+// 到場確認
+{ "status": "ON_SITE", "lat": 22.2989, "lng": 114.1723 }
+
+// 取消前往
+{ "status": "PENDING" }
+
+// 取消到场
+{ "status": "EN_ROUTE" }
+```
+
+服务端按「当前状态 + 目标状态」判断，规则：
+
+| 当前 → 目标 | 含义 | 副作用 |
+| --- | --- | --- |
+| `PENDING → EN_ROUTE` | 出发 | 写 `departedAt` |
+| `EN_ROUTE → ON_SITE` | 到场 | 写 `arrivedAt/arrivedLat/arrivedLng` |
+| `ON_SITE → EN_ROUTE` | 取消到场 | 清到达字段 |
+| `EN_ROUTE → PENDING` | 取消出发 | 清 `departedAt` |
+
+- **幂等**：目标与当前相同 → 200 成功，不会重复写库
+- 非法组合 → `403` + `403102`
+- 围栏：**服务端当前临时关闭**（>100m 也放行）；恢复后会返回 `403101`
+- 成功后 WebSocket 推 `job.updated`
+
+> ⚠️ 旧接口 `POST /api/sync/batch` **已停用**，固定返回 `501`。请勿再调用。
+
+## 5. 完工
+
+```
+PATCH /api/jobs/{jobId}/status
+{ "status": "COMPLETED" }
+```
+
+- 服务端会把 `staffJobStatus` 同步置为 `COMPLETED`
+- 可逆：`COMPLETED → OPEN`（重开，`staffJobStatus` 复位 `PENDING`）
+- 非法迁移 → `403102`
+
+> 维修单模块未实现前，「客户签署提交」先用这个接口完工；`record.submit` 属于未实现范围。
+
+## 6. 店铺 / 硬件（P07-P08）
+
+```
+GET /api/shops/{shopCode}/hardware?limit=100
+```
+
+```jsonc
+// data = { shop: {...}, hardware: [...] }
+{
+  "id": "DEV-SH001-01",
+  "sn": "PP975500W003260043",
+  "model": { "code": "PP-9755W", "nameZh": "15.6 吋輕觸電腦", "nameEn": "…", "brand": "FEC" },
+  "equipmentType": { "code": "TOUCH_PC", "nameZh": "輕觸電腦", "nameEn": "Touch Terminal" },
+  "equipmentStatus": "CUSTOMER",          // CUSTOMER | SEITO_EQUIPMENT（借机）
+  "status": "IN_USE",                     // IN_USE | IDLE | UNDER_REPAIR | WRITTEN_OFF | ON_LOAN
+  "warrantyScope": "PARTS_AND_LABOUR",    // PARTS_AND_LABOUR | LABOUR_ONLY
+  "warrantyStart": "…", "warrantyEnd": "…",
+  "currentWarrantyScope": "…",            // 续保后的现时值（与原始值可能不同）
+  "currentWarrantyStart": "…", "currentWarrantyEnd": "…",
+  "deliveredAt": "…", "startUseDate": "…",
+  "location": "前台", "locationAdditional": "…", "remark": "…"
+}
+```
+
+```
+GET /api/hardware/by-sn/{sn}     # 扫 SN 查硬件；不存在 → 404101
+GET /api/shops?kw=               # 门店列表（建单/选择用）
+GET /api/shops/{shopCode}        # 门店资料
+GET /api/clients?kw=             # 客户列表（含设备数）
+GET /api/staff                   # 员工列表
+```
+
+## 7. 零件搜索（P10）
+
+```
+GET /api/models                                # 型号列表
+GET /api/models/{modelCode}/parts?kw=&sort=min_stock_desc   # 某型号的合用零件
+GET /api/parts?kw=&modelCode=&sort=&status=    # 全局零件搜索
+GET /api/parts/{code}                          # 零件详情
+GET /api/parts/{code}/models                   # 该零件适用型号
+```
+
+零件字段：
+
+```jsonc
+{
+  "code": "PART-001", "nameZh": "打印頭", "nameEn": "Print Head",
+  "stock": 12, "minStock": 8, "maxStock": 50,
+  "price": 680, "cost": 320, "maxDiscount": 0, "currency": "HKD",
+  "iconUrl": "/static/seed/parts/print-head.svg",   // 相对路径，需拼后端 origin
+  "status": "ACTIVE"
+}
+```
+
+`kw` 同时匹配编号 / 中文名 / 英文名；`sort` 可选 `min_stock_desc`（默认）、`code_asc`。
+`GET /api/models` 每项只有 `code / nameZh / nameEn / brand`。
+`GET /api/parts/{code}` 额外返回 `modelCodes`（合用型号 code 列表）。
+
+## 8. 图片上传（维修照片）
+
+```
+POST /api/uploads      multipart，字段名 file
+```
+
+- ≤5MB，`image/png|jpeg|webp|gif`
+- 返回 `{ "url": "/uploads/<uuid>.png" }`，数据库只存这个相对路径
+- 相对路径要拼上后端 origin（如 `http://192.168.9.59:3000/uploads/...`）
+
+## 9. 实时推送（WebSocket）
+
+```jsonc
+// 事件名 = CloudEvents 的 type
+job.created | job.updated | job.deleted | job.reassigned
+
+// 载荷（无任何文案、无客户 PII）
+{
+  "specversion": "1.0", "id": "…", "source": "seito-licence-server",
+  "type": "job.created", "subject": "J2026-1006",
+  "time": "…", "traceid": "…",
+  "data": { "jobId": "J2026-1006", "jobNo": "2612-01006", "assigneeId": "S001", "category": "urgent" }
+}
+```
+
+- 收到事件 → 重新拉 `GET /jobs/today`（事件不落库，重拉是唯一真相）
+- 目前**全量广播**，不按 `assigneeId` 过滤（登录接入后改）
+- `job.deleted` / `job.reassigned` 暂无对应接口，实际不会发出
+
+## 10. 未实现（别依赖）
+
+| 项 | 状态 |
+| --- | --- |
+| 登录/会话（`/auth/*`、`401xxx`） | 未实现 |
+| `GET /sync/snapshot`（离线快照） | 未实现 |
+| `POST /sync/batch` | **已停用**（501） |
+| 维修单、`record.submit`、JPG/QR/邮件 | 未实现 |
+| 硬件维修记录查询 | 未实现 |
+| FCM / `POST /devices/push-token` | 未实现 |
+| 工单删除 / 转派 | 未实现 |
+
+## 11. 联调 checklist
+
+1. `GET /api/health` → `status=ok, db=up`
+2. `GET /api/jobs/today` → 有工单
+3. 详情页点「我現在過去」→ `PATCH .../staff-status {status:EN_ROUTE}` → 200，`myStatus` 变 `enRoute`
+4. 点「到場確認」→ `{status:ON_SITE, lat, lng}` → 200，`myStatus` 变 `onSite`，`arrivedAt` 有值
+5. 点「完工」→ `PATCH .../status {status:COMPLETED}` → 200
+6. 另开 Web 端建一张单 → App 应在几秒内收到 `job.created` 并刷新列表
+
+### 常见问题
+
+| 现象 | 原因 |
+| --- | --- |
+| 所有请求失败 / `network` | base URL 不对：Android 模拟器要用 `10.0.2.2`，真机要用局域网 IP |
+| iOS 真机请求被拒 | ATS 限制明文 HTTP（开发期已在 `Info.plist` 放开） |
+| Android 9+ 明文被拒 | `usesCleartextTraffic="true"`（已配置） |
+| `403102` | 状态机不允许，比如已完成单再点「出发」 |
+| `501` | 调了已停用的 `/sync/batch` |
