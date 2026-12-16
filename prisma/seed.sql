@@ -9,10 +9,12 @@ UPDATE "li_staff" SET "staffId" = '1000002' WHERE "staffId" = 'S002'
 
 INSERT INTO "li_staff" ("staffId", "name", "nameEn", "position", "initials", "email", "updatedAt")
 VALUES
-  ('1000001', '陳大文', 'Frankie Chan', '現場支援工程師', 'FC', 'frankie.chan@seito.example', now()),
-  ('1000002', '李小明', 'Ming Lee', '現場支援工程師', 'ML', 'ming.lee@seito.example', now())
+  ('1000001', '陳大文', 'Frankie Chan', '現場支援工程師', 'FC', 'mhvx9s3h@seito.example', now()),
+  ('1000002', '李小明', 'Ming Lee', '現場支援工程師', 'ML', '3nu5r5dm@seito.example', now()),
+  ('0001018', 'Mike', NULL, '現場支援工程師', 'M', 'mikemai@seitopos.com', now()),
+  ('0001234', 'Zoey', NULL, '現場支援工程師', 'Z', 'zoey@seitopos.com', now())
 ON CONFLICT ("staffId") DO UPDATE
-SET "name" = EXCLUDED."name", "updatedAt" = now();
+SET "name" = EXCLUDED."name", "email" = EXCLUDED."email", "updatedAt" = now();
 
 -- 連鎖線
 INSERT INTO "li_chain" ("code", "nameZh", "nameEn", "updatedAt")
