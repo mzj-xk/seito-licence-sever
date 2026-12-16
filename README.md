@@ -104,6 +104,7 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api` | 健康探针，返回 `Hello World!` |
+| GET | `/api/health` | 探活：返回 `status/db/uptimeSec/serverTime`；数据库不可用时 503 + `500100` |
 | POST | `/api/jobs` | 新建工单，返回工单详情；创建后通过 WebSocket 推送 `job.created` |
 | GET | `/api/jobs/today?staffId=S001` | 今日 Call 列表（`status=OPEN` ∧ `type=FIELD_SUPPORT`，`staffId` 可选） |
 | GET | `/api/jobs/{jobId}` | 工单详情 |

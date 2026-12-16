@@ -20,7 +20,7 @@ describe('AppController (e2e)', () => {
       imports: [AppModule],
     })
       .overrideProvider(PrismaService)
-      .useValue({})
+      .useValue({ $queryRaw: async () => [{ ok: 1 }] })
       .compile();
 
     app = moduleFixture.createNestApplication();
@@ -38,6 +38,15 @@ describe('AppController (e2e)', () => {
     });
     expect(res.body.traceId).toBeTruthy();
     expect(res.headers['x-trace-id']).toBe(res.body.traceId);
+  });
+
+  it('/api/health 返回服务与数据库状态', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/health')
+      .expect(200);
+
+    expect(res.body.code).toBe(200000);
+    expect(res.body.data).toMatchObject({ status: 'ok', db: 'up' });
   });
 
   it('未知路由返回通用「资源不存在」业务码', async () => {
