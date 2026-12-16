@@ -6,6 +6,6 @@ import { JobsService } from './jobs.service.js';
 @Module({
   controllers: [JobsController],
   providers: [JobsService, JobsGateway],
-  exports: [JobsService],
+  exports: [JobsService, JobsGateway],
 })
 export class JobsModule {}

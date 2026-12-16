@@ -126,6 +126,7 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | PATCH | `/api/parts/{code}` | 更新零件；传 `modelCodes` 会整体替换合用关系 |
 | DELETE | `/api/parts/{code}` | 软删除（写 `deletedAt` 并置为 `DISCONTINUED`） |
 | POST | `/api/uploads` | 上传图片（multipart 字段 `file`，≤5MB，png/jpeg/webp/gif），返回 `{ url }` |
+| POST | `/api/sync/batch` | outbox 批量补传：`job.depart/cancel_depart/arrive/cancel_arrive`，opId 幂等，逐条返回业务码 |
 
 工单状态流转（`src/modules/jobs/job-status.ts`）：
 
@@ -179,7 +180,7 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | `401101` | 401 | `SESSION_REVOKED`（他机登入互踢） | 登录接入后 | 预留 |
 | `401102` | 401 | `SESSION_EXPIRED`（02:00 强制登出） | 登录接入后 | 预留 |
 | `403100` | 403 | 无权限 / 业务禁止（通用兜底） | 未具名的 403 | 已用 |
-| `403101` | 403 | `GEOFENCE_REJECT`（距店 >100m） | 出发 / 到场 / 签收 | 预留 |
+| `403101` | 403 | `GEOFENCE_REJECT`（距店 >100m） | `/sync/batch` 的 `job.arrive` | 已用 |
 | `403102` | 403 | 工单状态不允许该操作 | `PATCH /jobs/{jobId}/status` 非法流转 | 已用 |
 | `404000` | 404 | 资源不存在（通用） | 未匹配路由、未具名的 404 | 已用 |
 | `404100` | 404 | 工单不存在 | `GET /jobs/{jobId}`、状态变更 | 已用 |
@@ -191,7 +192,7 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | `404105` | 404 | 零件不存在 | `/parts` 查询、更新、删除 | 已用 |
 | `404106` | 404 | 型号不存在 | `/parts` 的 `modelCodes`、`/models/{code}/parts` | 已用 |
 | `409000` | 409 | 通用冲突 | 唯一约束 / 外键冲突（Prisma `P2002`/`P2003`） | 已用 |
-| `409100` | 409 | 幂等冲突（同 `opId` 不同 payload） | `/sync/batch` | 预留 |
+| `409100` | 409 | 幂等冲突（同 `opId` 不同 payload） | `/sync/batch` | 已用 |
 | `409101` | 409 | 零件编号已存在 | `POST /parts` | 已用 |
 | `413100` | 413 | 上传文件过大（>5MB） | `POST /uploads` | 已用 |
 | `415100` | 415 | 不支持的文件类型 | `POST /uploads` | 已用 |

@@ -1,4 +1,9 @@
-import type { Client, Job, Shop, Staff } from '../../generated/prisma/client.js';
+import type {
+  Client,
+  Job,
+  Shop,
+  Staff,
+} from '../../generated/prisma/client.js';
 import {
   bookingStartInMin,
   resolveJobCategory,
@@ -62,6 +67,12 @@ export interface JobDetail {
   maintenanceType: string | null;
   maintenanceNote: string | null;
   maintenanceAt: string | null;
+  /** 出发/到场留痕（由 /sync/batch 写入） */
+  departedAt: string | null;
+  arrivedAt: string | null;
+  arrivedLat: number | null;
+  arrivedLng: number | null;
+  offlineReported: boolean;
 }
 
 export type JobWithRelations = Job & {
@@ -115,5 +126,10 @@ export function toJobDetail(job: JobWithRelations, now: Date): JobDetail {
     maintenanceType: job.maintenanceType,
     maintenanceNote: job.maintenanceNote,
     maintenanceAt: job.maintenanceAt?.toISOString() ?? null,
+    departedAt: job.departedAt?.toISOString() ?? null,
+    arrivedAt: job.arrivedAt?.toISOString() ?? null,
+    arrivedLat: job.arrivedLat ?? null,
+    arrivedLng: job.arrivedLng ?? null,
+    offlineReported: job.offlineReported,
   };
 }

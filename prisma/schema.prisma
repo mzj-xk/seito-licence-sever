@@ -177,6 +177,14 @@ model Job {
   expectedArriveAt DateTime?
   assigneeId       String
   shopCode         String
+  /// 出发时间（staffJobStatus: PENDING → EN_ROUTE）
+  departedAt       DateTime?
+  /// 到场时间与坐标（staffJobStatus: EN_ROUTE → ON_SITE）
+  arrivedAt        DateTime?
+  arrivedLat       Float?
+  arrivedLng       Float?
+  /// 是否由离线补传（/sync/batch）写入
+  offlineReported  Boolean        @default(false)
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
@@ -306,4 +314,18 @@ model PartModel {
 enum PartStatus {
   ACTIVE
   DISCONTINUED
+}
+
+/// /sync/batch 幂等记录：同 opId 返回首次结果，不同 payload → 409100
+model SyncOp {
+  opId          String   @id @db.VarChar(64)
+  type          String   @db.VarChar(32)
+  payloadHash   String   @db.VarChar(64)
+  resultCode    Int
+  resultMessage String?
+  jobId         String?  @db.VarChar(16)
+  createdAt     DateTime @default(now())
+
+  @@index([jobId])
+  @@map("li_sync_op")
 }

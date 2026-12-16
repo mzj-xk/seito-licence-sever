@@ -110,8 +110,23 @@ refresh 入参 `{refreshToken, deviceId}`，返回新 `accessToken+expiresAt`；
   { "opId": "uuid-3", "code": 403101, "message": "GEOFENCE_REJECT" } ]
 ```
 
-- 服务端按 `opId` 幂等：重发同 opId 返回首次结果；同 opId 不同 payload → `409100`
+- 服务端按 `opId` 幂等：重发同 opId 返回首次结果；同 opId 不同 payload → `409100`（记录在 `li_sync_op`）
 - `clientTs` 为事件发生真机时间，落库并标 `offlineReported=true`；服务端不以其越权（仍查围栏/归属）
+- **HTTP 始终 200**，逐条结果在 `data.results` 里；整批校验失败（缺 `operations`、超 50 条、未知 `type`）才返回 400
+
+#### 支持的操作类型（v1）
+
+| `type` | staffJobStatus 迁移 | 副作用 |
+| --- | --- | --- |
+| `job.depart` | `PENDING → EN_ROUTE` | 写 `departedAt` |
+| `job.cancel_depart` | `EN_ROUTE → PENDING` | 清 `departedAt` |
+| `job.arrive` | `EN_ROUTE → ON_SITE` | 写 `arrivedAt/arrivedLat/arrivedLng`；围栏 >100m → `403101`（**当前临时关闭**，见 `sync.service.ts` 的 `GEOFENCE_ENABLED`） |
+| `job.cancel_arrive` | `ON_SITE → EN_ROUTE` | 清到达字段 |
+
+- 已是目标状态（如重复 `depart`）视为**幂等成功**，不重复写库、不重复发事件
+- 其余状态（如 `COMPLETED` 上 `depart`）→ `403102`
+- 每次成功操作推送一条 `job.updated` CloudEvent
+- `record.submit` 等维修单操作待维修单模块落地后追加
 
 ## 5. 工单 `/jobs`
 

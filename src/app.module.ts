@@ -14,6 +14,7 @@ import { ModelsModule } from './modules/models/models.module.js';
 import { PartsModule } from './modules/parts/parts.module.js';
 import { ShopsModule } from './modules/shops/shops.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
+import { SyncModule } from './modules/sync/sync.module.js';
 import { UploadsModule } from './modules/uploads/uploads.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -42,6 +43,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     PartsModule,
     ModelsModule,
     UploadsModule,
+    SyncModule,
   ],
   controllers: [AppController],
   providers: [

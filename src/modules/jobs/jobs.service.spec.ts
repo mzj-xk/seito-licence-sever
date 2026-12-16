@@ -1,4 +1,9 @@
-import type { Client, Job, Shop, Staff } from '../../generated/prisma/client.js';
+import type {
+  Client,
+  Job,
+  Shop,
+  Staff,
+} from '../../generated/prisma/client.js';
 import {
   JobNotFoundException,
   ShopNotFoundException,
@@ -84,6 +89,11 @@ const job: Job = {
   expectedArriveAt: null,
   assigneeId: 'S001',
   shopCode: 'SH001',
+  departedAt: null,
+  arrivedAt: null,
+  arrivedLat: null,
+  arrivedLng: null,
+  offlineReported: false,
   createdAt: new Date('2026-12-15T01:00:00.000Z'),
   updatedAt: new Date('2026-12-15T01:00:00.000Z'),
 };

@@ -42,6 +42,7 @@ npm run start:dev
 | 硬件（P07/P08） | `GET /api/shops/{shopCode}/hardware?limit=100`、`GET /api/hardware/by-sn/{sn}` |
 | 零件 | `GET /api/parts?kw=&modelCode=&sort=&status=`、`GET/POST/PATCH/DELETE /api/parts[/{code}]`、`GET /api/parts/{code}/models` |
 | 型号 | `GET /api/models`、`GET /api/models/{modelCode}/parts` |
+| 离线同步 | `POST /api/sync/batch`（`job.depart/cancel_depart/arrive/cancel_arrive`，opId 幂等，`li_sync_op`） |
 | 上传 | `POST /api/uploads`（≤5MB，png/jpeg/webp/gif）→ `/uploads/<uuid>` |
 | 实时 | Socket.IO `/ws`，CloudEvents 1.0：`job.created/updated/deleted/reassigned` |
 | 基础设施 | 统一信封 + 业务码 + `X-Trace-Id`、全局异常过滤器（含 Prisma 映射）、按 IP 限流、静态资源 |
@@ -53,7 +54,6 @@ npm run start:dev
 | 项 | 现状 |
 |---|---|
 | 登录与会话 | 完全没有；`/jobs/today` 用 `staffId` 查询参数代替；WS 全量广播 |
-| `/sync/batch` | 未实现 → App 的出发/到场/签收会抛 `UnsupportedError` |
 | 删单/转派 | 未实现；编辑已实现并发 `job.updated`，`deleted/reassigned` 仍是预留类型 |
 | 维修单/维修记录 | 未实现；硬件与扫 SN 已实现，`/hardware/{sn}/records`、`/records` 未做（`404102` 已留） |
 | JPG/QR/邮件交付 | 未实现 |
@@ -98,14 +98,15 @@ npm run start:dev
 - WS **全量广播**，任何人连上都能收到所有工单事件（登录接入后要按 `assigneeId` 分房间）。
 - 静态资源未命中会返回 JSON 404（`404000`），不是 Express HTML。
 - 限流：读 120/min、写 30/min、上传 10/min、`GET /api` 豁免；**部署在代理后必须配 `TRUST_PROXY`**。
+- **围栏校验临时关闭**：`sync.service.ts` 的 `GEOFENCE_ENABLED = false`，`job.arrive` 不再因距离拒绝（坐标仍落库）。恢复时改回 `true`，并把 `sync.service.spec.ts` 里那条「超距也能到场」的用例改回 403101。
 - 上传只校验 MIME 与大小，**没有图片内容校验/病毒扫描**。
 
 ## 8. 接手后建议的下一步
 
 1. 登录与会话（Entra idToken → 单设备 session、02:00 过期）+ WS 按 staffId 分房间
-2. `/sync/batch`（幂等 opId）+ 出发/到场/围栏校验
+2. `/sync/snapshot`（App 离线快照）
 3. 改单/删单/转派接口（补齐 4 类推送事件）
-4. 维修单与耗用零件（含单价快照）、库存流水
+4. 维修单与耗用零件（含单价快照）、库存流水；随后补 `record.submit` 同步操作
 5. FCM 发送 + `/devices/push-token`
 
 ## 9. 和另外两个仓库的关系
