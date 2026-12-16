@@ -13,6 +13,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { RequestWithTrace } from '../../common/http/request-with-trace.js';
 import { CreateJobDto } from './dto/create-job.dto.js';
+import { ListHistoryJobsQueryDto } from './dto/list-history-jobs-query.dto.js';
 import { TodayJobsQueryDto } from './dto/today-jobs-query.dto.js';
 import { UpdateJobDto } from './dto/update-job.dto.js';
 import { UpdateJobStatusDto } from './dto/update-job-status.dto.js';
@@ -37,6 +38,14 @@ export class JobsController {
   @Get('today')
   today(@Query() query: TodayJobsQueryDto): Promise<{ jobs: JobDetail[] }> {
     return this.jobs.listToday(query.staffId);
+  }
+
+  /** 历史工单：默认已取消，`?status=COMPLETED` 可看已完成 */
+  @Get('history')
+  history(
+    @Query() query: ListHistoryJobsQueryDto,
+  ): Promise<{ jobs: JobDetail[] }> {
+    return this.jobs.listHistory(query);
   }
 
   @Get(':jobId')

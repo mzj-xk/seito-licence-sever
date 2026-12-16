@@ -336,6 +336,21 @@ depart/arrive/submit 等写操作一律走 `/sync/batch`（在线时 batch 立�
 >
 > 后端现在**只推送纯结构化数据，不携带任何文案**。
 
+### 9.1 事件类型
+
+| `type` | 触发 |
+| --- | --- |
+| `job.created` | 新建工单 |
+| `job.updated` | 字段编辑（`PATCH /jobs/{id}`）、负责人状态变更（`PATCH /jobs/{id}/staff-status`） |
+| `job.cancelled` | 工单被取消（`status → CANCELLED`） |
+| `job.completed` | 工单完成（`status → COMPLETED`） |
+| `job.reopened` | 已取消/已完成的工单被重开（`status → OPEN`） |
+| `job.deleted` | 预留：真删除接口未实现 |
+| `job.reassigned` | 预留：转派接口未实现 |
+
+> 客户端可用 `job.cancelled` / `job.completed` 直接把该单从列表移除，无需重拉；
+> `job.reopened` / `job.created` / `job.updated` 建议重拉列表。
+
 推送统一使用 **CloudEvents 1.0** 信封，WebSocket 与 FCM 复用同一结构：
 
 ```jsonc
@@ -343,7 +358,7 @@ depart/arrive/submit 等写操作一律走 `/sync/batch`（在线时 batch 立�
   "specversion": "1.0",
   "id": "0f8fad5b-d9cb-469f-a165-70867728950e",   // 事件唯一 ID，客户端去重
   "source": "seito-licence-server",
-  "type": "job.created",                            // job.created|job.updated|job.deleted|job.reassigned
+  "type": "job.created",                            // 见下方「事件类型」表
   "subject": "J2026-01024",                         // = data.jobId，便于路由/去重
   "time": "2026-12-14T02:00:00.000Z",               // 事件发生时间（UTC）
   "traceid": "0b9c7f3e-...",                        // CloudEvents 扩展属性

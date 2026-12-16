@@ -211,7 +211,8 @@ POST /api/uploads      multipart，字段名 file
 
 ```jsonc
 // 事件名 = CloudEvents 的 type
-job.created | job.updated | job.deleted | job.reassigned
+job.created | job.updated | job.cancelled | job.completed | job.reopened
+（job.deleted / job.reassigned 为预留，当前不会发出）
 
 // 载荷（无任何文案、无客户 PII）
 {
@@ -222,7 +223,9 @@ job.created | job.updated | job.deleted | job.reassigned
 }
 ```
 
-- 收到事件 → 重新拉 `GET /jobs/today`（事件不落库，重拉是唯一真相）
+- `job.cancelled` / `job.completed` → 该单已不在今日列表，可本地移除
+- `job.reopened` → 重新拉列表（单子回到 OPEN）
+- `job.created` / `job.updated` → 重新拉 `GET /jobs/today`（事件不落库，重拉是唯一真相）
 - 目前**全量广播**，不按 `assigneeId` 过滤（登录接入后改）
 - `job.deleted` / `job.reassigned` 暂无对应接口，实际不会发出
 

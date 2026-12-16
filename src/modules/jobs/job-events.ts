@@ -2,8 +2,17 @@ import type { JobCategory } from './job-category.js';
 
 export const JobEventType = {
   Created: 'job.created',
+  /** 字段编辑、负责人状态变更 */
   Updated: 'job.updated',
+  /** 工单被取消（status → CANCELLED） */
+  Cancelled: 'job.cancelled',
+  /** 工单完成（status → COMPLETED） */
+  Completed: 'job.completed',
+  /** 已取消/已完成的工单被重开（status → OPEN） */
+  Reopened: 'job.reopened',
+  /** 预留：真删除接口未实现 */
   Deleted: 'job.deleted',
+  /** 预留：转派接口未实现 */
   Reassigned: 'job.reassigned',
 } as const;
 

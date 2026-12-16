@@ -133,6 +133,17 @@
 }
 ```
 
+### GET /api/jobs/history — 历史工单
+
+| 参数 | 说明 |
+| --- | --- |
+| `status?` | `CANCELLED`（默认）或 `COMPLETED` |
+| `kw?` | 工单号 / 报修问题 / 店铺名 模糊匹配 |
+| `limit?` | 1..200，默认 100 |
+
+返回 `{ jobs: JobDetail[] }`，按 `updatedAt` 倒序。工单「取消」是状态变更（`status=CANCELLED`），
+数据不删除，可 `PATCH /jobs/{id}/status {status:OPEN}` 重开。
+
 ### GET /api/jobs/{jobId} — 详情
 
 返回单个 `JobDetail`；不存在 → `404100`。
@@ -150,9 +161,9 @@
 
 | 当前 | 可改为 | 副作用 |
 | --- | --- | --- |
-| `OPEN` | `COMPLETED` / `CANCELLED` | 完成时 `staffJobStatus → COMPLETED` |
-| `COMPLETED` | `OPEN` | `staffJobStatus → PENDING` |
-| `CANCELLED` | `OPEN` | — |
+| `OPEN` | `COMPLETED` / `CANCELLED` | 完成时 `staffJobStatus → COMPLETED`；分别推送 `job.completed` / `job.cancelled` |
+| `COMPLETED` | `OPEN` | `staffJobStatus → PENDING`；推送 `job.reopened` |
+| `CANCELLED` | `OPEN` | 推送 `job.reopened` |
 
 非法迁移（含改成当前状态）→ `403102`；成功后推送 `job.updated`。
 
@@ -299,7 +310,7 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 | 项 | 值 |
 | --- | --- |
 | 地址 | `ws://<host>:3000/ws`（Socket.IO，namespace `/ws`） |
-| 事件名 | `job.created`、`job.updated`、`job.deleted`、`job.reassigned` |
+| 事件名 | `job.created`、`job.updated`、`job.cancelled`、`job.completed`、`job.reopened`（`job.deleted`/`job.reassigned` 预留） |
 | 载荷 | CloudEvents 1.0，**纯结构化数据、无文案、无客户 PII** |
 
 ```json

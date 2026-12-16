@@ -61,6 +61,8 @@ export interface JobDetail {
   status: string;
   myStatus: MyStatus;
   createdAt: string;
+  /** 最后更新时间（历史工单列表按它倒序） */
+  updatedAt: string;
   expectedArriveAt: string | null;
   bookingStartInMin: number | null;
   distanceHintM: number | null;
@@ -120,6 +122,7 @@ export function toJobDetail(job: JobWithRelations, now: Date): JobDetail {
     myStatus:
       MY_STATUS_BY_STAFF_JOB_STATUS[job.staffJobStatus] ?? MyStatus.Pending,
     createdAt: job.createdAt.toISOString(),
+    updatedAt: job.updatedAt.toISOString(),
     expectedArriveAt: job.expectedArriveAt?.toISOString() ?? null,
     bookingStartInMin: bookingStartInMin(job.expectedArriveAt, now),
     distanceHintM: null,

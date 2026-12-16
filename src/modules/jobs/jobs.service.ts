@@ -15,6 +15,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import type { CreateJobDto } from './dto/create-job.dto.js';
 import type { UpdateJobDto } from './dto/update-job.dto.js';
 import type { UpdateStaffStatusDto } from './dto/update-staff-status.dto.js';
+import type { ListHistoryJobsQueryDto } from './dto/list-history-jobs-query.dto.js';
 import { toJobDetail, type JobDetail } from './job-detail.js';
 import type { StaffJobStatus } from '../../generated/prisma/client.js';
 import { JobEventType, buildJobCloudEvent } from './job-events.js';
@@ -95,6 +96,42 @@ export class JobsService {
       },
       include: { shop: { include: { client: true } }, assignee: true },
       orderBy: [{ expectedArriveAt: 'asc' }, { createdAt: 'asc' }],
+    });
+
+    const now = new Date();
+    return { jobs: jobs.map((job) => toJobDetail(job, now)) };
+  }
+
+  /**
+   * 历史工单：默认查已取消（`status=CANCELLED`），可传 `COMPLETED` 看已完成。
+   * 按 `updatedAt` 倒序（最近取消/完成的在前），最多 200 条。
+   */
+  async listHistory(
+    query: ListHistoryJobsQueryDto,
+  ): Promise<{ jobs: JobDetail[] }> {
+    const status = query.status ?? JobStatus.CANCELLED;
+    const kw = query.kw?.trim();
+
+    const jobs = await this.prisma.job.findMany({
+      where: {
+        status,
+        ...(kw
+          ? {
+              OR: [
+                { jobNo: { contains: kw, mode: 'insensitive' as const } },
+                { problem: { contains: kw, mode: 'insensitive' as const } },
+                {
+                  shop: {
+                    name: { contains: kw, mode: 'insensitive' as const },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
+      include: { shop: { include: { client: true } }, assignee: true },
+      orderBy: { updatedAt: 'desc' },
+      take: query.limit ?? 100,
     });
 
     const now = new Date();
@@ -245,6 +282,7 @@ export class JobsService {
 
     this.gateway.emitJobEvent(
       buildJobCloudEvent({
+        // 取消/完成/重开用专属事件，客户端不必重拉就能判断
         type: JobEventType.Updated,
         jobId: detail.jobId,
         jobNo: detail.jobNo,
@@ -376,7 +414,8 @@ export class JobsService {
 
     this.gateway.emitJobEvent(
       buildJobCloudEvent({
-        type: JobEventType.Updated,
+        // 取消/完成/重开用专属事件，客户端不必重拉就能判断
+        type: eventTypeForStatus(status),
         jobId: detail.jobId,
         jobNo: detail.jobNo,
         assigneeId: detail.assignee.staffId,
@@ -403,5 +442,17 @@ export class JobsService {
     }
 
     return Number(nextval);
+  }
+}
+
+/** `PATCH /jobs/{id}/status` 的目标状态 → 推送事件类型 */
+function eventTypeForStatus(status: JobStatus): JobEventType {
+  switch (status) {
+    case JobStatus.CANCELLED:
+      return JobEventType.Cancelled;
+    case JobStatus.COMPLETED:
+      return JobEventType.Completed;
+    case JobStatus.OPEN:
+      return JobEventType.Reopened;
   }
 }

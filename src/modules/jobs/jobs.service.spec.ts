@@ -318,6 +318,46 @@ describe('JobsService', () => {
     });
   });
 
+  describe('listHistory', () => {
+    it('默认只查已取消，按 updatedAt 倒序，最多 100 条', async () => {
+      prisma.job.findMany.mockResolvedValue([
+        { ...jobWithRelations, status: 'CANCELLED' },
+      ]);
+
+      const result = await service.listHistory({});
+
+      expect(result.jobs).toHaveLength(1);
+      expect(prisma.job.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: 'CANCELLED' },
+          orderBy: { updatedAt: 'desc' },
+          take: 100,
+        }),
+      );
+    });
+
+    it('传 status=COMPLETED 时查已完成', async () => {
+      prisma.job.findMany.mockResolvedValue([]);
+
+      await service.listHistory({ status: 'COMPLETED' });
+
+      expect(prisma.job.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { status: 'COMPLETED' } }),
+      );
+    });
+
+    it('kw 匹配工单号 / 问题 / 店铺名，limit 可覆盖', async () => {
+      prisma.job.findMany.mockResolvedValue([]);
+
+      await service.listHistory({ kw: '稻香', limit: 20 });
+
+      const arg = prisma.job.findMany.mock.calls[0]?.[0];
+      expect(arg.take).toBe(20);
+      expect(arg.where.OR).toHaveLength(3);
+      expect(arg.where.status).toBe('CANCELLED');
+    });
+  });
+
   describe('updateStaffStatus', () => {
     function mockJob(staffJobStatus: Job['staffJobStatus']) {
       prisma.job.findUnique.mockResolvedValue({
@@ -439,7 +479,7 @@ describe('JobsService', () => {
       prisma.job.findUnique.mockResolvedValue({ ...jobWithRelations, status });
     }
 
-    it('OPEN → COMPLETED：更新状态、staffJobStatus 置为已完成并推送 job.updated', async () => {
+    it('OPEN → COMPLETED：更新状态、staffJobStatus 置为已完成并推送 job.completed', async () => {
       mockExisting('OPEN');
       prisma.job.update.mockResolvedValue({
         ...jobWithRelations,
@@ -462,14 +502,14 @@ describe('JobsService', () => {
       );
       expect(gateway.emitJobEvent).toHaveBeenCalledWith(
         expect.objectContaining({
-          type: 'job.updated',
+          type: 'job.completed',
           subject: 'J2026-1001',
           traceid: 'trace-2',
         }),
       );
     });
 
-    it('OPEN → CANCELLED：允许取消，且不改动 staffJobStatus', async () => {
+    it('OPEN → CANCELLED：允许取消，且不改动 staffJobStatus，推送 job.cancelled', async () => {
       mockExisting('OPEN');
       prisma.job.update.mockResolvedValue({
         ...jobWithRelations,
@@ -486,9 +526,12 @@ describe('JobsService', () => {
       expect(prisma.job.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: { status: 'CANCELLED' } }),
       );
+      expect(gateway.emitJobEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'job.cancelled' }),
+      );
     });
 
-    it('COMPLETED → OPEN：重开时把 staffJobStatus 复位为待处理', async () => {
+    it('COMPLETED → OPEN：重开时把 staffJobStatus 复位为待处理，推送 job.reopened', async () => {
       mockExisting('COMPLETED');
       prisma.job.update.mockResolvedValue({
         ...jobWithRelations,
@@ -502,6 +545,9 @@ describe('JobsService', () => {
         expect.objectContaining({
           data: { status: 'OPEN', staffJobStatus: 'PENDING' },
         }),
+      );
+      expect(gateway.emitJobEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'job.reopened' }),
       );
     });
 
