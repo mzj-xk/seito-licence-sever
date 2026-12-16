@@ -84,3 +84,53 @@ export class ModelNotFoundException extends BusinessException {
     );
   }
 }
+
+export class StaffEmailMissingException extends BusinessException {
+  constructor(staffId: string) {
+    super(
+      HttpStatus.BAD_REQUEST,
+      ErrorCode.STAFF_EMAIL_MISSING,
+      `Staff ${staffId} has no email bound`,
+    );
+  }
+}
+
+/** 验证码错误：HTTP 用 400，避免客户端把登录失败当成「token 失效」 */
+export class OtpInvalidException extends BusinessException {
+  constructor(readonly remainingAttempts: number) {
+    super(HttpStatus.BAD_REQUEST, ErrorCode.OTP_INVALID, 'OTP does not match', {
+      remainingAttempts,
+    });
+  }
+}
+
+export class OtpExpiredException extends BusinessException {
+  constructor() {
+    super(
+      HttpStatus.BAD_REQUEST,
+      ErrorCode.OTP_EXPIRED,
+      'OTP expired or not requested',
+    );
+  }
+}
+
+export class OtpAttemptsExceededException extends BusinessException {
+  constructor() {
+    super(
+      HttpStatus.BAD_REQUEST,
+      ErrorCode.OTP_ATTEMPTS_EXCEEDED,
+      'OTP attempts exceeded, request a new code',
+    );
+  }
+}
+
+export class MailSendFailedException extends BusinessException {
+  constructor(cause?: unknown) {
+    super(
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      ErrorCode.MAIL_SEND_FAILED,
+      'Failed to send email',
+      cause instanceof Error ? { reason: cause.message } : undefined,
+    );
+  }
+}

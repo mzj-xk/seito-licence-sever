@@ -1,0 +1,217 @@
+import { ConfigService } from '@nestjs/config';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BusinessException } from '../../common/http/business.exception.js';
+import { ErrorCode } from '../../common/http/error-codes.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { MailService } from '../mail/mail.service.js';
+import { AuthService } from './auth.service.js';
+import { AuthStore } from './auth.store.js';
+import { hashOtp } from './otp.js';
+
+const staff = {
+  staffId: '0001018',
+  name: 'Mike',
+  nameEn: null,
+  position: '現場支援工程師',
+  initials: 'M',
+  email: 'mikemai@seitopos.com',
+  entraOid: null,
+  active: true,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
+/** 用独立的 spy 搭 Prisma，避免在断言里引用类方法（unbound-method） */
+function createService() {
+  const staffFind = vi.fn().mockResolvedValue(staff);
+  const prisma = {
+    staff: { findUnique: staffFind },
+  } as unknown as PrismaService;
+
+  const mailSend = vi.fn().mockResolvedValue('<id@seito.online>');
+  const mail = { enabled: true, send: mailSend } as unknown as MailService;
+
+  const store = new AuthStore();
+
+  const config = new ConfigService({
+    OTP_TTL_MINUTES: 10,
+    OTP_MAX_ATTEMPTS: 5,
+    SESSION_TTL_HOURS: 24,
+  });
+
+  return {
+    service: new AuthService(prisma, mail, store, config),
+    store,
+    staffFind,
+    mailSend,
+  };
+}
+
+async function expectBusinessError(
+  promise: Promise<unknown>,
+  code: number,
+): Promise<void> {
+  await expect(promise).rejects.toBeInstanceOf(BusinessException);
+  await expect(promise).rejects.toMatchObject({ code });
+}
+
+describe('AuthService', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe('sendOtp', () => {
+    it('员工不存在时返回 404104', async () => {
+      const ctx = createService();
+      ctx.staffFind.mockResolvedValue(null);
+
+      await expectBusinessError(
+        ctx.service.sendOtp('9999999'),
+        ErrorCode.STAFF_NOT_FOUND,
+      );
+    });
+
+    it('员工停用时同样视为不存在', async () => {
+      const ctx = createService();
+      ctx.staffFind.mockResolvedValue({ ...staff, active: false });
+
+      await expectBusinessError(
+        ctx.service.sendOtp('0001018'),
+        ErrorCode.STAFF_NOT_FOUND,
+      );
+    });
+
+    it('员工没绑邮箱时返回 400102', async () => {
+      const ctx = createService();
+      ctx.staffFind.mockResolvedValue({ ...staff, email: null });
+
+      await expectBusinessError(
+        ctx.service.sendOtp('0001018'),
+        ErrorCode.STAFF_EMAIL_MISSING,
+      );
+    });
+
+    it('发码成功：内存里存哈希、邮件里带 6 位码、返回脱敏邮箱', async () => {
+      const ctx = createService();
+
+      const result = await ctx.service.sendOtp('0001018');
+
+      const record = ctx.store.findOtp('0001018');
+      expect(record).not.toBeNull();
+      expect(record?.codeHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(record?.attempts).toBe(0);
+      expect(record?.usedAt).toBeNull();
+
+      expect(ctx.mailSend).toHaveBeenCalledTimes(1);
+
+      const sent = ctx.mailSend.mock.calls[0]?.[0] as unknown as {
+        to: string;
+        html: string;
+        subject: string;
+      };
+      expect(sent.to).toBe('mikemai@seitopos.com');
+      expect(sent.html).toContain('font-weight:700');
+      expect(sent.subject).toMatch(/\d{6}/);
+
+      expect(result.emailMasked).toBe('m***@seitopos.com');
+    });
+
+    it('邮件发送失败时丢掉刚生成的验证码并返回 500101', async () => {
+      const ctx = createService();
+      ctx.mailSend.mockRejectedValue(new Error('smtp down'));
+
+      await expectBusinessError(
+        ctx.service.sendOtp('0001018'),
+        ErrorCode.MAIL_SEND_FAILED,
+      );
+
+      expect(ctx.store.findOtp('0001018')).toBeNull();
+    });
+  });
+
+  describe('verifyOtp', () => {
+    const code = '123456';
+
+    function seedOtp(
+      ctx: ReturnType<typeof createService>,
+      overrides: Partial<{ expiresAt: number; attempts: number; usedAt: number }> = {},
+    ): void {
+      ctx.store.saveOtp('0001018', {
+        codeHash: hashOtp(code),
+        expiresAt: Date.now() + 5 * 60_000,
+        attempts: 0,
+        usedAt: null,
+        ...overrides,
+      });
+    }
+
+    it('没有待校验的验证码时返回 401104', async () => {
+      const ctx = createService();
+
+      await expectBusinessError(
+        ctx.service.verifyOtp('0001018', code),
+        ErrorCode.OTP_EXPIRED,
+      );
+    });
+
+    it('验证码过期返回 401104', async () => {
+      const ctx = createService();
+      seedOtp(ctx, { expiresAt: Date.now() - 1000 });
+
+      await expectBusinessError(
+        ctx.service.verifyOtp('0001018', code),
+        ErrorCode.OTP_EXPIRED,
+      );
+    });
+
+    it('错误次数用尽返回 401105', async () => {
+      const ctx = createService();
+      seedOtp(ctx, { attempts: 5 });
+
+      await expectBusinessError(
+        ctx.service.verifyOtp('0001018', code),
+        ErrorCode.OTP_ATTEMPTS_EXCEEDED,
+      );
+    });
+
+    it('验证码错误时累加次数并返回 401103', async () => {
+      const ctx = createService();
+      seedOtp(ctx);
+
+      await expectBusinessError(
+        ctx.service.verifyOtp('0001018', '000000'),
+        ErrorCode.OTP_INVALID,
+      );
+
+      expect(ctx.store.findOtp('0001018')?.attempts).toBe(1);
+    });
+
+    it('验证码正确时核销并签发 24h token', async () => {
+      const ctx = createService();
+      seedOtp(ctx);
+
+      const result = await ctx.service.verifyOtp('0001018', code);
+
+      expect(ctx.store.findOtp('0001018')?.usedAt).not.toBeNull();
+      expect(ctx.store.findSession(result.token)?.staffId).toBe('0001018');
+      expect(result.token).toMatch(/^[\w-]{40,}$/);
+      expect(result.staff.staffId).toBe('0001018');
+
+      const ttlHours =
+        (new Date(result.expiresAt).getTime() - Date.now()) / 3_600_000;
+      expect(ttlHours).toBeGreaterThan(23.9);
+    });
+
+    it('同一个验证码不能用第二次', async () => {
+      const ctx = createService();
+      seedOtp(ctx);
+
+      await ctx.service.verifyOtp('0001018', code);
+
+      await expectBusinessError(
+        ctx.service.verifyOtp('0001018', code),
+        ErrorCode.OTP_EXPIRED,
+      );
+    });
+  });
+});

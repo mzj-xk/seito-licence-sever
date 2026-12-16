@@ -8,6 +8,7 @@ import { AllExceptionsFilter } from './common/http/all-exceptions.filter.js';
 import { AppThrottlerGuard } from './common/http/app-throttler.guard.js';
 import { TransformInterceptor } from './common/http/transform.interceptor.js';
 import { validateEnv } from './config/env.schema.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 import { ClientsModule } from './modules/clients/clients.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
@@ -38,6 +39,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
       ],
     }),
     PrismaModule,
+    AuthModule,
     ClientsModule,
     ShopsModule,
     HealthModule,

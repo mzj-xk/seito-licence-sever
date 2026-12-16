@@ -1,0 +1,152 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  MailSendFailedException,
+  OtpAttemptsExceededException,
+  OtpExpiredException,
+  OtpInvalidException,
+  StaffEmailMissingException,
+  StaffNotFoundException,
+} from '../../common/http/business.exception.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { MailService } from '../mail/mail.service.js';
+import { AuthStore } from './auth.store.js';
+import { buildOtpMail } from './otp-mail.js';
+import {
+  generateOtp,
+  generateSessionToken,
+  hashOtp,
+  maskEmail,
+  otpMatches,
+} from './otp.js';
+
+const OTP_LENGTH = 6;
+
+export interface SendOtpResult {
+  /** 脱敏后的收件邮箱，用于「已发送到 m***@seitopos.com」 */
+  emailMasked: string;
+  expiresAt: string;
+}
+
+export interface LoginResult {
+  token: string;
+  expiresAt: string;
+  staff: {
+    staffId: string;
+    name: string;
+    nameEn: string | null;
+    position: string | null;
+    initials: string | null;
+  };
+}
+
+@Injectable()
+export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+    private readonly store: AuthStore,
+    private readonly config: ConfigService,
+  ) {}
+
+  private get otpTtlMinutes(): number {
+    return this.config.get<number>('OTP_TTL_MINUTES') ?? 10;
+  }
+
+  private get maxAttempts(): number {
+    return this.config.get<number>('OTP_MAX_ATTEMPTS') ?? 5;
+  }
+
+  private get sessionTtlHours(): number {
+    return this.config.get<number>('SESSION_TTL_HOURS') ?? 24;
+  }
+
+  /** 校验工号 → 生成 6 位验证码 → 发邮件（有效期 OTP_TTL_MINUTES） */
+  async sendOtp(staffId: string): Promise<SendOtpResult> {
+    const staff = await this.prisma.staff.findUnique({ where: { staffId } });
+
+    if (!staff || !staff.active) {
+      throw new StaffNotFoundException(staffId);
+    }
+
+    if (!staff.email) {
+      throw new StaffEmailMissingException(staffId);
+    }
+
+    const code = generateOtp(OTP_LENGTH);
+    const expiresAt = Date.now() + this.otpTtlMinutes * 60_000;
+
+    this.store.saveOtp(staffId, {
+      codeHash: hashOtp(code),
+      expiresAt,
+      attempts: 0,
+      usedAt: null,
+    });
+
+    try {
+      await this.mail.send({
+        to: staff.email,
+        ...buildOtpMail(code, this.otpTtlMinutes),
+      });
+    } catch (error) {
+      // 邮件没发出去就别留下这条码，否则用户会拿到一个永远收不到的验证码
+      this.store.deleteOtp(staffId);
+
+      this.logger.error(
+        `验证码邮件发送失败 staffId=${staffId} err=${(error as Error).message}`,
+      );
+      throw new MailSendFailedException(error);
+    }
+
+    return {
+      emailMasked: maskEmail(staff.email),
+      expiresAt: new Date(expiresAt).toISOString(),
+    };
+  }
+
+  /** 校验验证码 → 核销 → 签发 24h token */
+  async verifyOtp(staffId: string, code: string): Promise<LoginResult> {
+    const staff = await this.prisma.staff.findUnique({ where: { staffId } });
+
+    if (!staff || !staff.active) {
+      throw new StaffNotFoundException(staffId);
+    }
+
+    const otp = this.store.findOtp(staffId);
+
+    if (!otp || otp.usedAt !== null) {
+      throw new OtpExpiredException();
+    }
+
+    if (otp.attempts >= this.maxAttempts) {
+      throw new OtpAttemptsExceededException();
+    }
+
+    if (!otpMatches(code, otp.codeHash)) {
+      otp.attempts += 1;
+
+      throw new OtpInvalidException(this.maxAttempts - otp.attempts);
+    }
+
+    otp.usedAt = Date.now();
+
+    const token = generateSessionToken();
+    const expiresAt = Date.now() + this.sessionTtlHours * 3_600_000;
+
+    this.store.saveSession(token, { staffId, expiresAt });
+
+    return {
+      token,
+      expiresAt: new Date(expiresAt).toISOString(),
+      staff: {
+        staffId: staff.staffId,
+        name: staff.name,
+        nameEn: staff.nameEn,
+        position: staff.position,
+        initials: staff.initials,
+      },
+    };
+  }
+}
