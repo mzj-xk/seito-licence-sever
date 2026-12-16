@@ -208,7 +208,11 @@
 
 金额用 `Decimal(12,2)` + `currency`，不要用浮点。
 
-## 6. 离线同步 `/sync/batch`
+## 6. 批量补传 `/sync/batch`
+
+> 这是一个**普通 HTTP 接口**，在线时也能直接调用；「离线」只是它的典型用法
+> （App 断网期间把操作攒在 outbox，恢复网络后一次性重放）。
+> 当前 App **尚未落 outbox**，每次操作直接调用，`opId` 每次新生成 —— 断线重试没有幂等保护（见 TODO(offline)）。
 
 ### POST /api/sync/batch（200，逐条结果）
 
@@ -221,21 +225,26 @@
     { "opId": "uuid-2", "type": "job.arrive", "clientTs": "…", "payload": { "jobId": "J2026-1007", "lat": 22.2989, "lng": 114.1723 } }
   ]
 }
-// res.data
-{ "results": [ { "opId": "uuid-1", "code": 200000 }, { "opId": "uuid-2", "code": 403101, "message": "GEOFENCE_REJECT" } ] }
+// res.data —— 逐条对应，顺序处理、独立成败
+{ "results": [
+  { "opId": "uuid-1", "code": 200000 },
+  { "opId": "uuid-2", "code": 403102, "message": "Cannot apply job.arrive to job J2026-1007 in PENDING" }
+] }
+// 注：403101（GEOFENCE_REJECT）只在围栏校验恢复后才会出现
 ```
 
 | `type` | staffJobStatus 迁移 | 副作用 |
 | --- | --- | --- |
 | `job.depart` | `PENDING → EN_ROUTE` | 写 `departedAt` |
 | `job.cancel_depart` | `EN_ROUTE → PENDING` | 清 `departedAt` |
-| `job.arrive` | `EN_ROUTE → ON_SITE` | 写 `arrivedAt/arrivedLat/arrivedLng`；围栏校验**当前临时关闭** |
+| `job.arrive` | `EN_ROUTE → ON_SITE` | 写 `arrivedAt/arrivedLat/arrivedLng`；围栏校验**当前临时关闭**，此时 `lat/lng` 可缺省，落库为 `null` |
 | `job.cancel_arrive` | `ON_SITE → EN_ROUTE` | 清到达字段 |
 
 - 已是目标状态 → **幂等成功**（不重复写库、不重复发事件）
 - 非法迁移 → `403102`；工单不存在 → `404100`；缺 `jobId` → `400100`
 - 幂等：`li_sync_op` 表按 `opId` 记录首次结果；同 opId 不同 payload → `409100`
 - 每次成功操作推送一条 `job.updated`
+- `clientTs` 当前**只接收、不持久化**（契约要求落库，尚未实现，见 TODO）
 - **HTTP 恒 200**，成败看 `results[].code`；整批校验失败（缺 `operations`、>50 条、未知 `type`）才 400
 
 > 围栏校验临时关闭：`sync.service.ts` 的 `GEOFENCE_ENABLED = false`。恢复后 `job.arrive` 会强制要求 `lat/lng` 并做 100m 判定。
