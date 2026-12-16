@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   BusinessException,
   JobNotFoundException,
@@ -14,10 +14,13 @@ import {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { CreateJobDto } from './dto/create-job.dto.js';
 import type { UpdateJobDto } from './dto/update-job.dto.js';
+import type { UpdateStaffStatusDto } from './dto/update-staff-status.dto.js';
 import { toJobDetail, type JobDetail } from './job-detail.js';
+import type { StaffJobStatus } from '../../generated/prisma/client.js';
 import { JobEventType, buildJobCloudEvent } from './job-events.js';
 import { hktYearMonth } from './job-category.js';
 import { canTransition } from './job-status.js';
+import { GEOFENCE_ENABLED, isWithinGeofence } from '../sync/geofence.js';
 import { JobsGateway } from './jobs.gateway.js';
 
 @Injectable()
@@ -196,6 +199,141 @@ export class JobsService {
     );
 
     return detail;
+  }
+
+  /**
+   * 更新工单负责人的状态（staffJobStatus）。
+   *
+   * 迁移由「当前状态 + 目标状态」共同决定，因此 `ON_SITE → EN_ROUTE`（取消到场）
+   * 与 `PENDING → EN_ROUTE`（出发）虽然目标相同，副作用不同：
+   *
+   * | from → to | 副作用 |
+   * | --- | --- |
+   * | PENDING → EN_ROUTE | 写 `departedAt` |
+   * | EN_ROUTE → ON_SITE | 写 `arrivedAt/arrivedLat/arrivedLng`（围栏开启时校验 100m） |
+   * | ON_SITE → EN_ROUTE | 清到达字段 |
+   * | EN_ROUTE → PENDING | 清 `departedAt` |
+   *
+   * 目标与当前相同时视为幂等成功（不写库、不发事件）。
+   */
+  async updateStaffStatus(
+    jobId: string,
+    dto: UpdateStaffStatusDto,
+    traceId: string,
+  ): Promise<JobDetail> {
+    const job = await this.prisma.job.findUnique({
+      where: { jobId },
+      include: { shop: { include: { client: true } }, assignee: true },
+    });
+
+    if (!job) {
+      throw new JobNotFoundException(jobId);
+    }
+
+    if (job.staffJobStatus === dto.status) {
+      return toJobDetail(job, new Date());
+    }
+
+    const data = this.staffStatusPatch(job, dto);
+    const updated = await this.prisma.job.update({
+      where: { jobId },
+      data,
+      include: { shop: { include: { client: true } }, assignee: true },
+    });
+
+    const detail = toJobDetail(updated, new Date());
+
+    this.gateway.emitJobEvent(
+      buildJobCloudEvent({
+        type: JobEventType.Updated,
+        jobId: detail.jobId,
+        jobNo: detail.jobNo,
+        assigneeId: detail.assignee.staffId,
+        category: detail.category,
+        traceId,
+      }),
+    );
+
+    return detail;
+  }
+
+  /** 按「from → to」算出要写的字段；非法迁移直接抛 403102 */
+  private staffStatusPatch(
+    job: {
+      jobId: string;
+      staffJobStatus: StaffJobStatus;
+      shop: { lat: number | null; lng: number | null };
+    },
+    dto: UpdateStaffStatusDto,
+  ): {
+    staffJobStatus: StaffJobStatus;
+    departedAt?: Date | null;
+    arrivedAt?: Date | null;
+    arrivedLat?: number | null;
+    arrivedLng?: number | null;
+  } {
+    const now = new Date();
+
+    switch (`${job.staffJobStatus}->${dto.status}`) {
+      case 'PENDING->EN_ROUTE':
+        return { staffJobStatus: 'EN_ROUTE', departedAt: now };
+
+      case 'EN_ROUTE->ON_SITE': {
+        if (GEOFENCE_ENABLED) {
+          if (dto.lat === undefined || dto.lng === undefined) {
+            throw new BusinessException(
+              HttpStatus.BAD_REQUEST,
+              ErrorCode.VALIDATION_FAILED,
+              'lat/lng are required to mark arrival',
+            );
+          }
+          if (job.shop.lat === null || job.shop.lng === null) {
+            throw new BusinessException(
+              HttpStatus.BAD_REQUEST,
+              ErrorCode.VALIDATION_FAILED,
+              'Shop has no coordinates',
+            );
+          }
+          if (
+            !isWithinGeofence(
+              { lat: job.shop.lat, lng: job.shop.lng },
+              { lat: dto.lat, lng: dto.lng },
+            )
+          ) {
+            throw new BusinessException(
+              HttpStatus.FORBIDDEN,
+              ErrorCode.GEOFENCE_REJECT,
+              'GEOFENCE_REJECT',
+            );
+          }
+        }
+
+        return {
+          staffJobStatus: 'ON_SITE',
+          arrivedAt: now,
+          arrivedLat: dto.lat ?? null,
+          arrivedLng: dto.lng ?? null,
+        };
+      }
+
+      case 'ON_SITE->EN_ROUTE':
+        return {
+          staffJobStatus: 'EN_ROUTE',
+          arrivedAt: null,
+          arrivedLat: null,
+          arrivedLng: null,
+        };
+
+      case 'EN_ROUTE->PENDING':
+        return { staffJobStatus: 'PENDING', departedAt: null };
+
+      default:
+        throw new BusinessException(
+          HttpStatus.FORBIDDEN,
+          ErrorCode.JOB_STATE_INVALID,
+          `Cannot change staff status of ${job.jobId} from ${job.staffJobStatus} to ${dto.status}`,
+        );
+    }
   }
 
   async updateStatus(

@@ -156,6 +156,32 @@
 
 非法迁移（含改成当前状态）→ `403102`；成功后推送 `job.updated`。
 
+### 3.1 PATCH /api/jobs/{jobId}/staff-status
+
+App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代已停用的 `/sync/batch`）。
+
+```jsonc
+{
+  "status": "ON_SITE",       // PENDING | EN_ROUTE | ON_SITE
+  "lat": 22.2989,            // 到场坐标（围栏校验开启时必填）
+  "lng": 114.1723,
+  "clientTs": "2026-12-16T02:09:06Z"  // 可选，仅记录
+}
+```
+
+迁移由「当前状态 + 目标状态」共同决定（同一目标在不同来源下副作用不同）：
+
+| from → to | 副作用 |
+| --- | --- |
+| `PENDING → EN_ROUTE` | 写 `departedAt`（出发） |
+| `EN_ROUTE → ON_SITE` | 写 `arrivedAt/arrivedLat/arrivedLng`（到场，围栏开启时校验 100m → `403101`） |
+| `ON_SITE → EN_ROUTE` | 清到达字段（取消到场） |
+| `EN_ROUTE → PENDING` | 清 `departedAt`（取消出发） |
+
+- 目标与当前相同 → **幂等成功**（不写库、不发事件）
+- 其它组合 → `403102`；工单不存在 → `404100`
+- 成功后推送 `job.updated`
+
 ## 4. 客户与门店
 
 | 方法 | 路径 | 参数 | 说明 |
@@ -208,7 +234,13 @@
 
 金额用 `Decimal(12,2)` + `currency`，不要用浮点。
 
-## 6. 批量补传 `/sync/batch`
+## 6. ~~批量补传 `/sync/batch`~~（已停用）
+
+> ⚠️ **已停用**：固定返回 `501` + `500100`，不写库、不发事件。
+> 功能由 `PATCH /api/jobs/{jobId}/staff-status`（§3.1）取代。
+> 保留路由只为让旧客户端拿到明确错误。下面内容仅作历史参考。
+
+## 6.1 历史实现（参考）
 
 > 这是一个**普通 HTTP 接口**，在线时也能直接调用；「离线」只是它的典型用法
 > （App 断网期间把操作攒在 outbox，恢复网络后一次性重放）。

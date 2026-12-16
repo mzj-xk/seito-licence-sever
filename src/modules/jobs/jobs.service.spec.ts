@@ -318,6 +318,122 @@ describe('JobsService', () => {
     });
   });
 
+  describe('updateStaffStatus', () => {
+    function mockJob(staffJobStatus: Job['staffJobStatus']) {
+      prisma.job.findUnique.mockResolvedValue({
+        ...jobWithRelations,
+        staffJobStatus,
+      });
+    }
+
+    it('PENDING → EN_ROUTE：写 departedAt 并推送 job.updated', async () => {
+      mockJob('PENDING');
+      prisma.job.update.mockResolvedValue({
+        ...jobWithRelations,
+        staffJobStatus: 'EN_ROUTE',
+      });
+
+      const detail = await service.updateStaffStatus(
+        'J2026-1001',
+        { status: 'EN_ROUTE' },
+        'trace-1',
+      );
+
+      expect(detail.myStatus).toBe('enRoute');
+      expect(prisma.job.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            staffJobStatus: 'EN_ROUTE',
+            departedAt: expect.any(Date),
+          }),
+        }),
+      );
+      expect(gateway.emitJobEvent).toHaveBeenCalledTimes(1);
+    });
+
+    it('EN_ROUTE → ON_SITE：记录到达时间与坐标（围栏校验关闭时坐标可缺省）', async () => {
+      mockJob('EN_ROUTE');
+      prisma.job.update.mockResolvedValue({
+        ...jobWithRelations,
+        staffJobStatus: 'ON_SITE',
+      });
+
+      await service.updateStaffStatus(
+        'J2026-1001',
+        { status: 'ON_SITE', lat: 22.2989, lng: 114.1723 },
+        'trace-1',
+      );
+
+      expect(prisma.job.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            staffJobStatus: 'ON_SITE',
+            arrivedAt: expect.any(Date),
+            arrivedLat: 22.2989,
+            arrivedLng: 114.1723,
+          }),
+        }),
+      );
+    });
+
+    it('ON_SITE → EN_ROUTE：清空到达字段', async () => {
+      mockJob('ON_SITE');
+      prisma.job.update.mockResolvedValue({
+        ...jobWithRelations,
+        staffJobStatus: 'EN_ROUTE',
+      });
+
+      await service.updateStaffStatus(
+        'J2026-1001',
+        { status: 'EN_ROUTE' },
+        'trace-1',
+      );
+
+      expect(prisma.job.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            staffJobStatus: 'EN_ROUTE',
+            arrivedAt: null,
+            arrivedLat: null,
+            arrivedLng: null,
+          }),
+        }),
+      );
+    });
+
+    it('目标与当前相同：幂等成功，不写库不发事件', async () => {
+      mockJob('EN_ROUTE');
+
+      await service.updateStaffStatus(
+        'J2026-1001',
+        { status: 'EN_ROUTE' },
+        'trace-1',
+      );
+
+      expect(prisma.job.update).not.toHaveBeenCalled();
+      expect(gateway.emitJobEvent).not.toHaveBeenCalled();
+    });
+
+    it('非法迁移（COMPLETED → EN_ROUTE）→ 403102', async () => {
+      mockJob('COMPLETED');
+
+      await expect(
+        service.updateStaffStatus('J2026-1001', { status: 'EN_ROUTE' }, 't'),
+      ).rejects.toMatchObject({
+        status: 403,
+        code: ErrorCode.JOB_STATE_INVALID,
+      });
+    });
+
+    it('工单不存在 → JobNotFoundException', async () => {
+      prisma.job.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.updateStaffStatus('J404', { status: 'EN_ROUTE' }, 't'),
+      ).rejects.toBeInstanceOf(JobNotFoundException);
+    });
+  });
+
   describe('updateStatus', () => {
     function mockExisting(status: 'OPEN' | 'COMPLETED' | 'CANCELLED') {
       prisma.job.findUnique.mockResolvedValue({ ...jobWithRelations, status });

@@ -7,22 +7,18 @@ import { JobEventType, buildJobCloudEvent } from '../jobs/job-events.js';
 import { toJobDetail } from '../jobs/job-detail.js';
 import { JobsGateway } from '../jobs/jobs.gateway.js';
 import type { SyncBatchDto, SyncOperationDto } from './dto/sync-batch.dto.js';
-import { isWithinGeofence } from './geofence.js';
+import { GEOFENCE_ENABLED, isWithinGeofence } from './geofence.js';
 import { SYNC_TRANSITIONS, payloadHash, type SyncOpResult } from './sync-op.js';
-
-/**
- * TODO(location): 临时关闭围栏校验（客户要求先打通「到場確認」流程）。
- * 当前阶段不因定位误差 / 模拟器无定位而拒绝到场；坐标仍会尽量落库。
- * 恢复步骤：把下面的值改成 true —— 届时 `job.arrive` 会强制要求 lat/lng，
- * 并与 `shop.lat/lng` 做 100m Haversine 判定，超距返回 403101。
- */
-const GEOFENCE_ENABLED = false;
 
 const JOB_INCLUDE = {
   shop: { include: { client: true } },
   assignee: true,
 } as const;
 
+/**
+ * @deprecated 由 `JobsService.updateStaffStatus` 取代；保留仅作离线 outbox 的参考实现，
+ * 当前不再被任何控制器调用。
+ */
 @Injectable()
 export class SyncService {
   private readonly logger = new Logger(SyncService.name);

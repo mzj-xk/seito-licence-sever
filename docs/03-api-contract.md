@@ -95,7 +95,11 @@ refresh 入参 `{refreshToken, deviceId}`，返回新 `accessToken+expiresAt`；
 }
 ```
 
-### POST /sync/batch —— outbox 批量补传
+> ⚠️ **已停用**：`POST /sync/batch` 现在固定返回 `501`，功能由
+> `PATCH /jobs/{jobId}/staff-status` 取代（见 `docs/api-reference.md` §3.1）。
+> 以下为原始设计，仅作历史参考。
+
+### POST /sync/batch —— outbox 批量补传（已停用）
 
 ```jsonc
 // req

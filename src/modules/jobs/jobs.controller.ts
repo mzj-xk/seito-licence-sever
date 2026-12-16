@@ -16,6 +16,7 @@ import { CreateJobDto } from './dto/create-job.dto.js';
 import { TodayJobsQueryDto } from './dto/today-jobs-query.dto.js';
 import { UpdateJobDto } from './dto/update-job.dto.js';
 import { UpdateJobStatusDto } from './dto/update-job-status.dto.js';
+import { UpdateStaffStatusDto } from './dto/update-staff-status.dto.js';
 import type { JobDetail } from './job-detail.js';
 import { JobsService } from './jobs.service.js';
 
@@ -53,6 +54,18 @@ export class JobsController {
     @Req() req: RequestWithTrace,
   ): Promise<JobDetail> {
     return this.jobs.update(jobId, dto, req.traceId);
+  }
+
+  /** 更新工单负责人的状态（出发 / 到场 / 取消） */
+  @Patch(':jobId/staff-status')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  updateStaffStatus(
+    @Param('jobId') jobId: string,
+    @Body() dto: UpdateStaffStatusDto,
+    @Req() req: RequestWithTrace,
+  ): Promise<JobDetail> {
+    return this.jobs.updateStaffStatus(jobId, dto, req.traceId);
   }
 
   @Patch(':jobId/status')

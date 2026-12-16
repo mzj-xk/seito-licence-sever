@@ -49,6 +49,16 @@ describe('AppController (e2e)', () => {
     expect(res.body.data).toMatchObject({ status: 'ok', db: 'up' });
   });
 
+  it('/api/sync/batch 已停用：返回 501 并指向新接口', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/sync/batch')
+      .send({ operations: [] })
+      .expect(501);
+
+    expect(res.body.code).toBe(500100);
+    expect(res.body.message).toContain('staff-status');
+  });
+
   it('未知路由返回通用「资源不存在」业务码', async () => {
     const res = await request(app.getHttpServer()).get('/api/nope').expect(404);
 
