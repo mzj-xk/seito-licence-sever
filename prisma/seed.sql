@@ -1,9 +1,16 @@
 -- 开发/演示用种子数据（可重复执行）
 
+-- 员工工号为 7 位纯数字；旧种子用的 S0xx 在这里就地迁移，
+-- li_job.assigneeId 由外键 ON UPDATE CASCADE 一并更新
+UPDATE "li_staff" SET "staffId" = '1000001' WHERE "staffId" = 'S001'
+  AND NOT EXISTS (SELECT 1 FROM "li_staff" WHERE "staffId" = '1000001');
+UPDATE "li_staff" SET "staffId" = '1000002' WHERE "staffId" = 'S002'
+  AND NOT EXISTS (SELECT 1 FROM "li_staff" WHERE "staffId" = '1000002');
+
 INSERT INTO "li_staff" ("staffId", "name", "nameEn", "position", "initials", "email", "updatedAt")
 VALUES
-  ('S001', '陳大文', 'Frankie Chan', '現場支援工程師', 'FC', 'frankie.chan@seito.example', now()),
-  ('S002', '李小明', 'Ming Lee', '現場支援工程師', 'ML', 'ming.lee@seito.example', now())
+  ('1000001', '陳大文', 'Frankie Chan', '現場支援工程師', 'FC', 'frankie.chan@seito.example', now()),
+  ('1000002', '李小明', 'Ming Lee', '現場支援工程師', 'ML', 'ming.lee@seito.example', now())
 ON CONFLICT ("staffId") DO UPDATE
 SET "name" = EXCLUDED."name", "updatedAt" = now();
 
@@ -97,10 +104,10 @@ INSERT INTO "li_job" (
 VALUES
   ('J2026-90001', '2612-90001', 'FIELD_SUPPORT', 'OPEN', 'PENDING', 'URGENT',
    '收銀機無法開機，螢幕黑屏', '人工及零件', '客戶反映早上開始',
-   '2026-12-20 02:00:00+00', NULL, 'S001', 'SH001', now(), now()),
+   '2026-12-20 02:00:00+00', NULL, '1000001', 'SH001', now(), now()),
   ('J2026-90002', '2612-90002', 'FIELD_SUPPORT', 'OPEN', 'PENDING', 'NORMAL',
    '廚房印機漏紙', '只包人工', NULL, NULL,
-   '2026-12-16 08:00:00+00', 'S001', 'SH002', now(), now())
+   '2026-12-16 08:00:00+00', '1000001', 'SH002', now(), now())
 ON CONFLICT ("jobId") DO NOTHING;
 
 -- 发号器只向前推进，绝不回拨（回拨会导致 jobId 主键冲突 → 409000）
