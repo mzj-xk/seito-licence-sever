@@ -93,6 +93,8 @@ test/                       # e2e 测试
 
 ## 接口
 
+> 已实现接口的完整清单（参数、示例、错误码）：[`docs/api-reference.md`](docs/api-reference.md)
+
 统一响应信封（`docs/03-api-contract.md` §1.1）：
 
 ```json

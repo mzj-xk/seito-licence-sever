@@ -14,6 +14,7 @@
 |---|---|
 | `docs/tracy-12-15.md` | PRD（App 侧页面与业务规则） |
 | `docs/03-api-contract.md` | API 契约（信封、错误码、推送格式、各接口） |
+| `docs/api-reference.md` | **已实现接口清单**（参数、示例、错误码，以代码为准） |
 | `docs/db/LI.xml`、`LIC.xml` | 旧版数据库结构（只作设计参考） |
 | `.devin/skills/nestjs-backend/SKILL.md` | 本仓库编码规范（**必须遵守**） |
 

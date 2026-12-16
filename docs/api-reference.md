@@ -1,0 +1,290 @@
+# Server API 参考（已实现部分）
+
+> 生成日期：2026-12-16。**以代码为准**，与 `docs/03-api-contract.md`（设计契约）互补：
+> 契约描述「要做什么」，本文件描述「现在实际有什么」。
+> 未实现的接口见文末「未实现 / 预留」。
+
+## 1. 基础
+
+| 项 | 值 |
+| --- | --- |
+| Base URL（本机） | `http://localhost:3000/api` |
+| Base URL（局域网） | `http://<你的IP>:3000/api` |
+| 探活 | `GET /api/health` |
+| 鉴权 | **暂无**（登录未接入，所有接口匿名可访问） |
+| 限流 | 读 120/min、写 30/min、上传 10/min、`GET /api` 与 `GET /api/health` 豁免 |
+| 时间 | 全部 ISO-8601 UTC；「今天 / 02:00」等业务判定按 UTC+8 |
+
+### 1.1 统一信封
+
+所有响应（含错误）：
+
+```jsonc
+{
+  "code": 200000,          // 业务码，唯一判断依据
+  "message": "OK",         // 开发者信息，禁止直接展示给用户
+  "data": { },             // 成功时是数据；失败时为 null 或错误详情
+  "traceId": "8ecd4aae-…", // 与响应头 X-Trace-Id 一致
+  "timestamp": "2026-12-16T02:37:48.548Z"
+}
+```
+
+成功区间：`200000 ≤ code < 300000`。HTTP 状态码同时保持语义正确（4xx/5xx + 业务码）。
+
+### 1.2 错误码（已使用）
+
+| 码 | HTTP | 含义 | 典型场景 |
+| --- | --- | --- | --- |
+| `400100` | 400 | 参数校验失败 | DTO 校验、非法 JSON、上传缺文件 |
+| `403101` | 403 | 围栏拒绝（>100m） | `job.arrive`（**当前临时关闭**） |
+| `403102` | 403 | 工单状态不允许该操作 | 状态机非法迁移 |
+| `404100` | 404 | 工单不存在 | 详情 / 状态变更 / 同步操作 |
+| `404103` | 404 | 客户不存在 | 建单 / 客户详情 |
+| `404101` | 404 | 硬件 SN 不存在 | `/hardware/by-sn/{sn}` |
+| `404104` | 404 | 员工不存在 | 建单 |
+| `404105` | 404 | 零件不存在 | 零件 CRUD |
+| `404106` | 404 | 型号不存在 | 零件合用型号 |
+| `404000` | 404 | 资源不存在（通用） | 未匹配路由、静态文件缺失 |
+| `409000` | 409 | 通用冲突 | 唯一约束 / 外键冲突 |
+| `409101` | 409 | 零件编号已存在 | `POST /parts` |
+| `409100` | 409 | 幂等冲突（同 opId 不同 payload） | `/sync/batch` |
+| `413100` | 413 | 上传文件过大（>5MB） | `/uploads` |
+| `415100` | 415 | 不支持的文件类型 | `/uploads` |
+| `500100` | 500 | 服务端错误 | 未捕获异常、数据库不可用（503） |
+
+预留未启用：`400101`（opId 格式）、`401100/401101/401102`（登录会话）、`404102`（维修单）、`429100`（限流触发时返回）。
+
+## 2. 探活
+
+### GET /api
+
+```json
+{ "code": 200000, "data": "Hello World!" }
+```
+
+### GET /api/health
+
+```json
+{
+  "code": 200000,
+  "data": {
+    "status": "ok",              // ok | degraded
+    "db": "up",                  // up | down（内部执行 SELECT 1）
+    "uptimeSec": 5,
+    "serverTime": "2026-12-16T02:37:48.548Z"
+  }
+}
+```
+
+数据库不可用时：HTTP `503` + `code: 500100`，`data` 带 `db: "down"`。
+
+## 3. 工单 `/jobs`
+
+### POST /api/jobs — 新建（201）
+
+```jsonc
+{
+  "shopCode": "SH001",             // 必填，1..32
+  "assigneeId": "S001",            // 必填，1..32
+  "problem": "收銀機無法開機",       // 必填，1..1000
+  "expectedArriveAt": "2026-12-16T08:00:00.000Z", // 可选，ISO-8601
+  "maintenanceType": "MA",         // 可选，≤64
+  "maintenanceNote": "…",          // 可选，≤2000
+  "maintenanceAt": "2026-12-16T07:00:00.000Z",    // 可选
+  "priority": "NORMAL",            // 可选，NORMAL | URGENT
+  "type": "FIELD_SUPPORT"          // 可选，FIELD_SUPPORT | …
+}
+```
+
+- `jobId` / `jobNo` 由 PostgreSQL 序列生成（`J<年>-<4位>` / `<YYMM>-<5位>`，HKT）
+- 成功后推送 WebSocket `job.created`
+- 错误：`404103` 客户不存在、`404104` 员工不存在
+
+### GET /api/jobs/today?staffId=S001
+
+今日 Call 列表：`status=OPEN` ∧ `type=FIELD_SUPPORT`，`staffId` 可选（登录前用它过滤）。
+
+```jsonc
+{ "code": 200000, "data": { "jobs": [ /* JobDetail[] */ ] } }
+```
+
+`JobDetail` 主要字段：
+
+```jsonc
+{
+  "jobId": "J2026-1007",
+  "jobNo": "2612-01007",
+  "category": "urgent",            // urgent | booked_today | no_ma | booked_future | normal
+  "myStatus": "pending",           // pending | enRoute | onSite | repairing | awaitingSign | completed
+  "status": "OPEN",                // OPEN | COMPLETED | CANCELLED
+  "priority": "NORMAL",
+  "problem": "…",
+  "createdAt": "…",
+  "expectedArriveAt": null,
+  "bookingStartInMin": null,
+  "departedAt": null,              // /sync/batch 写入
+  "arrivedAt": null,
+  "arrivedLat": null,
+  "arrivedLng": null,
+  "offlineReported": false,
+  "shop": { "shopCode": "SH001", "clientCode": "C001", "name": "…", "address": "…", "contact": "…", "tel": "…", "region": "HK", "lat": 22.2988, "lng": 114.1722 },
+  "client": { "clientCode": "C001", "name": "稻香集團" },
+  "assignee": { "staffId": "S001", "name": "陳大文", "nameEn": "Frankie Chan", "position": "…", "initials": "FC" }
+}
+```
+
+### GET /api/jobs/{jobId} — 详情
+
+返回单个 `JobDetail`；不存在 → `404100`。
+
+### PATCH /api/jobs/{jobId} — 编辑（200）
+
+所有字段可选：`shopCode`、`assigneeId`、`problem`、`expectedArriveAt`、`maintenanceType`、`maintenanceNote`、`maintenanceAt`、`priority`。
+成功后推送 `job.updated`。
+
+### PATCH /api/jobs/{jobId}/status — 改状态（200）
+
+```json
+{ "status": "COMPLETED" }
+```
+
+| 当前 | 可改为 | 副作用 |
+| --- | --- | --- |
+| `OPEN` | `COMPLETED` / `CANCELLED` | 完成时 `staffJobStatus → COMPLETED` |
+| `COMPLETED` | `OPEN` | `staffJobStatus → PENDING` |
+| `CANCELLED` | `OPEN` | — |
+
+非法迁移（含改成当前状态）→ `403102`；成功后推送 `job.updated`。
+
+## 4. 客户与门店
+
+| 方法 | 路径 | 参数 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/clients` | `kw?`（≤64） | 客户列表，按名称/编码模糊搜索，≤200 条，含 `deviceCount` |
+| GET | `/api/clients/{clientCode}` | — | 客户资料（基本资料、合约、账单名） |
+| GET | `/api/clients/{clientCode}/shops` | — | 客户名下门店 |
+| GET | `/api/shops` | `kw?`（≤64） | 全部门店（建单下拉用） |
+| GET | `/api/shops/{shopCode}` | — | 门店资料（地址、联系人、保养状态、远程支援） |
+| GET | `/api/shops/{shopCode}/hardware` | `limit?`（1..200，默认 100） | 门店已登记硬件（PRD §4.1：分类、保养范围、型号、SN） |
+| GET | `/api/hardware/by-sn/{sn}` | — | 按 SN 查硬件（不存在 → `404101`） |
+| GET | `/api/staff` | — | 在职员工列表（建单下拉用） |
+
+> `/api/shops` 与 `/api/clients` **并存**：`shops` 是门店维度（旧接口，Web/App 在用），`clients` 是客户维度（新增，含连锁与设备数）。
+
+## 5. 型号与零件
+
+| 方法 | 路径 | 参数 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/models` | — | 型号列表（`code/nameZh/nameEn/brand/equipmentTypeCode/warrantyScope`） |
+| GET | `/api/models/{modelCode}/parts` | `kw?`、`sort?=min_stock_desc` | 某型号的合用零件（PRD §4.4） |
+| GET | `/api/parts` | `kw?`、`modelCode?`、`sort?`、`status?` | 零件列表/搜索，`kw` 匹配编号/中文名/英文名（不区分大小写） |
+| GET | `/api/parts/{code}` | — | 零件详情 |
+| POST | `/api/parts` | 见下 | 新建（201），编号冲突 → `409101` |
+| PATCH | `/api/parts/{code}` | 见下 | 更新（编号不可改） |
+| DELETE | `/api/parts/{code}` | — | **软删除**（`deletedAt` + `status=DISCONTINUED`） |
+| GET | `/api/parts/{code}/models` | — | 该零件适用的型号（反向查询） |
+
+`sort` 取值：`min_stock_desc`（默认，最少存量降序）、`code_asc`。
+
+**创建零件**
+
+```jsonc
+{
+  "code": "PART-006",        // 必填，1..16，唯一
+  "nameZh": "加熱棒",         // 必填，1..200
+  "nameEn": "Heater",        // 可选，≤200
+  "stock": 10, "minStock": 5, "maxStock": 50,   // 可选，≥0
+  "price": 260.00,           // 必填，2 位小数，≥0
+  "cost": 120.00,            // 可选
+  "maxDiscount": 0.1,        // 可选
+  "currency": "HKD",         // 可选，默认 HKD
+  "iconUrl": "/static/seed/parts/print-head.svg",
+  "status": "ACTIVE",        // ACTIVE | DISCONTINUED
+  "modelCodes": ["TM-T88"]   // 可选，合用型号；整体替换
+}
+```
+
+**更新零件**：同上但无 `code`（编号不可改）。
+
+金额用 `Decimal(12,2)` + `currency`，不要用浮点。
+
+## 6. 离线同步 `/sync/batch`
+
+### POST /api/sync/batch（200，逐条结果）
+
+```jsonc
+// req
+{
+  "deviceId": "dev-1",                    // 可选
+  "operations": [                         // 必填，≤50 条
+    { "opId": "uuid-1", "type": "job.depart", "clientTs": "…", "payload": { "jobId": "J2026-1007" } },
+    { "opId": "uuid-2", "type": "job.arrive", "clientTs": "…", "payload": { "jobId": "J2026-1007", "lat": 22.2989, "lng": 114.1723 } }
+  ]
+}
+// res.data
+{ "results": [ { "opId": "uuid-1", "code": 200000 }, { "opId": "uuid-2", "code": 403101, "message": "GEOFENCE_REJECT" } ] }
+```
+
+| `type` | staffJobStatus 迁移 | 副作用 |
+| --- | --- | --- |
+| `job.depart` | `PENDING → EN_ROUTE` | 写 `departedAt` |
+| `job.cancel_depart` | `EN_ROUTE → PENDING` | 清 `departedAt` |
+| `job.arrive` | `EN_ROUTE → ON_SITE` | 写 `arrivedAt/arrivedLat/arrivedLng`；围栏校验**当前临时关闭** |
+| `job.cancel_arrive` | `ON_SITE → EN_ROUTE` | 清到达字段 |
+
+- 已是目标状态 → **幂等成功**（不重复写库、不重复发事件）
+- 非法迁移 → `403102`；工单不存在 → `404100`；缺 `jobId` → `400100`
+- 幂等：`li_sync_op` 表按 `opId` 记录首次结果；同 opId 不同 payload → `409100`
+- 每次成功操作推送一条 `job.updated`
+- **HTTP 恒 200**，成败看 `results[].code`；整批校验失败（缺 `operations`、>50 条、未知 `type`）才 400
+
+> 围栏校验临时关闭：`sync.service.ts` 的 `GEOFENCE_ENABLED = false`。恢复后 `job.arrive` 会强制要求 `lat/lng` 并做 100m 判定。
+
+## 7. 上传
+
+### POST /api/uploads（201，multipart）
+
+| 项 | 值 |
+| --- | --- |
+| 字段名 | `file` |
+| 大小 | ≤5MB（超限 → `413` + `413100`） |
+| 类型 | `image/png`、`image/jpeg`、`image/webp`、`image/gif`（其它 → `415` + `415100`） |
+| 返回 | `{ "url": "/uploads/<uuid>.png" }` |
+
+文件落在 `UPLOAD_DIR`（默认 `<repo>/uploads`），通过 `/uploads/...` 静态访问；数据库只存 URL。
+
+## 8. 实时推送（WebSocket）
+
+| 项 | 值 |
+| --- | --- |
+| 地址 | `ws://<host>:3000/ws`（Socket.IO，namespace `/ws`） |
+| 事件名 | `job.created`、`job.updated`、`job.deleted`、`job.reassigned` |
+| 载荷 | CloudEvents 1.0，**纯结构化数据、无文案、无客户 PII** |
+
+```json
+{
+  "specversion": "1.0",
+  "id": "…",
+  "source": "seito-licence-server",
+  "type": "job.created",
+  "subject": "J2026-1007",
+  "time": "2026-12-16T02:09:06.375Z",
+  "traceid": "…",
+  "data": { "jobId": "J2026-1007", "jobNo": "2612-01007", "assigneeId": "S001", "category": "normal" }
+}
+```
+
+> 当前**全量广播**（不按 `assigneeId` 过滤），任何连接都会收到所有工单事件；登录接入后要按 staffId 分房间。
+> `job.deleted` / `job.reassigned` 是预留类型，服务端暂无删除/转派接口，实际不会发出。
+
+## 9. 未实现 / 预留
+
+| 项 | 状态 |
+| --- | --- |
+| 登录与会话（`/auth/*`、`401xxx`） | 未实现 |
+| `/sync/snapshot`（离线快照） | 未实现 |
+| 工单删除 / 转派接口 | 未实现（事件类型已预留） |
+| 维修单 / `record.submit` 同步操作 | 未实现 |
+| 硬件维修记录、JPG / QR / 邮件交付 | 未实现 |
+| FCM 推送、`/devices/push-token` | 未实现 |
+| 限流 Redis 存储 | 未实现（内存，多实例需换） |
