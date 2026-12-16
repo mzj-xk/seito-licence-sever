@@ -85,7 +85,7 @@
 ```jsonc
 {
   "shopCode": "SH001",             // 必填，1..32
-  "assigneeId": "S001",            // 必填，1..32
+  "assigneeId": "1000001",         // 必填，1..32
   "problem": "收銀機無法開機",       // 必填，1..1000
   "expectedArriveAt": "2026-12-16T08:00:00.000Z", // 可选，ISO-8601
   "maintenanceType": "MA",         // 可选，≤64
@@ -100,7 +100,7 @@
 - 成功后推送 WebSocket `job.created`
 - 错误：`404103` 客户不存在、`404104` 员工不存在
 
-### GET /api/jobs/today?staffId=S001
+### GET /api/jobs/today?staffId=1000001
 
 今日 Call 列表：`status=OPEN` ∧ `type=FIELD_SUPPORT`，`staffId` 可选（登录前用它过滤）。
 
@@ -129,7 +129,7 @@
   "offlineReported": false,
   "shop": { "shopCode": "SH001", "clientCode": "C001", "name": "…", "address": "…", "contact": "…", "tel": "…", "region": "HK", "lat": 22.2988, "lng": 114.1722 },
   "client": { "clientCode": "C001", "name": "稻香集團" },
-  "assignee": { "staffId": "S001", "name": "陳大文", "nameEn": "Frankie Chan", "position": "…", "initials": "FC" }
+  "assignee": { "staffId": "1000001", "name": "陳大文", "nameEn": "Frankie Chan", "position": "…", "initials": "FC" }
 }
 ```
 
@@ -322,7 +322,7 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
   "subject": "J2026-1007",
   "time": "2026-12-16T02:09:06.375Z",
   "traceid": "…",
-  "data": { "jobId": "J2026-1007", "jobNo": "2612-01007", "assigneeId": "S001", "category": "normal" }
+  "data": { "jobId": "J2026-1007", "jobNo": "2612-01007", "assigneeId": "1000001", "category": "normal" }
 }
 ```
 

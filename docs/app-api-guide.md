@@ -48,7 +48,7 @@
 
 ```
 GET /api/jobs/today            # 全部开放工单（登录前不带 staffId）
-GET /api/jobs/today?staffId=S001
+GET /api/jobs/today?staffId=1000001
 ```
 
 响应 `data.jobs` 是 `JobDetail[]`，App 需要的字段：
@@ -76,7 +76,7 @@ GET /api/jobs/today?staffId=S001
     "lat": 22.2988, "lng": 114.1722   // 围栏/地图用
   },
   "client": { "clientCode": "C001", "name": "稻香集團" },
-  "assignee": { "staffId": "S001", "name": "陳大文", "nameEn": "Frankie Chan", "initials": "FC" }
+  "assignee": { "staffId": "1000001", "name": "陳大文", "nameEn": "Frankie Chan", "initials": "FC" }
 }
 ```
 
@@ -219,7 +219,7 @@ job.created | job.updated | job.cancelled | job.completed | job.reopened
   "specversion": "1.0", "id": "…", "source": "seito-licence-server",
   "type": "job.created", "subject": "J2026-1006",
   "time": "…", "traceid": "…",
-  "data": { "jobId": "J2026-1006", "jobNo": "2612-01006", "assigneeId": "S001", "category": "urgent" }
+  "data": { "jobId": "J2026-1006", "jobNo": "2612-01006", "assigneeId": "1000001", "category": "urgent" }
 }
 ```
 

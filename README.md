@@ -80,7 +80,7 @@ test/                       # e2e 测试
 
 | 表 | 说明 |
 | --- | --- |
-| `li_staff` | 员工（现场支援工程师），`staffId` 如 `S001` |
+| `li_staff` | 员工（现场支援工程师），`staffId` 为 7 位数字工号，如 `1000001` |
 | `li_chain` | 连锁线，`code` 如 `TAO-HS` |
 | `li_client` | 客户 / 服务主体（旧版 `li_client.type = Office`），`clientCode` 如 `C001`，含合约、账单名、连锁 |
 | `li_shop` | 门店（旧版 `li_client.type = Shop`），`shopCode` 如 `SH001`、`clientCode` 指向客户，含 WGS-84 坐标、`maActive` 与远程支援 |
@@ -109,7 +109,7 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 | GET | `/api` | 健康探针，返回 `Hello World!` |
 | GET | `/api/health` | 探活：返回 `status/db/uptimeSec/serverTime`；数据库不可用时 503 + `500100` |
 | POST | `/api/jobs` | 新建工单，返回工单详情；创建后通过 WebSocket 推送 `job.created` |
-| GET | `/api/jobs/today?staffId=S001` | 今日 Call 列表（`status=OPEN` ∧ `type=FIELD_SUPPORT`，`staffId` 可选） |
+| GET | `/api/jobs/today?staffId=1000001` | 今日 Call 列表（`status=OPEN` ∧ `type=FIELD_SUPPORT`，`staffId` 可选） |
 | GET | `/api/jobs/{jobId}` | 工单详情 |
 | PATCH | `/api/jobs/{jobId}` | 编辑工单（门店/负责人/问题/时间/保养/优先级），成功后推送 `job.updated` |
 | PATCH | `/api/jobs/{jobId}/status` | 更改工单状态，body `{ "status": "COMPLETED" }`；成功后推送 `job.updated` |
@@ -147,7 +147,7 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
 ```json
 {
   "shopCode": "C001",
-  "assigneeId": "S001",
+  "assigneeId": "1000001",
   "problem": "收銀機無法開機，螢幕黑屏",
   "expectedArriveAt": "2026-12-15T09:00:00.000Z",
   "maintenanceType": "人工及零件",
@@ -238,7 +238,7 @@ HTTP 状态码语义正确，`code` 为业务码（`200000` 成功；`400100` �
   "data": {
     "jobId": "J2026-1024",
     "jobNo": "2610-01024",
-    "assigneeId": "S001",
+    "assigneeId": "1000001",
     "category": "booked_today"
   }
 }

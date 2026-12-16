@@ -58,7 +58,7 @@ Entra `idToken` 换 App session。**幂等**：同 device 重复登录返回当�
 {
   "accessToken": "...", "refreshToken": "...",
   "expiresAt": "2026-12-15T02:00:00.000Z",   // 恒为次日02:00(HKT)
-  "staff": { "staffId": "S001", "name": "陳大文", "nameEn": "Frankie Chan",
+  "staff": { "staffId": "1000001", "name": "陳大文", "nameEn": "Frankie Chan",
              "position": "現場支援工程師", "initials": "FC" }
 }
 ```
@@ -159,7 +159,7 @@ refresh 入参 `{refreshToken, deviceId}`，返回新 `accessToken+expiresAt`；
 
 ```jsonc
 {
-  "shopCode": "SH001", "assigneeId": "S001",
+  "shopCode": "SH001", "assigneeId": "1000001",
   "problem": "…", "expectedArriveAt": "2026-12-20T02:00:00.000Z" | null,
   "maintenanceType": "人工及零件" | null,
   "maintenanceNote": "…" | null,
@@ -365,7 +365,7 @@ depart/arrive/submit 等写操作一律走 `/sync/batch`（在线时 batch 立�
   "data": {
     "jobId": "J2026-01024",
     "jobNo": "2610-01024",
-    "assigneeId": "S001",
+    "assigneeId": "1000001",
     "category": "booked_today"
   }
 }
