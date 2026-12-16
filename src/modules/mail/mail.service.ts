@@ -44,6 +44,13 @@ export class MailService implements OnModuleDestroy {
       secure,
       requireTLS: !secure,
       auth: { user, pass: password },
+      // 复用连接：首次握手慢，后续发信不再重复建连
+      pool: true,
+      maxConnections: 2,
+      // 卡住时要尽快失败，别让登录请求一直挂着（前端 axios 超时 15s）
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
     });
 
     this.logger.log(`邮件通道已配置：${host}:${this.config.get<number>('MAIL_PORT')}`);
