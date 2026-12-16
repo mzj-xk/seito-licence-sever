@@ -134,3 +134,10 @@ export class MailSendFailedException extends BusinessException {
     );
   }
 }
+
+/** 缺少 token 或 token 失效：HTTP 401 + 401100 */
+export class SessionInvalidException extends BusinessException {
+  constructor(message = 'Missing or invalid session token') {
+    super(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, message);
+  }
+}

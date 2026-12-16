@@ -1,0 +1,65 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
+
+import { AuthStore } from '../../modules/auth/auth.store.js';
+import { bearerToken } from './bearer-token.js';
+import { SessionInvalidException } from './business.exception.js';
+import { IS_PUBLIC_KEY } from './public.decorator.js';
+import type { RequestWithTrace } from './request-with-trace.js';
+
+/**
+ * 全局登录校验：除 `@Public()` 标记的接口外，都要求携带有效 token。
+ *
+ * `AUTH_ENFORCE=false` 时只记录日志、不拦截，用于灰度：
+ * 先观察哪些客户端还没带 token，等 App 端跟进后再切 true。
+ */
+@Injectable()
+export class SessionGuard implements CanActivate {
+  private readonly logger = new Logger(SessionGuard.name);
+
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly store: AuthStore,
+    private readonly config: ConfigService,
+  ) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    // WebSocket 的握手鉴权在 JobsGateway.handleConnection 里做
+    if (context.getType() !== 'http') {
+      return true;
+    }
+
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    if (isPublic) {
+      return true;
+    }
+
+    const request = context.switchToHttp().getRequest<RequestWithTrace>();
+    const token = bearerToken(request.headers.authorization);
+    const session = token ? this.store.findSession(token) : null;
+
+    if (session) {
+      request.staffId = session.staffId;
+      return true;
+    }
+
+    if (!this.config.get<boolean>('AUTH_ENFORCE')) {
+      this.logger.warn(
+        `未携带有效 token：${request.method} ${request.originalUrl}（AUTH_ENFORCE=false，放行）`,
+      );
+      return true;
+    }
+
+    throw new SessionInvalidException();
+  }
+}

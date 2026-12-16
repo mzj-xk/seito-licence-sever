@@ -31,6 +31,14 @@ export const EnvSchema = z.object({
   OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
   /** 登录 token 有效期（小时） */
   SESSION_TTL_HOURS: z.coerce.number().int().positive().default(24),
+  /**
+   * 是否强制校验登录 token。默认 false：只记录日志、不拦截，
+   * 等 App 端带上 token 后再切 true（灰度顺序见 docs/HANDOFF.md）。
+   */
+  AUTH_ENFORCE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

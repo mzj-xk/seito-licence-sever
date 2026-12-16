@@ -12,7 +12,20 @@ const { configureApp } = await import('./../src/app.setup.js');
 const { PrismaService } = await import('./../src/prisma/prisma.service.js');
 const { MailService } = await import('./../src/modules/mail/mail.service.js');
 
-const mike = {
+interface FakeStaff {
+  staffId: string;
+  name: string;
+  nameEn: string | null;
+  position: string | null;
+  initials: string | null;
+  email: string | null;
+  entraOid: string | null;
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const mike: FakeStaff = {
   staffId: '0001018',
   name: 'Mike',
   nameEn: null,
@@ -25,7 +38,7 @@ const mike = {
   updatedAt: new Date(),
 };
 
-const staffById: Record<string, typeof mike | null> = {
+const staffById: Record<string, FakeStaff | null> = {
   '0001018': mike,
   '0009999': { ...mike, staffId: '0009999', email: null },
 };

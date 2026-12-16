@@ -11,7 +11,7 @@
 | Base URL（本机） | `http://localhost:3000/api` |
 | Base URL（局域网） | `http://<你的IP>:3000/api` |
 | 探活 | `GET /api/health` |
-| 鉴权 | **暂无**：`/auth/otp/*` 会签发 token，但所有接口仍匿名可访问（App 仍在对接，鉴权后置） |
+| 鉴权 | `SessionGuard`：除 `GET /api`、`GET /api/health`、`POST /api/auth/otp/*` 外，都要求 `Authorization: Bearer <token>`；`AUTH_ENFORCE=false` 时只记录日志、不拦截（灰度用） |
 | 限流 | 读 120/min、写 30/min、上传 10/min、发验证码 5/min、校验验证码 10/min、`GET /api` 与 `GET /api/health` 豁免 |
 | 时间 | 全部 ISO-8601 UTC；「今天 / 02:00」等业务判定按 UTC+8 |
 
@@ -52,7 +52,7 @@
 | `415100` | 415 | 不支持的文件类型 | `/uploads` |
 | `500100` | 500 | 服务端错误 | 未捕获异常、数据库不可用（503） |
 
-预留未启用：`400101`（opId 格式）、`401100/401101/401102`（登录会话）、`404102`（维修单）、`429100`（限流触发时返回）。
+预留未启用：`400101`（opId 格式）、`401101/401102`（他机互踢 / 02:00 过期）、`404102`（维修单）、`429100`（限流触发时返回）。`401100` 已由 `SessionGuard` 使用（缺少或无效 token）。
 
 ## 2. 探活
 
@@ -327,12 +327,14 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 ```
 
 > 当前**全量广播**（不按 `assigneeId` 过滤），任何连接都会收到所有工单事件；登录接入后要按 staffId 分房间。
+> 握手鉴权：连接时在 `auth.token`（或 `Authorization: Bearer` 头）带登录 token；`AUTH_ENFORCE=true` 时无效 token 会收到 `connect_error: unauthorized`。
 > `job.deleted` / `job.reassigned` 是预留类型，服务端暂无删除/转派接口，实际不会发出。
 
 ## 8. 登录（OTP）
 
 员工用工号登录，验证码发到 `li_staff.email` 绑定的邮箱，验证通过签发 24h token。
-**当前只签发 token，不做鉴权**：任何接口都不校验 `Authorization`。
+登录后的请求在 `Authorization: Bearer <token>` 里带上它；`SessionGuard` 会校验并注入 `staffId`。
+`AUTH_ENFORCE=false`（默认）时 Guard 只记录日志、不拦截，用于等 App 端跟进；切 `true` 后缺少/无效 token 返回 `401` + `401100`。
 
 > 验证码与会话目前只存在**服务端进程内存**里（本阶段不引入新表）：
 > 服务重启即失效，多实例部署需要换成 Redis / 数据库。接口形状不会因此变化。
@@ -383,7 +385,7 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 
 | 项 | 状态 |
 | --- | --- |
-| 鉴权与 401 校验（token 校验、单设备互踢、02:00 过期） | 未实现（token 已签发，尚未校验） |
+| 鉴权与 401 校验 | token 校验已实现（`SessionGuard` + WS 握手）；单设备互踢、02:00 过期未实现 |
 | `/sync/snapshot`（离线快照） | 未实现 |
 | 工单删除 / 转派接口 | 未实现（事件类型已预留） |
 | 维修单 / `record.submit` 同步操作 | 未实现 |

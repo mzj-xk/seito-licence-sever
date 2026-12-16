@@ -56,7 +56,7 @@ npm run start:dev
 
 | 项 | 现状 |
 |---|---|
-| 登录与会话 | 完全没有；`/jobs/today` 用 `staffId` 查询参数代替；WS 全量广播 |
+| 登录与会话 | 登录已实现（OTP）；`SessionGuard` 校验 token，但 `AUTH_ENFORCE` 默认 `false`（只记录日志、不拦截），等 App 端带上 token 后再切 `true`。单设备互踢、02:00 过期未做；WS 仍全量广播 |
 | 删单/转派 | 未实现；编辑已实现并发 `job.updated`，`deleted/reassigned` 仍是预留类型 |
 | 维修单/维修记录 | 未实现；硬件与扫 SN 已实现，`/hardware/{sn}/records`、`/records` 未做（`404102` 已留） |
 | JPG/QR/邮件交付 | 未实现 |
@@ -99,6 +99,8 @@ npm run start:dev
 
 - `403100` 语义是「通用禁止」（契约里 App 侧曾当作「工单已转派」）。
 - WS **全量广播**，任何人连上都能收到所有工单事件（登录接入后要按 `assigneeId` 分房间）。
+- **登录鉴权灰度**：`SessionGuard` 是全局 `APP_GUARD`，除 `@Public()`（`GET /api`、`GET /api/health`、`POST /api/auth/otp/*`）外都要求 `Authorization: Bearer <token>`。`AUTH_ENFORCE=false`（默认）时只打日志放行，切 `true` 后缺少/无效 token 返回 401 + `401100`。WS 握手用 `auth.token` 或 `Authorization` 头，无效时 `connect_error: unauthorized`。
+- **灰度顺序**：先 `AUTH_ENFORCE=false` 观察日志 → App 端带 token → 切 `true`。别跳过第一步，否则未跟进的客户端会直接 401。
 - 静态资源未命中会返回 JSON 404（`404000`），不是 Express HTML。
 - 限流：读 120/min、写 30/min、上传 10/min、`GET /api` 豁免；**部署在代理后必须配 `TRUST_PROXY`**。
 - **围栏校验临时关闭**：`sync.service.ts` 的 `GEOFENCE_ENABLED = false`，`job.arrive` 不再因距离拒绝（坐标仍落库）。恢复时改回 `true`，并把 `sync.service.spec.ts` 里那条「超距也能到场」的用例改回 403101。
@@ -106,7 +108,7 @@ npm run start:dev
 
 ## 8. 接手后建议的下一步
 
-1. 登录与会话（Entra idToken → 单设备 session、02:00 过期）+ WS 按 staffId 分房间
+1. 鉴权收尾：App 端带上 `Authorization` 与 WS `auth.token` 后把 `AUTH_ENFORCE` 切 `true`；再补单设备互踢、02:00 过期、WS 按 staffId 分房间
 2. `/sync/snapshot`（App 离线快照）
 3. 改单/删单/转派接口（补齐 4 类推送事件）
 4. 维修单与耗用零件（含单价快照）、库存流水；随后补 `record.submit` 同步操作
