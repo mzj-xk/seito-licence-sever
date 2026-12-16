@@ -15,6 +15,17 @@ export const EnvSchema = z.object({
     .transform((value) => value === 'true'),
   RATE_LIMIT_TTL_MS: z.coerce.number().int().positive().default(60_000),
   RATE_LIMIT_LIMIT: z.coerce.number().int().positive().default(120),
+  /** 邮件发送（AWS SES SMTP）；不配则 MailService 处于禁用态 */
+  MAIL_HOST: z.string().min(1).optional(),
+  MAIL_PORT: z.coerce.number().int().positive().max(65535).default(587),
+  /** 465 用 true（TLS 包装），587/25/2587 用 false（STARTTLS） */
+  MAIL_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  MAIL_USER: z.string().min(1).optional(),
+  MAIL_PASSWORD: z.string().min(1).optional(),
+  MAIL_FROM: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

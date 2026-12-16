@@ -11,6 +11,7 @@ import { validateEnv } from './config/env.schema.js';
 import { ClientsModule } from './modules/clients/clients.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
+import { MailModule } from './modules/mail/mail.module.js';
 import { ModelsModule } from './modules/models/models.module.js';
 import { PartsModule } from './modules/parts/parts.module.js';
 import { ShopsModule } from './modules/shops/shops.module.js';
@@ -46,6 +47,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ModelsModule,
     UploadsModule,
     SyncModule,
+    MailModule,
   ],
   controllers: [AppController],
   providers: [
