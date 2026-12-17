@@ -256,10 +256,10 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 }
 ```
 
-- 数据来自 `li_service_record`（单头）+ `li_service_record_device`（设备行）：一张 SR 可覆盖多台设备，
-  这里的每条记录是该设备出现过的设备行
-- 固定按单头离场时间（`leftAt`）倒序取最近 **5** 条，不需要再调其他接口
-- `repairedAt` 即离场时间；历史数据没有离场时间时退回 `createdAt`
+- 数据来自 `li_service_record`（目录）+ `li_sr`（SR 明细）+ `li_service_record_device`（机器行）：
+  一张 SR 可覆盖多台设备，这里的每条记录是该设备出现过的机器行
+- 固定按 `li_sr.departureAt` 倒序取最近 **5** 条，不需要再调其他接口
+- `repairedAt` 即离场时间；历史数据没有离场时间时退回 `li_service_record.createdAt`
 - `jobId` / `jobNo` 可能为 `null`（历史数据没有工单）
 
 ## 5. 型号与零件

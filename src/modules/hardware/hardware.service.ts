@@ -106,20 +106,20 @@ interface DeviceRow {
 }
 
 interface ServiceRecordRow {
-  deviceSn: string;
+  serialNo: string;
   problem: string;
   problemSet: string | null;
   problemCause: string | null;
   solution: string | null;
-  remark: string | null;
+  problemRemark: string | null;
   record: {
-    srNo: string;
+    recordNo: string;
     type: RecordType;
     jobId: string | null;
     staffId: string;
-    leftAt: Date | null;
     createdAt: Date;
     job: { jobNo: string } | null;
+    sr: { departureAt: Date | null } | null;
   };
 }
 
@@ -153,11 +153,12 @@ const HARDWARE_SELECT = {
 const DEFAULT_LIMIT = 100;
 
 function toServiceRecordItem(row: ServiceRecordRow): ServiceRecordItem {
-  const repairedAt = row.record.leftAt ?? row.record.createdAt;
+  const repairedAt =
+    row.record.sr?.departureAt ?? row.record.createdAt;
 
   return {
-    srNo: row.record.srNo,
-    sn: row.deviceSn,
+    srNo: row.record.recordNo,
+    sn: row.serialNo,
     type: row.record.type,
     repairedAt: repairedAt.toISOString(),
     jobId: row.record.jobId,
@@ -167,7 +168,7 @@ function toServiceRecordItem(row: ServiceRecordRow): ServiceRecordItem {
     problemSet: row.problemSet,
     problemCause: row.problemCause,
     solution: row.solution,
-    remark: row.remark,
+    remark: row.problemRemark,
   };
 }
 
@@ -260,27 +261,27 @@ export class HardwareService {
       throw new HardwareNotFoundException(sn);
     }
 
-    // PRD P08：一次请求带回最近 5 次维修记录（设备行 + 单头），避免再开详情接口
+    // PRD P08：一次请求带回最近 5 次维修记录（机器行 + 目录 + SR 明细）
     const records = await this.prisma.serviceRecordDevice.findMany({
-      where: { deviceSn: sn },
-      orderBy: { record: { leftAt: 'desc' } },
+      where: { serialNo: sn },
+      orderBy: { record: { sr: { departureAt: 'desc' } } },
       take: 5,
       select: {
-        deviceSn: true,
+        serialNo: true,
         problem: true,
         problemSet: true,
         problemCause: true,
         solution: true,
-        remark: true,
+        problemRemark: true,
         record: {
           select: {
-            srNo: true,
+            recordNo: true,
             type: true,
             jobId: true,
             staffId: true,
-            leftAt: true,
             createdAt: true,
             job: { select: { jobNo: true } },
+            sr: { select: { departureAt: true } },
           },
         },
       },

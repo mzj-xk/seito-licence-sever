@@ -172,20 +172,20 @@ describe('HardwareService', () => {
       });
       recordDeviceFindMany.mockResolvedValue([
         {
-          deviceSn: 'PP975500W003260043',
+          serialNo: 'PP975500W003260043',
           problem: '收銀機無法開機',
           problemSet: '電源模組',
           problemCause: '電源板老化',
           solution: '更換電源板並測試',
-          remark: '已恢復正常',
+          problemRemark: '已恢復正常',
           record: {
-            srNo: 'SR300001',
+            recordNo: 'SR300001',
             type: 'SR',
             jobId: 'J2026-90001',
             staffId: '1000001',
-            leftAt: new Date('2026-12-10T03:20:00.000Z'),
             createdAt: new Date('2026-12-10T02:20:00.000Z'),
             job: { jobNo: '2612-90001' },
+            sr: { departureAt: new Date('2026-12-10T03:20:00.000Z') },
           },
         },
       ]);
@@ -194,8 +194,8 @@ describe('HardwareService', () => {
 
       expect(recordDeviceFindMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { deviceSn: 'PP975500W003260043' },
-          orderBy: { record: { leftAt: 'desc' } },
+          where: { serialNo: 'PP975500W003260043' },
+          orderBy: { record: { sr: { departureAt: 'desc' } } },
           take: 5,
         }),
       );
@@ -221,20 +221,20 @@ describe('HardwareService', () => {
       deviceFindUnique.mockResolvedValue({ ...deviceRow, shop: shopRow });
       recordDeviceFindMany.mockResolvedValue([
         {
-          deviceSn: 'PP975500W003260043',
+          serialNo: 'PP975500W003260043',
           problem: '舊記錄',
           problemSet: null,
           problemCause: null,
           solution: null,
-          remark: null,
+          problemRemark: null,
           record: {
-            srNo: 'SR390001',
+            recordNo: 'SR390001',
             type: 'SR',
             jobId: null,
             staffId: '0001018',
-            leftAt: null,
             createdAt: new Date('2025-01-01T00:00:00.000Z'),
             job: null,
+            sr: { departureAt: null },
           },
         },
       ]);

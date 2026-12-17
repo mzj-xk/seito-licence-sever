@@ -237,140 +237,201 @@ model Job {
   @@map("li_job")
 }
 
-/// 维修单（SR 现场 / RM 遥控）：一张单可覆盖多台设备
+/// 维修单目录：只关联「单 ↔ 门店 / 客户 / call」，SR 详细字段在 li_sr
 model ServiceRecord {
-  /// 维修单号，如 SR300005 / RM300001
-  srNo         String     @id @db.VarChar(16)
-  type         RecordType @default(SR)
-  /// 来源工单（call）；历史导入可能没有工单
-  jobId        String?
-  /// 门店 / 客户快照：设备换店后历史仍归属原门店
-  shopCode     String?    @db.VarChar(32)
-  clientCode   String?    @db.VarChar(32)
+  /// 单号，如 SR248986 / RM300001
+  recordNo   String     @id @db.VarChar(16)
+  type       RecordType @default(SR)
+  shopCode   String?    @db.VarChar(32)
+  clientCode String?    @db.VarChar(32)
+  /// 来源工单（call）；历史导入可能没有
+  jobId      String?
   /// 处理工程师
-  staffId      String
-  /// 到场 / 离场时间；离场即维修完成（PRD P24/P25）
-  arrivedAt    DateTime?
-  leftAt       DateTime?
-  /// 送貨單號碼（PRD P12）
-  deliveryNoteNo String?  @db.VarChar(50)
-  /// 客户签署（PRD P21）
-  signerName   String?    @db.VarChar(100)
-  signerRole   String?    @db.VarChar(100)
-  signatureUrl String?    @db.VarChar(500)
-  signedAt     DateTime?
-  signLat      Float?
-  signLng      Float?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  staffId    String
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
 
   job     Job?                  @relation(fields: [jobId], references: [jobId], onDelete: SetNull)
   staff   Staff                 @relation(fields: [staffId], references: [staffId])
+  sr      SrDetail?
   devices ServiceRecordDevice[]
+  loans   ServiceRecordLoan[]
+  parts   ServiceRecordPart[]
+  photos  ServiceRecordPhoto[]
   fees    ServiceRecordFee[]
 
   @@index([jobId])
   @@index([staffId])
-  @@index([shopCode, type, leftAt])
+  @@index([shopCode, type, createdAt])
   @@map("li_service_record")
 }
 
-/// 维修单设备明细：一张 SR 修了哪几台设备，每台一台一行
-model ServiceRecordDevice {
-  srNo      String @db.VarChar(16)
-  deviceSn  String @db.VarChar(100)
-  /// 型号 / 归属快照：设备换型号、换归属不影响历史
-  modelCode String? @db.VarChar(16)
-  equipmentStatus EquipmentStatus?
-  /// PRD P09/P18 的 5 个只读字段
-  problem      String  @default("")
-  problemSet   String?
-  problemCause String?
-  solution     String?
-  remark       String?
-  /// P12 已維修硬件清單的状态标签
-  status    RecordDeviceStatus @default(COMPLETED)
-  createdAt DateTime           @default(now())
+/// 现场维修单（SR）明细：对应纸质单，1:1 目录
+model SrDetail {
+  recordNo    String    @id @db.VarChar(16)
+  /// 纸质单「日期」
+  serviceDate DateTime? @db.Date
+  arrivalAt   DateTime?
+  departureAt DateTime?
+  /// 单级问题/方案（纸质单）；设备级在 ServiceRecordDevice
+  problem     String?
+  solution    String?
+  deliveryNoteNo String? @db.VarChar(50)
+  paymentMethod  PaymentMethod @default(NONE)
+  paymentReceived Boolean      @default(false)
+  totalAmount     Decimal      @default(0) @db.Decimal(12, 2)
+  partsReturned   Boolean      @default(false)
+  /// App P21 签署
+  signerName   String? @db.VarChar(100)
+  signerRole   String? @db.VarChar(100)
+  signatureUrl String? @db.VarChar(500)
+  signedAt     DateTime?
+  signLat      Float?
+  signLng      Float?
+  /// 纸质单意见调查
+  surveyStaffPerformance Int?
+  surveyStaffAttitude    Int?
+  surveyContactName      String? @db.VarChar(100)
+  surveyContactTel       String? @db.VarChar(100)
+  surveyComments         String?
+  /// 纸质单「For Office Use Only」
+  handledBy  String? @db.VarChar(32)
+  inputBy    String? @db.VarChar(32)
+  checkedBy  String? @db.VarChar(32)
+  reviewedBy String? @db.VarChar(32)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
-  record ServiceRecord         @relation(fields: [srNo], references: [srNo], onDelete: Cascade)
+  record ServiceRecord @relation(fields: [recordNo], references: [recordNo], onDelete: Cascade)
+
+  @@map("li_sr")
+}
+
+/// 维修单机器行：世通机器 / 客户机器
+model ServiceRecordDevice {
+  id        String @id @default(cuid())
+  recordNo  String @db.VarChar(16)
+  ownership RecordDeviceOwnership
+  /// 客户机器的动作：收取维修 / 退回 / 无
+  action    RecordDeviceAction @default(NONE)
+  modelNo   String? @db.VarChar(16)
+  serialNo  String  @db.VarChar(100)
+  position  String? @db.VarChar(100)
+  /// 世通編號 / 硬件編號
+  equipmentNo String? @db.VarChar(50)
+  inhouseNo   String? @db.VarChar(50)
+  remark      String?
+  /// App P18 的 5 个字段
+  problem       String  @default("")
+  problemSet    String?
+  problemCause  String?
+  solution      String?
+  problemRemark String?
+  status    RecordDeviceStatus @default(COMPLETED)
+  line      Int    @default(0)
+  createdAt DateTime @default(now())
+
+  record ServiceRecord @relation(fields: [recordNo], references: [recordNo], onDelete: Cascade)
+  loans  ServiceRecordLoan[]
   parts  ServiceRecordPart[]
   photos ServiceRecordPhoto[]
-  loans  ServiceRecordLoan[]
 
-  @@id([srNo, deviceSn])
-  @@index([deviceSn])
+  @@index([recordNo])
+  @@index([serialNo])
   @@map("li_service_record_device")
 }
 
-/// 维修单使用的零件（挂在设备行上，PRD P19）
-model ServiceRecordPart {
-  srNo     String @db.VarChar(16)
-  deviceSn String @db.VarChar(100)
-  partCode String @db.VarChar(16)
-  qty      Int    @default(1)
-  /// 单价快照
-  price    Decimal? @db.Decimal(12, 2)
-  createdAt DateTime @default(now())
-
-  device ServiceRecordDevice @relation(fields: [srNo, deviceSn], references: [srNo, deviceSn], onDelete: Cascade)
-  part   Part                @relation(fields: [partCode], references: [code])
-
-  @@id([srNo, deviceSn, partCode])
-  @@index([partCode])
-  @@map("li_service_record_part")
-}
-
-/// 维修单相片（机器 / 维修前 / 维修后 / 备注，PRD P15-P17）
-model ServiceRecordPhoto {
-  id       String @id @default(cuid())
-  srNo     String @db.VarChar(16)
-  deviceSn String @db.VarChar(100)
-  category RecordPhotoCategory
-  url      String @db.VarChar(500)
-  createdAt DateTime @default(now())
-
-  device ServiceRecordDevice @relation(fields: [srNo, deviceSn], references: [srNo, deviceSn], onDelete: Cascade)
-
-  @@index([srNo, deviceSn])
-  @@map("li_service_record_photo")
-}
-
-/// 借机 / 收回客人机器（PRD P14/P19）
+/// 借机记录：借機 / 收回 / 替換（可一次记多台）
 model ServiceRecordLoan {
   id       String @id @default(cuid())
-  srNo     String @db.VarChar(16)
-  deviceSn String @db.VarChar(100)
+  recordNo String @db.VarChar(16)
+  deviceId String?
+  deviceSn String? @db.VarChar(100)
   action   LoanAction
   /// 替换借机时的新 SN
   targetSn String? @db.VarChar(100)
   remark   String?
   createdAt DateTime @default(now())
 
-  device ServiceRecordDevice @relation(fields: [srNo, deviceSn], references: [srNo, deviceSn], onDelete: Cascade)
+  record ServiceRecord        @relation(fields: [recordNo], references: [recordNo], onDelete: Cascade)
+  device ServiceRecordDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
 
-  @@index([srNo, deviceSn])
+  @@index([recordNo])
   @@map("li_service_record_loan")
 }
 
-/// 特别费用（PRD P12/P20/P24，整单维度）
-model ServiceRecordFee {
-  id       String  @id @default(cuid())
-  srNo     String  @db.VarChar(16)
-  type     FeeType
-  amount   Decimal @db.Decimal(12, 2)
-  currency String  @default("HKD") @db.Char(3)
-  remark   String?
+/// 零件 / 消耗品 / 人工收费行（可选绑定到机器行）
+model ServiceRecordPart {
+  id        String  @id @default(cuid())
+  recordNo  String  @db.VarChar(16)
+  deviceId  String?
+  partsName String  @db.VarChar(200)
+  partCode  String? @db.VarChar(16)
+  modelNo   String? @db.VarChar(16)
+  serialNo  String? @db.VarChar(100)
+  qty       Int     @default(1)
+  unitPrice Decimal? @db.Decimal(12, 2)
+  amount    Decimal? @db.Decimal(12, 2)
+  category  PartCategory @default(PART)
   createdAt DateTime @default(now())
 
-  record ServiceRecord @relation(fields: [srNo], references: [srNo], onDelete: Cascade)
+  record ServiceRecord        @relation(fields: [recordNo], references: [recordNo], onDelete: Cascade)
+  device ServiceRecordDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  part   Part?                @relation(fields: [partCode], references: [code], onDelete: SetNull)
 
-  @@index([srNo])
+  @@index([recordNo])
+  @@index([partCode])
+  @@map("li_service_record_part")
+}
+
+/// 维修单相片（机器 / 维修前 / 维修后 / 备注）
+model ServiceRecordPhoto {
+  id        String @id @default(cuid())
+  recordNo  String @db.VarChar(16)
+  deviceId  String?
+  category  RecordPhotoCategory
+  url       String @db.VarChar(500)
+  createdAt DateTime @default(now())
+
+  record ServiceRecord        @relation(fields: [recordNo], references: [recordNo], onDelete: Cascade)
+  device ServiceRecordDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([recordNo])
+  @@map("li_service_record_photo")
+}
+
+/// 特别费用（整单维度）
+model ServiceRecordFee {
+  id        String  @id @default(cuid())
+  recordNo  String  @db.VarChar(16)
+  type      FeeType
+  amount    Decimal @db.Decimal(12, 2)
+  currency  String  @default("HKD") @db.Char(3)
+  remark    String?
+  createdAt DateTime @default(now())
+
+  record ServiceRecord @relation(fields: [recordNo], references: [recordNo], onDelete: Cascade)
+
+  @@index([recordNo])
   @@map("li_service_record_fee")
 }
 
 enum RecordType {
   SR
   RM
+}
+
+/// 机器归属（纸质单的两张小表）
+enum RecordDeviceOwnership {
+  SEITO
+  CUSTOMER
+}
+
+/// 客户机器的动作（纸质单勾选）
+enum RecordDeviceAction {
+  NONE
+  COLLECTED
+  RETURNED
 }
 
 /// 设备行状态（P12 已維修硬件清單）
@@ -389,8 +450,8 @@ enum RecordPhotoCategory {
 
 /// 借机动作（P14/P19）
 enum LoanAction {
+  LOAN_OUT
   COLLECT
-  REPAIR
   REPLACE
 }
 
@@ -401,6 +462,20 @@ enum FeeType {
   TRANSPORT
   LOAN
   OTHER
+}
+
+/// 纸质单收款方式
+enum PaymentMethod {
+  CHEQUE
+  CASH
+  NONE
+}
+
+/// 零件行类别（纸质单表头：零件 / 消耗品 / 人工）
+enum PartCategory {
+  PART
+  CONSUMABLE
+  LABOUR
 }
 
 enum Region {
