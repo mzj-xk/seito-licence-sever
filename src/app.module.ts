@@ -12,6 +12,7 @@ import { TransformInterceptor } from './common/http/transform.interceptor.js';
 import { validateEnv } from './config/env.schema.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ClientsModule } from './modules/clients/clients.module.js';
+import { DbBrowserModule } from './modules/db-browser/db-browser.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { MailModule } from './modules/mail/mail.module.js';
@@ -44,6 +45,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     RealtimeModule,
     AuthModule,
     ClientsModule,
+    DbBrowserModule,
     ShopsModule,
     HealthModule,
     JobsModule,

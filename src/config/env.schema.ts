@@ -39,6 +39,14 @@ export const EnvSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  /**
+   * 调试用的只读数据库浏览器（`GET /api/db/*`）。
+   * 不设置时仅非 production 开启；显式 true / false 可强制打开或关闭。
+   */
+  DB_BROWSER_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === 'true')),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

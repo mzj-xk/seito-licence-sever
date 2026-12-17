@@ -433,7 +433,58 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 - 单个验证码最多错 `OTP_MAX_ATTEMPTS` 次（默认 5），超限需重新获取
 - 错误码见 `docs/03-api-contract.md` §1.2：`400102` / `401103` / `401104` / `401105` / `404104` / `500101`
 
-## 9. 未实现 / 预留
+## 9. 调试：数据库浏览器 `/db`
+
+> **仅调试用**：只读，代码里只有 `SELECT`；表名必须来自 `information_schema` 的白名单。
+> 默认只在 `NODE_ENV != production` 时开启，可用 `DB_BROWSER_ENABLED=true|false` 强制开关，
+> 关闭时返回 `403` + `403100`。仍走 `SessionGuard`，`AUTH_ENFORCE=true` 时需要 Bearer token。
+> 它会原样返回库内数据（含 `li_session` 的 token），**不要在生产库开启**。
+
+### `GET /api/db/tables`
+
+列出 `public` schema 下所有表，每张表带列定义与精确行数。
+
+- 下划线开头的内部表（如 Prisma 的 `_prisma_migrations`）不返回，也不能通过行接口访问
+
+响应 `data`：
+
+```jsonc
+{
+  "tables": [
+    {
+      "name": "li_staff",
+      "comment": "员工（现场支援工程师）", // 来自 COMMENT ON TABLE，未注释为 null
+      "rowCount": 6,
+      "columns": [
+        { "name": "staffId", "dataType": "text", "nullable": false, "primaryKey": true }
+      ]
+    }
+  ]
+}
+```
+
+### `GET /api/db/tables/{table}/rows?limit=&offset=`
+
+只读分页读取单表数据。`limit` 1..200（默认 50），`offset` ≥ 0。
+
+- 表名不在白名单 → `404` + `404000`，且不会执行任何 SQL
+- 有主键时按主键排序，分页稳定
+- 值序列化：日期 → ISO-8601、`bigint` / `Decimal` → 字符串、`jsonb` → JSON 文本、`bytea` → base64
+
+响应 `data`：
+
+```jsonc
+{
+  "table": "li_staff",
+  "columns": [ /* 同上 */ ],
+  "rows": [ { "staffId": "0001234", "name": "Zoey", "email": null } ],
+  "total": 6,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+## 10. 未实现 / 预留
 
 | 项 | 状态 |
 | --- | --- |

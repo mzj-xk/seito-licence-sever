@@ -90,6 +90,7 @@ npm run start:dev
 | 上传 | `POST /api/uploads`（≤5MB，png/jpeg/webp/gif）→ `/uploads/<uuid>` |
 | 实时 | Socket.IO `/ws`（`RealtimeGateway`，握手鉴权 + `staff:<staffId>` 房间）；CloudEvents 1.0：`job.created/updated/cancelled/completed/reopened`，`session.revoked` 只推给对应工号 |
 | 基础设施 | 统一信封 + 业务码 + `X-Trace-Id`、全局异常过滤器（含 Prisma 映射）、按 IP 限流、静态资源 |
+| 调试 | `GET /api/db/tables`、`GET /api/db/tables/{table}/rows`（Web「数据库」页用的只读浏览；非 production 默认开启，`DB_BROWSER_ENABLED` 可强制开关） |
 
 状态机：`OPEN → COMPLETED|CANCELLED`、`COMPLETED|CANCELLED → OPEN`（`src/modules/jobs/job-status.ts`）。
 
@@ -133,6 +134,9 @@ npm run start:dev
    - `20261216170000_shop_column_types`：`li_shop.shopCode` / `name` 改为 `VARCHAR(32)` / `VARCHAR(200)`。
      **该迁移文件曾丢失**（本地迁移残骸），现按 `schema.prisma` 用 `migrate diff` 重建；如果某个旧环境
      报 checksum 不一致，说明它当时用的是原始文件，以本仓库版本为准重建即可。
+   - `20261217040915_table_comments`：给业务表写 `COMMENT ON TABLE`（表用途，Web「数据库」页会显示）。
+     **Prisma 不管理注释**——`schema.prisma` 里的 `///` 只用于生成 Client 类型提示，不会写进库；
+     改注释要新增迁移，不要改历史文件。
    部署前先 `npm run db:deploy`，再 `npm run db:seed`。
 
 ### 6.1 迁移规矩（务必遵守）
@@ -175,6 +179,6 @@ npm run start:dev
 
 ## 9. 和另外两个仓库的关系
 
-- Web（Vue）已接：工单列表/建单/详情/状态、零件 CRUD、分类筛选、错误码映射、限流提示；客户列表 `/clients`、客户资料（基本資料/合約/門店）、门店资料（基本資料/硬件/遠程資料，`/shops/:shopCode`）。
+- Web（Vue）已接：工单列表/建单/详情/状态、零件 CRUD、分类筛选、错误码映射、限流提示；客户列表 `/clients`、客户资料（基本資料/合約/門店）、门店资料（基本資料/硬件/遠程資料，`/shops/:shopCode`）；只读数据库浏览 `/database`（调试用，对应 `/api/db/*`）。
 - App（Flutter）已接：工单列表（自动刷新 + 下拉刷新 + 分类筛选）、WS 实时、新单 SnackBar；登录/出发/到场仍是假实现或未接。
 - 三端共用的契约只有 `docs/03-api-contract.md` 与推送 payload 结构，改契约要三端一起看。
