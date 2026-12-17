@@ -141,3 +141,33 @@ export class SessionInvalidException extends BusinessException {
     super(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, message);
   }
 }
+
+/** 会话被新登录顶掉：旧设备收到 401101，客户端应提示「已在其他装置登入」 */
+export class SessionRevokedException extends BusinessException {
+  constructor() {
+    super(
+      HttpStatus.UNAUTHORIZED,
+      ErrorCode.SESSION_REVOKED,
+      'Session was signed out on another device',
+    );
+  }
+}
+
+/** 会话自然过期：401102 */
+export class SessionExpiredException extends BusinessException {
+  constructor() {
+    super(HttpStatus.UNAUTHORIZED, ErrorCode.SESSION_EXPIRED, 'Session expired');
+  }
+}
+
+/** 该工号已有活跃会话：登录需带 force=true 二次确认，否则返回 409200 */
+export class SessionActiveException extends BusinessException {
+  constructor(staffId: string) {
+    super(
+      HttpStatus.CONFLICT,
+      ErrorCode.SESSION_ACTIVE,
+      `Staff ${staffId} already has an active session`,
+      { staffId },
+    );
+  }
+}

@@ -5,6 +5,7 @@ import {
   OtpAttemptsExceededException,
   OtpExpiredException,
   OtpInvalidException,
+  SessionActiveException,
   StaffEmailMissingException,
   StaffNotFoundException,
 } from '../../common/http/business.exception.js';
@@ -106,8 +107,17 @@ export class AuthService {
     };
   }
 
-  /** 校验验证码 → 核销 → 签发 24h token */
-  async verifyOtp(staffId: string, code: string): Promise<LoginResult> {
+  /**
+   * 校验验证码 → 核销 → 签发 24h token。
+   *
+   * 单设备登录：若该工号已有活跃会话且 `force` 不为 true，返回 409200
+   * （验证码**不核销**，用户确认后可用同一个码带 force=true 重试）。
+   */
+  async verifyOtp(
+    staffId: string,
+    code: string,
+    force = false,
+  ): Promise<LoginResult> {
     const staff = await this.prisma.staff.findUnique({ where: { staffId } });
 
     if (!staff || !staff.active) {
@@ -131,12 +141,17 @@ export class AuthService {
       throw new OtpInvalidException(this.maxAttempts - attempts);
     }
 
+    // 验证码正确但已有活跃会话：先让客户端二次确认，不核销验证码
+    if (!force && (await this.store.hasActiveSession(staffId))) {
+      throw new SessionActiveException(staffId);
+    }
+
     await this.store.updateOtp(staffId, { usedAt: Date.now() });
 
     const token = generateSessionToken();
     const expiresAt = Date.now() + this.sessionTtlHours * 3_600_000;
 
-    await this.store.saveSession(token, { staffId, expiresAt });
+    await this.store.replaceSession(staffId, token, expiresAt);
 
     return {
       token,

@@ -14,7 +14,10 @@ function createPrismaMock() {
       create: vi.fn(),
       findUnique: vi.fn(),
       deleteMany: vi.fn(),
+      updateMany: vi.fn(),
+      count: vi.fn(),
     },
+    $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
   };
 }
 
@@ -121,9 +124,11 @@ describe('AuthStore（Prisma 持久化）', () => {
       token: 'token-1',
       staffId: '0001018',
       expiresAt: new Date(expiresAt),
+      revokedAt: null,
     });
 
     await expect(store.findSession('token-1')).resolves.toEqual({
+      status: 'active',
       staffId: '0001018',
       expiresAt,
     });
@@ -132,11 +137,70 @@ describe('AuthStore（Prisma 持久化）', () => {
       token: 'token-1',
       staffId: '0001018',
       expiresAt: new Date(Date.now() - 1),
+      revokedAt: null,
     });
 
-    await expect(store.findSession('token-1')).resolves.toBeNull();
+    await expect(store.findSession('token-1')).resolves.toEqual({
+      status: 'expired',
+    });
     expect(prisma.session.deleteMany).toHaveBeenCalledWith({
       where: { token: 'token-1' },
+    });
+  });
+
+  it('被撤销的会话返回 revoked', async () => {
+    const { store, prisma } = createStore();
+
+    prisma.session.findUnique.mockResolvedValue({
+      token: 'token-1',
+      staffId: '0001018',
+      expiresAt: new Date(Date.now() + 60_000),
+      revokedAt: new Date(),
+    });
+
+    await expect(store.findSession('token-1')).resolves.toEqual({
+      status: 'revoked',
+    });
+  });
+
+  it('hasActiveSession 只看未撤销且未过期的会话', async () => {
+    const { store, prisma } = createStore();
+
+    prisma.session.count.mockResolvedValue(1);
+    await expect(store.hasActiveSession('0001018')).resolves.toBe(true);
+    expect(prisma.session.count).toHaveBeenCalledWith({
+      where: {
+        staffId: '0001018',
+        revokedAt: null,
+        expiresAt: { gt: expect.any(Date) },
+      },
+    });
+
+    prisma.session.count.mockResolvedValue(0);
+    await expect(store.hasActiveSession('0001018')).resolves.toBe(false);
+  });
+
+  it('replaceSession 在同一事务里撤销旧会话并创建新会话', async () => {
+    const { store, prisma } = createStore();
+    const expiresAt = Date.now() + 60_000;
+
+    await store.replaceSession('0001018', 'new-token', expiresAt);
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.session.updateMany).toHaveBeenCalledWith({
+      where: {
+        staffId: '0001018',
+        revokedAt: null,
+        token: { not: 'new-token' },
+      },
+      data: { revokedAt: expect.any(Date) },
+    });
+    expect(prisma.session.create).toHaveBeenCalledWith({
+      data: {
+        token: 'new-token',
+        staffId: '0001018',
+        expiresAt: new Date(expiresAt),
+      },
     });
   });
 

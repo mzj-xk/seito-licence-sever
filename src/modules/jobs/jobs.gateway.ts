@@ -47,7 +47,7 @@ export class JobsGateway implements OnGatewayInit {
       const token = tokenOf(client);
       const session = token ? await this.store.findSession(token) : null;
 
-      if (session) {
+      if (session?.status === 'active') {
         next();
         return;
       }

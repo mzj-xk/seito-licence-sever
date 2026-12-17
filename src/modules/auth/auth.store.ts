@@ -14,6 +14,12 @@ export interface SessionRecord {
   expiresAt: number;
 }
 
+/** 会话查询结果：区分「被顶掉」「自然过期」和「不存在」，方便返回不同业务码 */
+export type SessionLookup =
+  | { status: 'active'; staffId: string; expiresAt: number }
+  | { status: 'revoked' }
+  | { status: 'expired' };
+
 const SWEEP_INTERVAL_MS = 5 * 60_000;
 
 /**
@@ -108,7 +114,42 @@ export class AuthStore implements OnModuleDestroy {
     });
   }
 
-  async findSession(token: string): Promise<SessionRecord | null> {
+  /**
+   * 单设备登录：把该工号其他未撤销的会话标记为 revokedAt，并创建新会话。
+   * 放在同一事务里，避免并发登录时出现「两个都有效」的中间态。
+   */
+  async replaceSession(
+    staffId: string,
+    token: string,
+    expiresAt: number,
+  ): Promise<void> {
+    const revokedAt = new Date();
+
+    await this.prisma.$transaction([
+      this.prisma.session.updateMany({
+        where: { staffId, revokedAt: null, token: { not: token } },
+        data: { revokedAt },
+      }),
+      this.prisma.session.create({
+        data: { token, staffId, expiresAt: new Date(expiresAt) },
+      }),
+    ]);
+  }
+
+  /** 该工号是否还有有效会话（未撤销且未过期） */
+  async hasActiveSession(staffId: string): Promise<boolean> {
+    const count = await this.prisma.session.count({
+      where: {
+        staffId,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+
+    return count > 0;
+  }
+
+  async findSession(token: string): Promise<SessionLookup | null> {
     const row = await this.prisma.session.findUnique({ where: { token } });
 
     if (!row) {
@@ -117,10 +158,18 @@ export class AuthStore implements OnModuleDestroy {
 
     if (row.expiresAt.getTime() <= Date.now()) {
       await this.prisma.session.deleteMany({ where: { token } });
-      return null;
+      return { status: 'expired' };
     }
 
-    return { staffId: row.staffId, expiresAt: row.expiresAt.getTime() };
+    if (row.revokedAt !== null) {
+      return { status: 'revoked' };
+    }
+
+    return {
+      status: 'active',
+      staffId: row.staffId,
+      expiresAt: row.expiresAt.getTime(),
+    };
   }
 
   private async sweep(): Promise<void> {

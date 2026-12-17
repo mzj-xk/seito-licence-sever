@@ -27,6 +27,6 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   verifyOtp(@Body() dto: VerifyOtpDto): Promise<LoginResult> {
-    return this.auth.verifyOtp(dto.staffId, dto.code);
+    return this.auth.verifyOtp(dto.staffId, dto.code, dto.force ?? false);
   }
 }

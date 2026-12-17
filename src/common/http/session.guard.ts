@@ -9,7 +9,11 @@ import { Reflector } from '@nestjs/core';
 
 import { AuthStore } from '../../modules/auth/auth.store.js';
 import { bearerToken } from './bearer-token.js';
-import { SessionInvalidException } from './business.exception.js';
+import {
+  SessionExpiredException,
+  SessionInvalidException,
+  SessionRevokedException,
+} from './business.exception.js';
 import { IS_PUBLIC_KEY } from './public.decorator.js';
 import type { RequestWithTrace } from './request-with-trace.js';
 
@@ -48,7 +52,7 @@ export class SessionGuard implements CanActivate {
     const token = bearerToken(request.headers.authorization);
     const session = token ? await this.store.findSession(token) : null;
 
-    if (session) {
+    if (session?.status === 'active') {
       request.staffId = session.staffId;
       return true;
     }
@@ -58,6 +62,15 @@ export class SessionGuard implements CanActivate {
         `未携带有效 token：${request.method} ${request.originalUrl}（AUTH_ENFORCE=false，放行）`,
       );
       return true;
+    }
+
+    // 被新登录顶掉 / 自然过期 / 无效，分别返回不同业务码
+    if (session?.status === 'revoked') {
+      throw new SessionRevokedException();
+    }
+
+    if (session?.status === 'expired') {
+      throw new SessionExpiredException();
     }
 
     throw new SessionInvalidException();

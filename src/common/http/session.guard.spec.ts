@@ -4,7 +4,10 @@ import type { Reflector } from '@nestjs/core';
 import { describe, expect, it } from 'vitest';
 import { AuthStore } from '../../modules/auth/auth.store.js';
 import { FakeAuthStore } from '../../../test/support/fake-auth-store.js';
-import { SessionInvalidException } from './business.exception.js';
+import {
+  SessionInvalidException,
+  SessionRevokedException,
+} from './business.exception.js';
 import { ErrorCode } from './error-codes.js';
 import type { RequestWithTrace } from './request-with-trace.js';
 import { SessionGuard } from './session.guard.js';
@@ -79,7 +82,42 @@ describe('SessionGuard', () => {
     ).rejects.toBeInstanceOf(SessionInvalidException);
   });
 
-  it('AUTH_ENFORCE=true 时无效或过期的 token 同样拒绝', async () => {
+  it('AUTH_ENFORCE=true 时无效 token 抛 401 / 401100', async () => {
+    const guard = createGuard(createStore(), { enforce: true });
+
+    await expect(
+      guard.canActivate(
+        httpContext(createRequest({ headers: { authorization: 'Bearer nope' } })),
+      ),
+    ).rejects.toBeInstanceOf(SessionInvalidException);
+  });
+
+  it('被顶掉的 token 返回 401101', async () => {
+    const store = createStore();
+    await store.saveSession('kicked', {
+      staffId: '0001018',
+      expiresAt: Date.now() + 60_000,
+    });
+    store.revoke('kicked');
+    const guard = createGuard(store, { enforce: true });
+
+    await expect(
+      guard.canActivate(
+        httpContext(
+          createRequest({ headers: { authorization: 'Bearer kicked' } }),
+        ),
+      ),
+    ).rejects.toMatchObject({ code: ErrorCode.SESSION_REVOKED });
+    await expect(
+      guard.canActivate(
+        httpContext(
+          createRequest({ headers: { authorization: 'Bearer kicked' } }),
+        ),
+      ),
+    ).rejects.toBeInstanceOf(SessionRevokedException);
+  });
+
+  it('过期 token 返回 401102', async () => {
     const store = createStore();
     await store.saveSession('expired', {
       staffId: '0001018',
@@ -89,17 +127,11 @@ describe('SessionGuard', () => {
 
     await expect(
       guard.canActivate(
-        httpContext(createRequest({ headers: { authorization: 'Bearer nope' } })),
-      ),
-    ).rejects.toBeInstanceOf(SessionInvalidException);
-
-    await expect(
-      guard.canActivate(
         httpContext(
           createRequest({ headers: { authorization: 'Bearer expired' } }),
         ),
       ),
-    ).rejects.toBeInstanceOf(SessionInvalidException);
+    ).rejects.toMatchObject({ code: ErrorCode.SESSION_EXPIRED });
   });
 
   it('AUTH_ENFORCE=false 时缺少 token 只放行不拦截', async () => {

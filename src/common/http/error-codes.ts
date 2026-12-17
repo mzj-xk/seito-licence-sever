@@ -29,6 +29,8 @@ export const ErrorCode = {
   CONFLICT: 409000,
   IDEMPOTENCY_CONFLICT: 409100,
   PART_CODE_CONFLICT: 409101,
+  /** 该工号已有活跃会话：登录需要二次确认（force=true）才能顶掉旧会话 */
+  SESSION_ACTIVE: 409200,
 
   FILE_TOO_LARGE: 413100,
   UNSUPPORTED_MEDIA_TYPE: 415100,

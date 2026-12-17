@@ -51,14 +51,16 @@ model StaffOtp {
 
 /// 登录会话：token 为随机不透明字符串
 model Session {
-  token     String   @id
+  token     String    @id
   staffId   String
   expiresAt DateTime
-  createdAt DateTime @default(now())
+  /// 被新登录踢下线的时间；非空即失效（旧设备返回 401101）
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
 
   staff Staff @relation(fields: [staffId], references: [staffId], onDelete: Cascade)
 
-  @@index([staffId])
+  @@index([staffId, revokedAt])
   @@index([expiresAt])
   @@map("li_session")
 }

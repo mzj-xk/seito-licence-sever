@@ -194,13 +194,47 @@ describe('AuthService', () => {
       const result = await ctx.service.verifyOtp('0001018', code);
 
       expect((await ctx.store.findOtp('0001018'))?.usedAt).not.toBeNull();
-      expect((await ctx.store.findSession(result.token))?.staffId).toBe('0001018');
+      expect(await ctx.store.findSession(result.token)).toMatchObject({
+        status: 'active',
+        staffId: '0001018',
+      });
       expect(result.token).toMatch(/^[\w-]{40,}$/);
       expect(result.staff.staffId).toBe('0001018');
 
       const ttlHours =
         (new Date(result.expiresAt).getTime() - Date.now()) / 3_600_000;
       expect(ttlHours).toBeGreaterThan(23.9);
+    });
+
+    it('已有活跃会话且未确认时返回 409200，且不核销验证码', async () => {
+      const ctx = createService();
+      await seedOtp(ctx);
+      await ctx.store.saveSession('old-token', {
+        staffId: '0001018',
+        expiresAt: Date.now() + 60_000,
+      });
+
+      await expectBusinessError(
+        ctx.service.verifyOtp('0001018', code),
+        ErrorCode.SESSION_ACTIVE,
+      );
+
+      expect((await ctx.store.findOtp('0001018'))?.usedAt).toBeNull();
+      expect((await ctx.store.findSession('old-token'))?.status).toBe('active');
+    });
+
+    it('force=true 时顶掉旧会话并签发新 token', async () => {
+      const ctx = createService();
+      await seedOtp(ctx);
+      await ctx.store.saveSession('old-token', {
+        staffId: '0001018',
+        expiresAt: Date.now() + 60_000,
+      });
+
+      const result = await ctx.service.verifyOtp('0001018', code, true);
+
+      expect((await ctx.store.findSession('old-token'))?.status).toBe('revoked');
+      expect((await ctx.store.findSession(result.token))?.status).toBe('active');
     });
 
     it('同一个验证码不能用第二次', async () => {
