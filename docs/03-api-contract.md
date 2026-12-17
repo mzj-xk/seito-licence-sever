@@ -124,7 +124,7 @@ refresh 入参 `{refreshToken, deviceId}`，返回新 `accessToken+expiresAt`；
 | --- | --- | --- |
 | `job.depart` | `PENDING → EN_ROUTE` | 写 `departedAt` |
 | `job.cancel_depart` | `EN_ROUTE → PENDING` | 清 `departedAt` |
-| `job.arrive` | `EN_ROUTE → ON_SITE` | 写 `arrivedAt/arrivedLat/arrivedLng`；围栏 >100m → `403101`（**当前临时关闭**，见 `sync.service.ts` 的 `GEOFENCE_ENABLED`） |
+| `job.arrive` | `EN_ROUTE → ON_SITE` | 写 `arrivedAt/arrivedLat/arrivedLng`；围栏 >100m → `403101`（由环境变量 `GEOFENCE_ENABLED` 控制，**默认关闭**） |
 | `job.cancel_arrive` | `ON_SITE → EN_ROUTE` | 清到达字段 |
 
 - 已是目标状态（如重复 `depart`）视为**幂等成功**，不重复写库、不重复发事件

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ConfigService } from '@nestjs/config';
 import { ErrorCode } from '../../common/http/error-codes.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { JobsRealtime } from '../jobs/jobs-realtime.js';
@@ -104,6 +105,7 @@ describe('SyncService', () => {
     service = new SyncService(
       prisma as unknown as PrismaService,
       gateway as unknown as JobsRealtime,
+      new ConfigService({ GEOFENCE_ENABLED: false }),
     );
   });
 
@@ -208,7 +210,7 @@ describe('SyncService', () => {
     );
   });
 
-  // TODO(location): 服务端当前临时关闭围栏校验（sync.service.ts 的 GEOFENCE_ENABLED=false），
+  // 围栏校验由 GEOFENCE_ENABLED 控制（默认 false），这里验证关闭时的行为；
   // 恢复后本用例应改回「超出 100m → 403101 且不更新」。
   it('job.arrive：围栏校验临时关闭，超距也能到场并落库坐标', async () => {
     prisma.job.findUnique.mockResolvedValue(

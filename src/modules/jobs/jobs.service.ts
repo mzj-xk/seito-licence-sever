@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   BusinessException,
   JobNotFoundException,
@@ -22,7 +23,7 @@ import type { Prisma, StaffJobStatus } from '../../generated/prisma/client.js';
 import { JobEventType, buildJobCloudEvent } from './job-events.js';
 import { hktDayStart, hktYearMonth } from './job-category.js';
 import { canTransition } from './job-status.js';
-import { GEOFENCE_ENABLED, isWithinGeofence } from '../sync/geofence.js';
+import { isWithinGeofence } from '../sync/geofence.js';
 import { JobsRealtime } from './jobs-realtime.js';
 
 @Injectable()
@@ -30,6 +31,7 @@ export class JobsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: JobsRealtime,
+    private readonly config: ConfigService,
   ) {}
 
   async create(dto: CreateJobDto, traceId: string): Promise<JobDetail> {
@@ -384,7 +386,7 @@ export class JobsService {
         return { staffJobStatus: 'EN_ROUTE', departedAt: now };
 
       case 'EN_ROUTE->ON_SITE': {
-        if (GEOFENCE_ENABLED) {
+        if (this.config.get<boolean>('GEOFENCE_ENABLED')) {
           if (dto.lat === undefined || dto.lng === undefined) {
             throw new BusinessException(
               HttpStatus.BAD_REQUEST,

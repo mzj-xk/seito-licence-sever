@@ -39,7 +39,7 @@
 | `401100` | 401 | 未登录 / token 无效 | 缺少或无效 `Authorization` |
 | `401101` | 401 | 会话被新登录顶掉 | 单设备登录，旧设备再次请求 |
 | `401102` | 401 | 会话自然过期 | token 超过 24h |
-| `403101` | 403 | 围栏拒绝（>100m） | `job.arrive`（**当前临时关闭**） |
+| `403101` | 403 | 围栏拒绝（>100m） | `job.arrive`（由 `GEOFENCE_ENABLED` 控制，默认关闭） |
 | `403102` | 403 | 工单状态不允许该操作 | 状态机非法迁移 |
 | `404100` | 404 | 工单不存在 | 详情 / 状态变更 / 同步操作 |
 | `404103` | 404 | 客户不存在 | 建单 / 客户详情 |
@@ -299,14 +299,14 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
   { "opId": "uuid-1", "code": 200000 },
   { "opId": "uuid-2", "code": 403102, "message": "Cannot apply job.arrive to job J2026-1007 in PENDING" }
 ] }
-// 注：403101（GEOFENCE_REJECT）只在围栏校验恢复后才会出现
+// 注：403101（GEOFENCE_REJECT）只在 GEOFENCE_ENABLED=true 时才会出现
 ```
 
 | `type` | staffJobStatus 迁移 | 副作用 |
 | --- | --- | --- |
 | `job.depart` | `PENDING → EN_ROUTE` | 写 `departedAt` |
 | `job.cancel_depart` | `EN_ROUTE → PENDING` | 清 `departedAt` |
-| `job.arrive` | `EN_ROUTE → ON_SITE` | 写 `arrivedAt/arrivedLat/arrivedLng`；围栏校验**当前临时关闭**，此时 `lat/lng` 可缺省，落库为 `null` |
+| `job.arrive` | `EN_ROUTE → ON_SITE` | 写 `arrivedAt/arrivedLat/arrivedLng`；`GEOFENCE_ENABLED=false`（默认）时 `lat/lng` 可缺省，落库为 `null` |
 | `job.cancel_arrive` | `ON_SITE → EN_ROUTE` | 清到达字段 |
 
 - 已是目标状态 → **幂等成功**（不重复写库、不重复发事件）
@@ -316,7 +316,7 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 - `clientTs` 当前**只接收、不持久化**（契约要求落库，尚未实现，见 TODO）
 - **HTTP 恒 200**，成败看 `results[].code`；整批校验失败（缺 `operations`、>50 条、未知 `type`）才 400
 
-> 围栏校验临时关闭：`sync.service.ts` 的 `GEOFENCE_ENABLED = false`。恢复后 `job.arrive` 会强制要求 `lat/lng` 并做 100m 判定。
+> 围栏校验由环境变量 `GEOFENCE_ENABLED` 控制，默认 `false`。设为 `true` 后 `job.arrive` 会强制要求 `lat/lng` 并做 100m 判定。
 
 ## 7. 上传
 

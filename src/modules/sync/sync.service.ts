@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 import { BusinessException } from '../../common/http/business.exception.js';
 import { ErrorCode } from '../../common/http/error-codes.js';
@@ -7,7 +8,7 @@ import { JobEventType, buildJobCloudEvent } from '../jobs/job-events.js';
 import { toJobDetail } from '../jobs/job-detail.js';
 import { JobsRealtime } from '../jobs/jobs-realtime.js';
 import type { SyncBatchDto, SyncOperationDto } from './dto/sync-batch.dto.js';
-import { GEOFENCE_ENABLED, isWithinGeofence } from './geofence.js';
+import { isWithinGeofence } from './geofence.js';
 import { SYNC_TRANSITIONS, payloadHash, type SyncOpResult } from './sync-op.js';
 
 const JOB_INCLUDE = {
@@ -26,6 +27,7 @@ export class SyncService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: JobsRealtime,
+    private readonly config: ConfigService,
   ) {}
 
   /** 逐条处理，单条失败不影响其余；响应始终 200，业务码在 results 里 */
@@ -127,7 +129,7 @@ export class SyncService {
 
     const coords =
       op.type === 'job.arrive' ? this.coordsOf(op.payload) : undefined;
-    if (GEOFENCE_ENABLED && op.type === 'job.arrive') {
+    if (this.config.get<boolean>('GEOFENCE_ENABLED') && op.type === 'job.arrive') {
       if (!coords) {
         throw new BusinessException(
           HttpStatus.BAD_REQUEST,

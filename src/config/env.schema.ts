@@ -40,6 +40,14 @@ export const EnvSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   /**
+   * 围栏校验开关：默认 false（客户要求先打通「到場確認」）。
+   * true 时 `job.arrive` 强制要求 lat/lng，并与店铺坐标做 100m 判定。
+   */
+  GEOFENCE_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
    * 调试用的只读数据库浏览器（`GET /api/db/*`）。
    * 不设置时仅非 production 开启；显式 true / false 可强制打开或关闭。
    */

@@ -166,7 +166,7 @@ npm run start:dev
 - **单设备登录**：同一工号只保留一个有效会话。`POST /auth/otp/verify` 在验证码正确但已有活跃会话时返回 `409200`（不核销验证码），客户端确认后带 `force: true` 重试；旧会话标记 `revokedAt`，旧设备会通过 WS 收到 `session.revoked`（只推该工号），下一次请求也会收到 `401101` 兜底。主动登出调用 `POST /auth/logout`，服务端删除该 token。
 - 静态资源未命中会返回 JSON 404（`404000`），不是 Express HTML。
 - 限流：读 120/min、写 30/min、上传 10/min、`GET /api` 豁免；**部署在代理后必须配 `TRUST_PROXY`**。
-- **围栏校验临时关闭**：`sync.service.ts` 的 `GEOFENCE_ENABLED = false`，`job.arrive` 不再因距离拒绝（坐标仍落库）。恢复时改回 `true`，并把 `sync.service.spec.ts` 里那条「超距也能到场」的用例改回 403101。
+- **围栏校验开关**：环境变量 `GEOFENCE_ENABLED`，默认 `false`（`job.arrive` 不因距离拒绝，坐标仍落库）。设为 `true` 后强制要求 `lat/lng` 并做 100m 判定，同时把 `sync.service.spec.ts` 里那条「超距也能到场」的用例改回 403101。
 - 上传只校验 MIME 与大小，**没有图片内容校验/病毒扫描**。
 
 ## 8. 接手后建议的下一步

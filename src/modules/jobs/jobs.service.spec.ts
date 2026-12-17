@@ -9,6 +9,7 @@ import {
   ShopNotFoundException,
   StaffNotFoundException,
 } from '../../common/http/business.exception.js';
+import { ConfigService } from '@nestjs/config';
 import { ErrorCode } from '../../common/http/error-codes.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { JobWithRelations } from './job-detail.js';
@@ -132,6 +133,7 @@ describe('JobsService', () => {
     service = new JobsService(
       prisma as unknown as PrismaService,
       gateway as unknown as JobsRealtime,
+      new ConfigService({ GEOFENCE_ENABLED: false }),
     );
   });
 

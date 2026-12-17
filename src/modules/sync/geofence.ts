@@ -1,9 +1,3 @@
-/**
- * TODO(location): 围栏校验总开关，当前临时关闭（客户要求先打通「到場確認」流程）。
- * 恢复：改为 true —— `job.arrive` 将强制要求 lat/lng 并与店铺坐标做 100m 判定。
- */
-export const GEOFENCE_ENABLED = false;
-
 /** 围栏半径（PRD P06：到场需在店舖 100m 内） */
 export const GEOFENCE_RADIUS_M = 100;
 
