@@ -74,15 +74,18 @@ describe('HardwareService', () => {
   let shopFindUnique: ReturnType<typeof vi.fn>;
   let deviceFindMany: ReturnType<typeof vi.fn>;
   let deviceFindUnique: ReturnType<typeof vi.fn>;
+  let recordDeviceFindMany: ReturnType<typeof vi.fn>;
   let service: HardwareService;
 
   beforeEach(() => {
     shopFindUnique = vi.fn();
     deviceFindMany = vi.fn();
     deviceFindUnique = vi.fn();
+    recordDeviceFindMany = vi.fn();
     service = new HardwareService({
       shop: { findUnique: shopFindUnique },
       device: { findMany: deviceFindMany, findUnique: deviceFindUnique },
+      serviceRecordDevice: { findMany: recordDeviceFindMany },
     } as unknown as PrismaService);
   });
 
@@ -149,8 +152,8 @@ describe('HardwareService', () => {
       deviceFindUnique.mockResolvedValue({
         ...deviceRow,
         shop: shopRow,
-        records: [],
       });
+      recordDeviceFindMany.mockResolvedValue([]);
 
       const result = await service.getBySn('PP975500W003260043');
 
@@ -166,26 +169,36 @@ describe('HardwareService', () => {
       deviceFindUnique.mockResolvedValue({
         ...deviceRow,
         shop: shopRow,
-        records: [
-          {
+      });
+      recordDeviceFindMany.mockResolvedValue([
+        {
+          deviceSn: 'PP975500W003260043',
+          problem: '收銀機無法開機',
+          problemSet: '電源模組',
+          problemCause: '電源板老化',
+          solution: '更換電源板並測試',
+          remark: '已恢復正常',
+          record: {
             srNo: 'SR300001',
-            deviceSn: 'PP975500W003260043',
             type: 'SR',
-            repairedAt: new Date('2026-12-10T03:20:00.000Z'),
             jobId: 'J2026-90001',
             staffId: '1000001',
-            problem: '收銀機無法開機',
-            problemSet: '電源模組',
-            problemCause: '電源板老化',
-            solution: '更換電源板並測試',
-            remark: '已恢復正常',
+            leftAt: new Date('2026-12-10T03:20:00.000Z'),
+            createdAt: new Date('2026-12-10T02:20:00.000Z'),
             job: { jobNo: '2612-90001' },
           },
-        ],
-      });
+        },
+      ]);
 
       const result = await service.getBySn('PP975500W003260043');
 
+      expect(recordDeviceFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { deviceSn: 'PP975500W003260043' },
+          orderBy: { record: { leftAt: 'desc' } },
+          take: 5,
+        }),
+      );
       expect(result.records).toEqual([
         {
           srNo: 'SR300001',
@@ -204,13 +217,42 @@ describe('HardwareService', () => {
       ]);
     });
 
-    it('SN 不存在时抛 HardwareNotFoundException（404101）', async () => {
+    it('没有离场时间的历史记录退回创建时间', async () => {
+      deviceFindUnique.mockResolvedValue({ ...deviceRow, shop: shopRow });
+      recordDeviceFindMany.mockResolvedValue([
+        {
+          deviceSn: 'PP975500W003260043',
+          problem: '舊記錄',
+          problemSet: null,
+          problemCause: null,
+          solution: null,
+          remark: null,
+          record: {
+            srNo: 'SR390001',
+            type: 'SR',
+            jobId: null,
+            staffId: '0001018',
+            leftAt: null,
+            createdAt: new Date('2025-01-01T00:00:00.000Z'),
+            job: null,
+          },
+        },
+      ]);
+
+      const result = await service.getBySn('PP975500W003260043');
+
+      expect(result.records[0]?.repairedAt).toBe('2025-01-01T00:00:00.000Z');
+      expect(result.records[0]?.jobNo).toBeNull();
+    });
+
+    it('SN 不存在时抛 HardwareNotFoundException（404101），不再查维修记录', async () => {
       deviceFindUnique.mockResolvedValue(null);
 
       const error = await service.getBySn('NOPE').catch((e: unknown) => e);
 
       expect(error).toBeInstanceOf(HardwareNotFoundException);
       expect(error).toMatchObject({ code: ErrorCode.HARDWARE_NOT_FOUND });
+      expect(recordDeviceFindMany).not.toHaveBeenCalled();
     });
   });
 });

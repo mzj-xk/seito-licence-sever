@@ -60,6 +60,7 @@ export interface ServiceRecordItem {
   /** 设备序列号（与查询参数一致，便于客户端直接复用） */
   sn: string;
   type: RecordType;
+  /** 维修完成时间 = 单头的离场时间；历史数据缺失时退回创建时间 */
   repairedAt: string;
   jobId: string | null;
   jobNo: string | null;
@@ -75,7 +76,7 @@ export interface ServiceRecordItem {
 export interface HardwareDetail extends HardwareItem {
   shop: { shopCode: string; name: string };
   client: { clientCode: string; name: string };
-  /** 最近 5 次维修，按 repairedAt 倒序 */
+  /** 最近 5 次维修，按离场时间倒序 */
   records: ServiceRecordItem[];
 }
 
@@ -105,18 +106,21 @@ interface DeviceRow {
 }
 
 interface ServiceRecordRow {
-  srNo: string;
   deviceSn: string;
-  type: RecordType;
-  repairedAt: Date;
-  jobId: string | null;
-  staffId: string;
   problem: string;
   problemSet: string | null;
   problemCause: string | null;
   solution: string | null;
   remark: string | null;
-  job: { jobNo: string } | null;
+  record: {
+    srNo: string;
+    type: RecordType;
+    jobId: string | null;
+    staffId: string;
+    leftAt: Date | null;
+    createdAt: Date;
+    job: { jobNo: string } | null;
+  };
 }
 
 const HARDWARE_SELECT = {
@@ -148,20 +152,22 @@ const HARDWARE_SELECT = {
 
 const DEFAULT_LIMIT = 100;
 
-function toServiceRecordItem(record: ServiceRecordRow): ServiceRecordItem {
+function toServiceRecordItem(row: ServiceRecordRow): ServiceRecordItem {
+  const repairedAt = row.record.leftAt ?? row.record.createdAt;
+
   return {
-    srNo: record.srNo,
-    sn: record.deviceSn,
-    type: record.type,
-    repairedAt: record.repairedAt.toISOString(),
-    jobId: record.jobId,
-    jobNo: record.job?.jobNo ?? null,
-    staffId: record.staffId,
-    problem: record.problem,
-    problemSet: record.problemSet,
-    problemCause: record.problemCause,
-    solution: record.solution,
-    remark: record.remark,
+    srNo: row.record.srNo,
+    sn: row.deviceSn,
+    type: row.record.type,
+    repairedAt: repairedAt.toISOString(),
+    jobId: row.record.jobId,
+    jobNo: row.record.job?.jobNo ?? null,
+    staffId: row.record.staffId,
+    problem: row.problem,
+    problemSet: row.problemSet,
+    problemCause: row.problemCause,
+    solution: row.solution,
+    remark: row.remark,
   };
 }
 
@@ -247,25 +253,6 @@ export class HardwareService {
             client: { select: { clientCode: true, nameZh: true } },
           },
         },
-        // PRD P08：一次请求带回最近 5 次维修记录，避免再开详情接口
-        records: {
-          orderBy: { repairedAt: 'desc' },
-          take: 5,
-          select: {
-            srNo: true,
-            deviceSn: true,
-            type: true,
-            repairedAt: true,
-            jobId: true,
-            staffId: true,
-            problem: true,
-            problemSet: true,
-            problemCause: true,
-            solution: true,
-            remark: true,
-            job: { select: { jobNo: true } },
-          },
-        },
       },
     });
 
@@ -273,7 +260,33 @@ export class HardwareService {
       throw new HardwareNotFoundException(sn);
     }
 
-    const { shop, records, ...hardware } = device;
+    // PRD P08：一次请求带回最近 5 次维修记录（设备行 + 单头），避免再开详情接口
+    const records = await this.prisma.serviceRecordDevice.findMany({
+      where: { deviceSn: sn },
+      orderBy: { record: { leftAt: 'desc' } },
+      take: 5,
+      select: {
+        deviceSn: true,
+        problem: true,
+        problemSet: true,
+        problemCause: true,
+        solution: true,
+        remark: true,
+        record: {
+          select: {
+            srNo: true,
+            type: true,
+            jobId: true,
+            staffId: true,
+            leftAt: true,
+            createdAt: true,
+            job: { select: { jobNo: true } },
+          },
+        },
+      },
+    });
+
+    const { shop, ...hardware } = device;
 
     return {
       ...toHardwareItem(hardware),

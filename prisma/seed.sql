@@ -191,34 +191,179 @@ SET "id" = EXCLUDED."id", "shopCode" = EXCLUDED."shopCode",
     "deliveredAt" = EXCLUDED."deliveredAt", "startUseDate" = EXCLUDED."startUseDate",
     "remark" = EXCLUDED."remark", "updatedAt" = now();
 
--- 硬件維修紀錄（PRD P08：掃 SN 顯示最近 5 次）
+-- 维修单（PRD P08/P09/P24）：单头 + 设备明细
+-- 一张 SR 可覆盖多台设备；旧数据是一台一行，这里种子仍是「一单一台」
 INSERT INTO "li_service_record" (
-  "srNo", "type", "deviceSn", "jobId", "staffId", "repairedAt",
-  "problem", "problemSet", "problemCause", "solution", "remark"
+  "srNo", "type", "jobId", "shopCode", "clientCode", "staffId", "arrivedAt", "leftAt", "updatedAt"
 )
+SELECT
+  v."srNo", v."type"::"RecordType", v."jobId", d."shopCode", s."clientCode", v."staffId",
+  v."repairedAt"::timestamp - interval '1 hour', v."repairedAt"::timestamp, now()
+FROM (VALUES
+  ('SR300001', 'SR', 'J2026-90001', 'PP975500W003260043', '1000001', '2026-12-10 03:20:00+00'),
+  ('SR300002', 'SR', 'J2026-90002', 'PP975500W003260043', '1000002', '2026-09-18 06:45:00+00'),
+  ('SR300003', 'SR', NULL,          'PP975500W003260043', '0001018', '2026-06-05 01:10:00+00'),
+  ('SR300004', 'SR', 'J2026-90002', 'PP975500W003260044', '1000002', '2026-12-10 03:20:00+00'),
+  ('SR300005', 'SR', NULL,          'PP975500W003260044', '0001018', '2026-09-18 06:45:00+00'),
+  ('SR300006', 'SR', 'J2026-90001', 'PP975500W003260044', '1000001', '2026-06-05 01:10:00+00'),
+  ('SR300007', 'SR', NULL,          'XD7R005035',          '0001018', '2026-12-10 03:20:00+00'),
+  ('SR300008', 'SR', 'J2026-90001', 'XD7R005035',          '1000001', '2026-09-18 06:45:00+00'),
+  ('SR300009', 'SR', 'J2026-90002', 'XD7R005035',          '1000002', '2026-06-05 01:10:00+00'),
+  ('SR300010', 'RM', 'J2026-90001', 'TMT88001234',         '1000001', '2026-12-10 03:20:00+00'),
+  ('SR300011', 'SR', 'J2026-90002', 'TMT88001234',         '1000002', '2026-09-18 06:45:00+00'),
+  ('SR300012', 'SR', NULL,          'TMT88001234',         '0001018', '2026-06-05 01:10:00+00'),
+  ('SR300013', 'SR', 'J2026-90002', 'TMT88005678',         '1000002', '2026-12-10 03:20:00+00'),
+  ('SR300014', 'SR', NULL,          'TMT88005678',         '0001018', '2026-09-18 06:45:00+00'),
+  ('SR300015', 'SR', 'J2026-90001', 'TMT88005678',         '1000001', '2026-06-05 01:10:00+00'),
+  ('SR300016', 'SR', NULL,          'XD7R009999',          '0001018', '2026-12-10 03:20:00+00'),
+  ('SR300017', 'SR', 'J2026-90001', 'XD7R009999',          '1000001', '2026-09-18 06:45:00+00'),
+  ('SR300018', 'SR', 'J2026-90002', 'XD7R009999',          '1000002', '2026-06-05 01:10:00+00'),
+  ('SR300019', 'SR', 'J2026-90001', 'PP975500W009999',     '1000001', '2026-12-10 03:20:00+00'),
+  ('SR300020', 'SR', 'J2026-90002', 'PP975500W009999',     '1000002', '2026-09-18 06:45:00+00'),
+  ('SR300021', 'SR', NULL,          'PP975500W009999',     '0001018', '2026-06-05 01:10:00+00')
+) AS v("srNo", "type", "jobId", "deviceSn", "staffId", "repairedAt")
+JOIN "li_device" d ON d."sn" = v."deviceSn"
+JOIN "li_shop" s ON s."shopCode" = d."shopCode"
+ON CONFLICT ("srNo") DO UPDATE
+SET "type" = EXCLUDED."type", "jobId" = EXCLUDED."jobId",
+    "shopCode" = EXCLUDED."shopCode", "clientCode" = EXCLUDED."clientCode",
+    "staffId" = EXCLUDED."staffId", "arrivedAt" = EXCLUDED."arrivedAt",
+    "leftAt" = EXCLUDED."leftAt", "updatedAt" = now();
+
+INSERT INTO "li_service_record_device" (
+  "srNo", "deviceSn", "modelCode", "equipmentStatus",
+  "problem", "problemSet", "problemCause", "solution", "remark", "status", "createdAt"
+)
+SELECT
+  v."srNo", v."deviceSn", d."modelCode", d."equipmentStatus",
+  v."problem", v."problemSet", v."problemCause", v."solution", v."remark",
+  'COMPLETED', v."createdAt"::timestamp
+FROM (VALUES
+  ('SR300001', 'PP975500W003260043', '收銀機無法開機', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常', '2026-12-10 03:20:00+00'),
+  ('SR300002', 'PP975500W003260043', '收銀機無法開機', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察', '2026-09-18 06:45:00+00'),
+  ('SR300003', 'PP975500W003260043', '收銀機無法開機', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收', '2026-06-05 01:10:00+00'),
+  ('SR300004', 'PP975500W003260044', '螢幕觸控失靈', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常', '2026-12-10 03:20:00+00'),
+  ('SR300005', 'PP975500W003260044', '螢幕觸控失靈', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察', '2026-09-18 06:45:00+00'),
+  ('SR300006', 'PP975500W003260044', '螢幕觸控失靈', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收', '2026-06-05 01:10:00+00'),
+  ('SR300007', 'XD7R005035', '廚房印機卡紙', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常', '2026-12-10 03:20:00+00'),
+  ('SR300008', 'XD7R005035', '廚房印機卡紙', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察', '2026-09-18 06:45:00+00'),
+  ('SR300009', 'XD7R005035', '廚房印機卡紙', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收', '2026-06-05 01:10:00+00'),
+  ('SR300010', 'TMT88001234', '打印機不出紙', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常', '2026-12-10 03:20:00+00'),
+  ('SR300011', 'TMT88001234', '打印機不出紙', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察', '2026-09-18 06:45:00+00'),
+  ('SR300012', 'TMT88001234', '打印機不出紙', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收', '2026-06-05 01:10:00+00'),
+  ('SR300013', 'TMT88005678', '打印字跡模糊', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常', '2026-12-10 03:20:00+00'),
+  ('SR300014', 'TMT88005678', '打印字跡模糊', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察', '2026-09-18 06:45:00+00'),
+  ('SR300015', 'TMT88005678', '打印字跡模糊', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收', '2026-06-05 01:10:00+00'),
+  ('SR300016', 'XD7R009999', '電源指示燈不亮', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常', '2026-12-10 03:20:00+00'),
+  ('SR300017', 'XD7R009999', '電源指示燈不亮', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察', '2026-09-18 06:45:00+00'),
+  ('SR300018', 'XD7R009999', '電源指示燈不亮', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收', '2026-06-05 01:10:00+00'),
+  ('SR300019', 'PP975500W009999', '收銀機反覆重啟', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常', '2026-12-10 03:20:00+00'),
+  ('SR300020', 'PP975500W009999', '收銀機反覆重啟', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察', '2026-09-18 06:45:00+00'),
+  ('SR300021', 'PP975500W009999', '收銀機反覆重啟', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收', '2026-06-05 01:10:00+00')
+) AS v("srNo", "deviceSn", "problem", "problemSet", "problemCause", "solution", "remark", "createdAt")
+LEFT JOIN "li_device" d ON d."sn" = v."deviceSn"
+ON CONFLICT ("srNo", "deviceSn") DO UPDATE
+SET "modelCode" = EXCLUDED."modelCode", "equipmentStatus" = EXCLUDED."equipmentStatus",
+    "problem" = EXCLUDED."problem", "problemSet" = EXCLUDED."problemSet",
+    "problemCause" = EXCLUDED."problemCause", "solution" = EXCLUDED."solution",
+    "remark" = EXCLUDED."remark", "status" = EXCLUDED."status";
+
+-- 演示数据：SR300001 带送貨單、客户签署与两笔特别费用（P20/P21/P24）
+UPDATE "li_service_record"
+SET "deliveryNoteNo" = 'DN300001', "signerName" = '陳先生', "signerRole" = '店長',
+    "signedAt" = "leftAt"
+WHERE "srNo" = 'SR300001';
+
+INSERT INTO "li_service_record_fee" ("id", "srNo", "type", "amount", "currency", "remark")
 VALUES
-  ('SR300001', 'SR', 'PP975500W003260043', 'J2026-90001', '1000001', '2026-12-10 03:20:00+00', '收銀機無法開機', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常'),
-  ('SR300002', 'SR', 'PP975500W003260043', 'J2026-90002', '1000002', '2026-09-18 06:45:00+00', '收銀機無法開機', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察'),
-  ('SR300003', 'SR', 'PP975500W003260043', NULL, '0001018', '2026-06-05 01:10:00+00', '收銀機無法開機', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收'),
-  ('SR300004', 'SR', 'PP975500W003260044', 'J2026-90002', '1000002', '2026-12-10 03:20:00+00', '螢幕觸控失靈', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常'),
-  ('SR300005', 'SR', 'PP975500W003260044', NULL, '0001018', '2026-09-18 06:45:00+00', '螢幕觸控失靈', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察'),
-  ('SR300006', 'SR', 'PP975500W003260044', 'J2026-90001', '1000001', '2026-06-05 01:10:00+00', '螢幕觸控失靈', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收'),
-  ('SR300007', 'SR', 'XD7R005035', NULL, '0001018', '2026-12-10 03:20:00+00', '廚房印機卡紙', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常'),
-  ('SR300008', 'SR', 'XD7R005035', 'J2026-90001', '1000001', '2026-09-18 06:45:00+00', '廚房印機卡紙', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察'),
-  ('SR300009', 'SR', 'XD7R005035', 'J2026-90002', '1000002', '2026-06-05 01:10:00+00', '廚房印機卡紙', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收'),
-  ('SR300010', 'RM', 'TMT88001234', 'J2026-90001', '1000001', '2026-12-10 03:20:00+00', '打印機不出紙', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常'),
-  ('SR300011', 'SR', 'TMT88001234', 'J2026-90002', '1000002', '2026-09-18 06:45:00+00', '打印機不出紙', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察'),
-  ('SR300012', 'SR', 'TMT88001234', NULL, '0001018', '2026-06-05 01:10:00+00', '打印機不出紙', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收'),
-  ('SR300013', 'SR', 'TMT88005678', 'J2026-90002', '1000002', '2026-12-10 03:20:00+00', '打印字跡模糊', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常'),
-  ('SR300014', 'SR', 'TMT88005678', NULL, '0001018', '2026-09-18 06:45:00+00', '打印字跡模糊', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察'),
-  ('SR300015', 'SR', 'TMT88005678', 'J2026-90001', '1000001', '2026-06-05 01:10:00+00', '打印字跡模糊', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收'),
-  ('SR300016', 'SR', 'XD7R009999', NULL, '0001018', '2026-12-10 03:20:00+00', '電源指示燈不亮', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常'),
-  ('SR300017', 'SR', 'XD7R009999', 'J2026-90001', '1000001', '2026-09-18 06:45:00+00', '電源指示燈不亮', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察'),
-  ('SR300018', 'SR', 'XD7R009999', 'J2026-90002', '1000002', '2026-06-05 01:10:00+00', '電源指示燈不亮', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收'),
-  ('SR300019', 'SR', 'PP975500W009999', 'J2026-90001', '1000001', '2026-12-10 03:20:00+00', '收銀機反覆重啟', '電源模組', '電源板老化', '更換電源板並測試', '已恢復正常'),
-  ('SR300020', 'SR', 'PP975500W009999', 'J2026-90002', '1000002', '2026-09-18 06:45:00+00', '收銀機反覆重啟', '觸控面板', '排線鬆脫', '重新插拔排線', '待觀察'),
-  ('SR300021', 'SR', 'PP975500W009999', NULL, '0001018', '2026-06-05 01:10:00+00', '收銀機反覆重啟', '送紙模組', '滾輪磨損', '更換送紙滾輪', '客戶已簽收')
-ON CONFLICT ("srNo") DO NOTHING;
+  ('SEED-FEE-001', 'SR300001', 'TRANSPORT', 1000.00, 'HKD', '運輸費'),
+  ('SEED-FEE-002', 'SR300001', 'LOAN', 2000.00, 'HKD', '借機費')
+ON CONFLICT ("id") DO UPDATE
+SET "type" = EXCLUDED."type", "amount" = EXCLUDED."amount",
+    "currency" = EXCLUDED."currency", "remark" = EXCLUDED."remark";
+
+
+-- 每台设备再补 5 条更早的维修记录（用于验证 P08「最近 5 次」的截断）
+-- 设备编号固定映射到 SR 号段，避免增删设备时 SR 号漂移
+WITH extra AS (
+  SELECT
+    m."sn",
+    d."shopCode",
+    s."clientCode",
+    'SR' || (300021 + (m."dIdx" - 1) * 5 + e."idx")::text AS "srNo",
+    e."repairedAt", e.problem, e."problemSet", e."problemCause",
+    e.solution, e.remark, e."staffId", e."jobId"
+  FROM (VALUES
+    ('PP975500W003260043', 1),
+    ('PP975500W003260044', 2),
+    ('XD7R005035', 3),
+    ('TMT88001234', 4),
+    ('TMT88005678', 5),
+    ('XD7R009999', 6),
+    ('PP975500W009999', 7)
+  ) AS m("sn", "dIdx")
+  JOIN "li_device" d ON d."sn" = m."sn"
+  JOIN "li_shop" s ON s."shopCode" = d."shopCode"
+  CROSS JOIN (VALUES
+    (1, '2026-03-12 02:30:00+00'::timestamp, '電源指示燈閃爍', '電源模組', '電容老化', '更換電源模組', '已恢復正常', '1000001', 'J2026-90001'),
+    (2, '2025-12-08 05:10:00+00'::timestamp, '打印機走紙偏移', '送紙模組', '滾輪磨損', '更換送紙滾輪', '待觀察', '1000002', 'J2026-90002'),
+    (3, '2025-09-15 08:40:00+00'::timestamp, '觸控反應遲鈍', '觸控面板', '排線鬆脫', '重新插拔排線', '客戶已簽收', '0001018', NULL),
+    (4, '2025-06-10 01:20:00+00'::timestamp, '無法連接網絡', '網絡模組', '網線接口鬆動', '更換網線接口', '已恢復正常', '1000001', NULL),
+    (5, '2025-03-05 06:00:00+00'::timestamp, '開機後自動關機', '電源模組', '散熱不良', '清理散熱風扇', '待觀察', '1000002', 'J2026-90001')
+  ) AS e("idx", "repairedAt", problem, "problemSet", "problemCause", solution, remark, "staffId", "jobId")
+)
+INSERT INTO "li_service_record" (
+  "srNo", "type", "jobId", "shopCode", "clientCode", "staffId", "arrivedAt", "leftAt", "updatedAt"
+)
+SELECT
+  "srNo", 'SR', "jobId", "shopCode", "clientCode", "staffId",
+  "repairedAt" - interval '1 hour', "repairedAt", now()
+FROM extra
+ON CONFLICT ("srNo") DO UPDATE
+SET "type" = EXCLUDED."type", "jobId" = EXCLUDED."jobId",
+    "shopCode" = EXCLUDED."shopCode", "clientCode" = EXCLUDED."clientCode",
+    "staffId" = EXCLUDED."staffId", "arrivedAt" = EXCLUDED."arrivedAt",
+    "leftAt" = EXCLUDED."leftAt", "updatedAt" = now();
+
+WITH extra AS (
+  SELECT
+    m."sn",
+    'SR' || (300021 + (m."dIdx" - 1) * 5 + e."idx")::text AS "srNo",
+    e."repairedAt", e.problem, e."problemSet", e."problemCause",
+    e.solution, e.remark
+  FROM (VALUES
+    ('PP975500W003260043', 1),
+    ('PP975500W003260044', 2),
+    ('XD7R005035', 3),
+    ('TMT88001234', 4),
+    ('TMT88005678', 5),
+    ('XD7R009999', 6),
+    ('PP975500W009999', 7)
+  ) AS m("sn", "dIdx")
+  JOIN "li_device" d ON d."sn" = m."sn"
+  CROSS JOIN (VALUES
+    (1, '2026-03-12 02:30:00+00'::timestamp, '電源指示燈閃爍', '電源模組', '電容老化', '更換電源模組', '已恢復正常'),
+    (2, '2025-12-08 05:10:00+00'::timestamp, '打印機走紙偏移', '送紙模組', '滾輪磨損', '更換送紙滾輪', '待觀察'),
+    (3, '2025-09-15 08:40:00+00'::timestamp, '觸控反應遲鈍', '觸控面板', '排線鬆脫', '重新插拔排線', '客戶已簽收'),
+    (4, '2025-06-10 01:20:00+00'::timestamp, '無法連接網絡', '網絡模組', '網線接口鬆動', '更換網線接口', '已恢復正常'),
+    (5, '2025-03-05 06:00:00+00'::timestamp, '開機後自動關機', '電源模組', '散熱不良', '清理散熱風扇', '待觀察')
+  ) AS e("idx", "repairedAt", problem, "problemSet", "problemCause", solution, remark)
+)
+INSERT INTO "li_service_record_device" (
+  "srNo", "deviceSn", "modelCode", "equipmentStatus",
+  "problem", "problemSet", "problemCause", "solution", "remark", "status", "createdAt"
+)
+SELECT
+  extra."srNo", extra."sn", d."modelCode", d."equipmentStatus",
+  extra.problem, extra."problemSet", extra."problemCause", extra.solution, extra.remark,
+  'COMPLETED', extra."repairedAt"
+FROM extra
+JOIN "li_device" d ON d."sn" = extra."sn"
+ON CONFLICT ("srNo", "deviceSn") DO UPDATE
+SET "modelCode" = EXCLUDED."modelCode", "equipmentStatus" = EXCLUDED."equipmentStatus",
+    "problem" = EXCLUDED."problem", "problemSet" = EXCLUDED."problemSet",
+    "problemCause" = EXCLUDED."problemCause", "solution" = EXCLUDED."solution",
+    "remark" = EXCLUDED."remark", "status" = EXCLUDED."status";
 
 INSERT INTO "li_part" (
   "code", "nameZh", "nameEn", "stock", "minStock", "maxStock",
@@ -243,3 +388,9 @@ VALUES
   ('PART-004', 'XD7R'),
   ('PART-005', 'PP-9755W')
 ON CONFLICT ("partCode", "modelCode") DO NOTHING;
+
+-- 演示数据：SR300001 用了 1 块电源板（PRD P19/P20 的零件明细）
+INSERT INTO "li_service_record_part" ("srNo", "deviceSn", "partCode", "qty", "price")
+VALUES ('SR300001', 'PP975500W003260043', 'PART-003', 1, 1250.00)
+ON CONFLICT ("srNo", "deviceSn", "partCode") DO UPDATE
+SET "qty" = EXCLUDED."qty", "price" = EXCLUDED."price";

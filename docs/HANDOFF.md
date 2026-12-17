@@ -84,6 +84,7 @@ npm run start:dev
 | 客户/员工 | `GET /api/clients?kw=`（含连锁名与门店数）、`GET /api/clients/{clientCode}`（合约/账单名）、`GET /api/clients/{clientCode}/shops`、`GET /api/staff` |
 | 门店 | `GET /api/shops?kw=`（新建工单下拉）、`GET /api/shops/{shopCode}`（地址/联系人/保养状态/远程支援） |
 | 硬件（P07/P08） | `GET /api/shops/{shopCode}/hardware?limit=100`、`GET /api/hardware/by-sn/{sn}` |
+| 维修单（表结构） | `li_service_record`（单头：到场/离场、签名、送貨單）+ `li_service_record_device`（每台设备的 5 个问题字段）+ `_part` / `_photo` / `_loan` / `_fee`；接口目前只有 `by-sn` 内联最近 5 条 |
 | 零件 | `GET /api/parts?kw=&modelCode=&sort=&status=`、`GET/POST/PATCH/DELETE /api/parts[/{code}]`、`GET /api/parts/{code}/models` |
 | 型号 | `GET /api/models`、`GET /api/models/{modelCode}/parts` |
 | 离线同步 | `POST /api/sync/batch`（`job.depart/cancel_depart/arrive/cancel_arrive`，opId 幂等，`li_sync_op`） |
@@ -100,7 +101,7 @@ npm run start:dev
 |---|---|
 | 登录与会话 | 登录已实现（OTP）；`SessionGuard` 校验 token，但 `AUTH_ENFORCE` 默认 `false`（只记录日志、不拦截），等 App 端带上 token 后再切 `true`。验证码与会话已持久化到 `li_staff_otp` / `li_session`（重启不失效、多实例共享）；**单设备登录已实现**（新登录需二次确认后顶掉旧会话，旧设备收到 401101）；02:00 强制过期未做；WS 仍全量广播 |
 | 删单/转派 | 未实现；编辑已实现并发 `job.updated`，`deleted/reassigned` 仍是预留类型 |
-| 维修单/维修记录 | **只读部分已实现**：`li_service_record` 表 + `GET /hardware/by-sn/{sn}` 内联最近 5 条；`record.submit`、SR 详情/发送/JPG 未做（`404102` 已留） |
+| 维修单/维修记录 | **只读部分已实现**：`li_service_record`（单头）+ `li_service_record_device`（设备行）+ 零件/相片/借机/费用子表；`GET /hardware/by-sn/{sn}` 内联最近 5 条。`record.submit`、SR 详情/发送/JPG 未做（`404102` 已留） |
 | JPG/QR/邮件交付 | 未实现 |
 | FCM 推送 | 未实现（App 侧 `NoopPushGateway`） |
 | 限流 Redis 存储 | 现在内存，**多实例会各自计数** |
@@ -137,6 +138,10 @@ npm run start:dev
    - `20261217040915_table_comments`：给业务表写 `COMMENT ON TABLE`（表用途，Web「数据库」页会显示）。
      **Prisma 不管理注释**——`schema.prisma` 里的 `///` 只用于生成 Client 类型提示，不会写进库；
      改注释要新增迁移，不要改历史文件。
+   - `20261217073553_service_record_header_device`：`li_service_record` 从「一台设备一行」拆成
+     「单头 + `li_service_record_device`」，另建 `_part` / `_photo` / `_loan` / `_fee` 子表。
+     旧行的 `deviceSn` 与 5 个问题字段搬进设备行，`repairedAt` → 单头 `leftAt`（离场时间），
+     门店/客户按设备反查后写成快照。**一张 SR 可覆盖多台设备，不要再按设备拆 SR 号。**
    部署前先 `npm run db:deploy`，再 `npm run db:seed`。
 
 ### 6.1 迁移规矩（务必遵守）
