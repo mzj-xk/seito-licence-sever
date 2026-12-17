@@ -76,7 +76,8 @@ POST /api/auth/otp/verify   { "staffId": "0001234", "code": "123456" }
    - 內容：`工號 {staffId} 目前已在其他裝置登入。繼續登入將使原裝置登出，是否繼續？`
    - 按鈕：`取消` / `強制登入`
 3. 用户确认后，用**同一个验证码**带 `{ "force": true }` 再调一次 `verify`
-4. 旧设备下一次请求收到 **`401101`**，应提示「已在其他裝置登入」并回登录页
+4. 旧设备会**先通过 WS 收到 `session.revoked`**（见 §9），应提示「已在其他裝置登入」并回登录页；
+   若 WS 断开，下一次请求会收到 **`401101`** 兜底
 
 > 验证码在第一次校验时不会失效，所以不需要重新收邮件。
 
@@ -95,8 +96,9 @@ Authorization: Bearer <token>
 | `GET /api/health` |
 | `POST /api/auth/otp/send`、`POST /api/auth/otp/verify` |
 
-- 服务端开关 `AUTH_ENFORCE` 默认 `false`：不带 token 也能访问，只在服务端记一条 warn 日志。切 `true` 后，缺少/无效 token 返回 **401 + `401100`**
-- 收到 `401100`（以及未来的 `401101`/`401102`）→ 清本地 token，回登录页；不要把后端 `message` 直接展示给用户
+- 服务端开关 `AUTH_ENFORCE`：schema 默认 `false`，**当前本地环境已设为 `true`**。切 `true` 后：
+  缺少/无效 token → **401 + `401100`**；被新登录顶掉 → **401101**；自然过期 → **401102**
+- 收到 `401100` / `401101` / `401102` → 清本地 token，回登录页；不要把后端 `message` 直接展示给用户
 - token 存平台安全存储（Keychain / EncryptedSharedPreferences），不要放普通 SharedPreferences 或日志里
 
 ## 2. 今日工单列表
@@ -316,8 +318,8 @@ session.revoked
 
 | 项 | 状态 |
 | --- | --- |
-| 单设备互踢（`401101`）、02:00 强制过期（`401102`） | 未实现（token 24h 自然过期） |
-| WS 按 `staffId` 分房间 | 未实现（仍全量广播） |
+| 02:00 强制过期（`401102`） | 未实现（token 24h 自然过期） |
+| WS 工单事件按 `staffId` 分房间 | 未实现（`job.*` 仍全量广播；`session.revoked` 已定向推送） |
 | `GET /sync/snapshot`（离线快照） | 未实现 |
 | `POST /sync/batch` | **已停用**（501） |
 | 维修单、`record.submit`、JPG/QR/邮件 | 未实现 |
