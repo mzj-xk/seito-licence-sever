@@ -135,6 +135,24 @@ npm run start:dev
      报 checksum 不一致，说明它当时用的是原始文件，以本仓库版本为准重建即可。
    部署前先 `npm run db:deploy`，再 `npm run db:seed`。
 
+### 6.1 迁移规矩（务必遵守）
+
+1. **改 schema 用 `npm run db:migrate`**（= `prisma migrate dev`），它需要 `SHADOW_DATABASE_URL`；
+   提交时 **`schema.prisma` 与 `migration.sql` 一起提**，不要只提其中一个。
+2. **已提交的 `migration.sql` 永不修改**。写错了就再加一个新迁移去修正；改历史文件会造成
+   checksum 不一致（P3008/P3009），其他环境全部卡住。
+3. **生产 / 共享库只用 `npm run db:deploy`**，禁止 `prisma db push`：它绕开迁移历史直接改表，
+   之后 `migrate dev` 会检测到 drift 并要求 reset。
+4. **`prisma migrate reset` 会清空数据**，执行前先备份（`pg_dump` 或直接拷贝数据目录）。
+5. **迁移目录里不能留空目录**：目录存在但缺 `migration.sql` 会报 P3015，所有 migrate 命令都会挂。
+   误删文件用 `prisma migrate resolve` 处理，不要手工造目录或补空文件。
+6. CI / 部署只跑 `db:deploy`；需要确认 schema 与迁移一致时用：
+   ```bash
+   npx prisma migrate diff --from-migrations prisma/migrations \
+     --to-schema prisma/schema.prisma --script
+   ```
+   输出 `-- This is an empty migration.` 即一致。
+
 ## 7. 已知坑 / 设计取舍
 
 - `403100` 语义是「通用禁止」（契约里 App 侧曾当作「工单已转派」）。
