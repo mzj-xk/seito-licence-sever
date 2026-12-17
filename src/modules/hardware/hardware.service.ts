@@ -57,6 +57,8 @@ export interface ClientHardware {
 /** 单条维修记录（PRD P08 列表 + P09 详情字段） */
 export interface ServiceRecordItem {
   srNo: string;
+  /** 设备序列号（与查询参数一致，便于客户端直接复用） */
+  sn: string;
   type: RecordType;
   repairedAt: string;
   jobId: string | null;
@@ -104,6 +106,7 @@ interface DeviceRow {
 
 interface ServiceRecordRow {
   srNo: string;
+  deviceSn: string;
   type: RecordType;
   repairedAt: Date;
   jobId: string | null;
@@ -148,6 +151,7 @@ const DEFAULT_LIMIT = 100;
 function toServiceRecordItem(record: ServiceRecordRow): ServiceRecordItem {
   return {
     srNo: record.srNo,
+    sn: record.deviceSn,
     type: record.type,
     repairedAt: record.repairedAt.toISOString(),
     jobId: record.jobId,
@@ -249,6 +253,7 @@ export class HardwareService {
           take: 5,
           select: {
             srNo: true,
+            deviceSn: true,
             type: true,
             repairedAt: true,
             jobId: true,

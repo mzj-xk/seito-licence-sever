@@ -249,7 +249,7 @@ GET /api/staff                   # 员工列表
 ```jsonc
 // data.records[]（按 repairedAt 倒序，最多 5 条）
 {
-  "srNo": "SR300001", "type": "SR",               // SR 现场 / RM 遥控
+  "srNo": "SR300001", "sn": "XD7R005035", "type": "SR",               // SR 现场 / RM 遥控
   "repairedAt": "2026-12-10T03:20:00.000Z",       // 卡片左上日期时间
   "jobId": "J2026-90001", "jobNo": "2612-90001",  // 历史数据可能为 null
   "staffId": "1000001",

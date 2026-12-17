@@ -169,6 +169,7 @@ describe('HardwareService', () => {
         records: [
           {
             srNo: 'SR300001',
+            deviceSn: 'PP975500W003260043',
             type: 'SR',
             repairedAt: new Date('2026-12-10T03:20:00.000Z'),
             jobId: 'J2026-90001',
@@ -188,6 +189,7 @@ describe('HardwareService', () => {
       expect(result.records).toEqual([
         {
           srNo: 'SR300001',
+          sn: 'PP975500W003260043',
           type: 'SR',
           repairedAt: '2026-12-10T03:20:00.000Z',
           jobId: 'J2026-90001',

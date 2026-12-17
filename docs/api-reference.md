@@ -242,7 +242,7 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
   "client": { "clientCode": "C001", "name": "稻香集團" },
   "records": [
     {
-      "srNo": "SR300001", "type": "SR",              // SR 现场 / RM 遥控
+      "srNo": "SR300001", "sn": "XD7R005035", "type": "SR",              // SR 现场 / RM 遥控
       "repairedAt": "2026-12-10T03:20:00.000Z",
       "jobId": "J2026-90001", "jobNo": "2612-90001", // 历史导入可能为 null
       "staffId": "1000001",
