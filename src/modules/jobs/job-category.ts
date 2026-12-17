@@ -10,6 +10,13 @@ export function hktYearMonth(date: Date): { year: number; month: number } {
   return { year: Number(key.slice(0, 4)), month: Number(key.slice(5, 7)) };
 }
 
+/** HKT 当天 00:00 对应的 UTC 时间，用于「仅今日」的范围过滤 */
+export function hktDayStart(date: Date): Date {
+  const shifted = new Date(date.getTime() + HKT_OFFSET_MS);
+  shifted.setUTCHours(0, 0, 0, 0);
+  return new Date(shifted.getTime() - HKT_OFFSET_MS);
+}
+
 export const JobCategory = {
   Urgent: 'urgent',
   BookedToday: 'booked_today',

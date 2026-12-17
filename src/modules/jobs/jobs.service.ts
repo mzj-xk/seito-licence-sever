@@ -16,10 +16,11 @@ import type { CreateJobDto } from './dto/create-job.dto.js';
 import type { UpdateJobDto } from './dto/update-job.dto.js';
 import type { UpdateStaffStatusDto } from './dto/update-staff-status.dto.js';
 import type { ListHistoryJobsQueryDto } from './dto/list-history-jobs-query.dto.js';
+import type { ListJobsQueryDto } from './dto/list-jobs-query.dto.js';
 import { toJobDetail, type JobDetail } from './job-detail.js';
-import type { StaffJobStatus } from '../../generated/prisma/client.js';
+import type { Prisma, StaffJobStatus } from '../../generated/prisma/client.js';
 import { JobEventType, buildJobCloudEvent } from './job-events.js';
-import { hktYearMonth } from './job-category.js';
+import { hktDayStart, hktYearMonth } from './job-category.js';
 import { canTransition } from './job-status.js';
 import { GEOFENCE_ENABLED, isWithinGeofence } from '../sync/geofence.js';
 import { JobsGateway } from './jobs.gateway.js';
@@ -87,12 +88,68 @@ export class JobsService {
     return detail;
   }
 
+  /**
+   * 管理端通用列表（Web 用）。
+   *
+   * - 默认 `status=OPEN`：重新打开的单状态也是 OPEN，所以自然包含在内
+   * - `today=true` 按 HKT 当天创建过滤，时区统一在服务端算
+   * - 不传 `type` 时不限制类型（App 用的 `/jobs/today` 仍固定 FIELD_SUPPORT）
+   * - `kw` 匹配工单号 / 报修问题 / 店铺名
+   */
+  async list(
+    query: ListJobsQueryDto,
+  ): Promise<{ jobs: JobDetail[]; total: number }> {
+    const status = query.status ?? JobStatus.OPEN;
+    const kw = query.kw?.trim();
+
+    const where: Prisma.JobWhereInput = {
+      status,
+      ...(query.type ? { type: query.type } : {}),
+      ...(query.today ? { createdAt: { gte: hktDayStart(new Date()) } } : {}),
+      ...(kw
+        ? {
+            OR: [
+              { jobNo: { contains: kw, mode: 'insensitive' as const } },
+              { problem: { contains: kw, mode: 'insensitive' as const } },
+              {
+                shop: {
+                  name: { contains: kw, mode: 'insensitive' as const },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    const [jobs, total] = await Promise.all([
+      this.prisma.job.findMany({
+        where,
+        include: { shop: { include: { client: true } }, assignee: true },
+        orderBy: [{ expectedArriveAt: 'asc' }, { createdAt: 'asc' }],
+        skip: query.offset ?? 0,
+        take: query.limit ?? 100,
+      }),
+      this.prisma.job.count({ where }),
+    ]);
+
+    const now = new Date();
+    return { jobs: jobs.map((job) => toJobDetail(job, now)), total };
+  }
+
   async listToday(staffId?: string): Promise<{ jobs: JobDetail[] }> {
+    // 没有 staffId 时返回空列表，而不是全员工单：
+    // 少传参数不该变成「越权看到所有人的工作」，也不该报错（宽进严出）
+    const assigneeId = staffId?.trim();
+
+    if (!assigneeId) {
+      return { jobs: [] };
+    }
+
     const jobs = await this.prisma.job.findMany({
       where: {
         status: JobStatus.OPEN,
         type: JobType.FIELD_SUPPORT,
-        ...(staffId ? { assigneeId: staffId } : {}),
+        assigneeId,
       },
       include: { shop: { include: { client: true } }, assignee: true },
       orderBy: [{ expectedArriveAt: 'asc' }, { createdAt: 'asc' }],

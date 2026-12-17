@@ -86,11 +86,10 @@ Authorization: Bearer <token>
 ## 2. 今日工单列表
 
 ```
-GET /api/jobs/today            # 全部开放工单（不带 staffId）
-GET /api/jobs/today?staffId=1000001   # 只看自己的
+GET /api/jobs/today?staffId=1000001   # 只看自己的（必须带 staffId）
 ```
 
-> `staffId` 目前仍要显式传：服务端虽然会把 token 里的 `staffId` 注入请求，但这个接口还没改用它。
+> 不传 `staffId`（或传空）会返回**空列表**，不会返回全员工单，也不报错；员工不存在同样返回空。
 
 响应 `data.jobs` 是 `JobDetail[]`，App 需要的字段：
 
@@ -301,7 +300,7 @@ job.created | job.updated | job.cancelled | job.completed | job.reopened
 1. `GET /api/health` → `status=ok, db=up`
 2. `POST /api/auth/otp/send` → `emailMasked` 有值；收到验证码后 `POST /api/auth/otp/verify` → 拿到 `token`
 3. 之后所有请求带 `Authorization: Bearer <token>`；WS 握手带 `auth.token`
-4. `GET /api/jobs/today` → 有工单
+4. `GET /api/jobs/today?staffId=1000001` → 有工单；去掉 `staffId` 应返回空列表
 5. 详情页点「我現在過去」→ `PATCH .../staff-status {status:EN_ROUTE}` → 200，`myStatus` 变 `enRoute`
 6. 点「到場確認」→ `{status:ON_SITE, lat, lng}` → 200，`myStatus` 变 `onSite`，`arrivedAt` 有值
 7. 点「完工」→ `PATCH .../status {status:COMPLETED}` → 200

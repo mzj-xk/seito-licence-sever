@@ -135,7 +135,8 @@ refresh 入参 `{refreshToken, deviceId}`，返回新 `accessToken+expiresAt`；
 ## 5. 工单 `/jobs`
 
 ### 5.1 GET /jobs/today —— 今日 Call 列表
-服务端已过滤：`assignee=当前staff` ∧ `type=現場支援` ∧ `status=open`。
+服务端已过滤：`assignee = 当前staff` ∧ `type = 現場支援` ∧ `status = open`。
+`staffId` 必须带：缺失/空白时返回空列表（不报错），员工不存在或无单也返回空。
 
 ```jsonc
 // res.data.jobs[]（每张卡片的数据）

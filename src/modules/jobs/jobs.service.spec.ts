@@ -115,6 +115,7 @@ function createPrismaMock() {
       findMany: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
+      count: vi.fn(),
     },
     $queryRaw: vi.fn(),
   };
@@ -600,6 +601,69 @@ describe('JobsService', () => {
     });
   });
 
+  describe('list（管理端通用列表）', () => {
+    it('默认只查 OPEN，返回 jobs 与 total', async () => {
+      prisma.job.findMany.mockResolvedValue([jobWithRelations]);
+      prisma.job.count.mockResolvedValue(1);
+
+      const result = await service.list({});
+
+      expect(prisma.job.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: 'OPEN' },
+          skip: 0,
+          take: 100,
+        }),
+      );
+      expect(result.total).toBe(1);
+      expect(result.jobs).toHaveLength(1);
+    });
+
+    it('today=true 时按 HKT 当天 00:00 过滤', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-17T01:20:00.000Z'));
+      prisma.job.findMany.mockResolvedValue([]);
+      prisma.job.count.mockResolvedValue(0);
+
+      await service.list({ today: true });
+
+      // 2026-12-17 09:20 HKT → 当天 00:00 HKT = 2026-12-16T16:00Z
+      expect(prisma.job.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: 'OPEN',
+            createdAt: { gte: new Date('2026-12-16T16:00:00.000Z') },
+          },
+        }),
+      );
+
+      vi.useRealTimers();
+    });
+
+    it('支持类型、关键词与分页', async () => {
+      prisma.job.findMany.mockResolvedValue([]);
+      prisma.job.count.mockResolvedValue(0);
+
+      await service.list({ type: 'REMOTE', kw: '稻香', limit: 20, offset: 40 });
+
+      expect(prisma.job.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: 'OPEN',
+            type: 'REMOTE',
+            OR: [
+              { jobNo: { contains: '稻香', mode: 'insensitive' } },
+              { problem: { contains: '稻香', mode: 'insensitive' } },
+              { shop: { name: { contains: '稻香', mode: 'insensitive' } } },
+            ],
+          },
+          skip: 40,
+          take: 20,
+        }),
+      );
+    });
+  });
+
   describe('listToday', () => {
     it('只查 open + 现场支援，可按员工过滤', async () => {
       prisma.job.findMany.mockResolvedValue([jobWithRelations]);
@@ -618,16 +682,11 @@ describe('JobsService', () => {
       );
     });
 
-    it('未指定员工时不加 assignee 过滤', async () => {
-      prisma.job.findMany.mockResolvedValue([]);
+    it('未指定员工（或空白）时返回空列表，不查库', async () => {
+      await expect(service.listToday()).resolves.toEqual({ jobs: [] });
+      await expect(service.listToday('   ')).resolves.toEqual({ jobs: [] });
 
-      await service.listToday();
-
-      expect(prisma.job.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { status: 'OPEN', type: 'FIELD_SUPPORT' },
-        }),
-      );
+      expect(prisma.job.findMany).not.toHaveBeenCalled();
     });
   });
 });

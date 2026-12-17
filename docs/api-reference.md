@@ -100,9 +100,31 @@
 - 成功后推送 WebSocket `job.created`
 - 错误：`404103` 客户不存在、`404104` 员工不存在
 
+### GET /api/jobs — 管理端通用列表
+
+默认返回所有 `status=OPEN` 的工单（重新打开的单状态也是 `OPEN`，自然包含在内），可按类型、仅今日、关键词筛选并分页。与 `/jobs/today` 的区别：**不限制 `type`**、支持「仅今日」和分页，供 Web 管理端使用。
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `status` | `OPEN` | `OPEN` / `COMPLETED` / `CANCELLED` |
+| `type` | 不限 | `FIELD_SUPPORT` / `REMOTE` |
+| `today` | `false` | `true` 只返回 HKT 当天创建的工单 |
+| `kw` | — | 工单号 / 报修问题 / 店铺名，模糊匹配 |
+| `limit` | `100` | 1..200 |
+| `offset` | `0` | 分页偏移 |
+
+```jsonc
+{ "code": 200000, "data": { "jobs": [ /* JobDetail[] */ ], "total": 42 } }
+```
+
+排序：`expectedArriveAt asc, createdAt asc`（与 `/jobs/today` 一致）。
+
 ### GET /api/jobs/today?staffId=1000001
 
-今日 Call 列表：`status=OPEN` ∧ `type=FIELD_SUPPORT`，`staffId` 可选（登录前用它过滤）。
+今日 Call 列表：`status=OPEN` ∧ `type=FIELD_SUPPORT` ∧ `assigneeId = staffId`。
+
+- `staffId` 必填语义：**不传、传空串或只有空白 → 返回空列表**（不报 400，也不会返回全员工单）
+- 员工不存在或该员工没有符合条件的工单 → 同样返回空列表
 
 ```jsonc
 { "code": 200000, "data": { "jobs": [ /* JobDetail[] */ ] } }

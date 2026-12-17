@@ -39,7 +39,7 @@ npm run start:dev
 | 模块 | 接口 |
 |---|---|
 | 探活 | `GET /api/health`（含 `SELECT 1` 数据库检查，503 表示库不可用） |
-| 工单 | `POST /api/jobs`、`GET /api/jobs/today?staffId=`、`GET /api/jobs/{jobId}`、`PATCH /api/jobs/{jobId}`（编辑）、`PATCH /api/jobs/{jobId}/status` |
+| 工单 | `POST /api/jobs`、`GET /api/jobs`（管理端通用列表：状态/类型/仅今日/关键词/分页）、`GET /api/jobs/today?staffId=`、`GET /api/jobs/history`、`GET /api/jobs/{jobId}`、`PATCH /api/jobs/{jobId}`（编辑）、`PATCH /api/jobs/{jobId}/status`、`PATCH /api/jobs/{jobId}/staff-status` |
 | 客户/员工 | `GET /api/clients?kw=`（含连锁名与门店数）、`GET /api/clients/{clientCode}`（合约/账单名）、`GET /api/clients/{clientCode}/shops`、`GET /api/staff` |
 | 门店 | `GET /api/shops?kw=`（新建工单下拉）、`GET /api/shops/{shopCode}`（地址/联系人/保养状态/远程支援） |
 | 硬件（P07/P08） | `GET /api/shops/{shopCode}/hardware?limit=100`、`GET /api/hardware/by-sn/{sn}` |
