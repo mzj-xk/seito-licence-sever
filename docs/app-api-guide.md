@@ -236,12 +236,32 @@ GET /api/shops/{shopCode}/hardware?limit=100
 ```
 
 ```
-GET /api/hardware/by-sn/{sn}     # 扫 SN 查硬件；不存在 → 404101
+GET /api/hardware/by-sn/{sn}     # 扫 SN 查硬件 + 最近 5 次维修记录；不存在 → 404101
 GET /api/shops?kw=               # 门店列表（建单/选择用）
 GET /api/shops/{shopCode}        # 门店资料
 GET /api/clients?kw=             # 客户列表（含设备数）
 GET /api/staff                   # 员工列表
 ```
+
+**扫 SN（P08）**：`/api/hardware/by-sn/{sn}` 一次返回设备 + 门店/客户 + 最近 5 次维修记录，
+不需要再请求维修记录列表接口。
+
+```jsonc
+// data.records[]（按 repairedAt 倒序，最多 5 条）
+{
+  "srNo": "SR300001", "type": "SR",               // SR 现场 / RM 遥控
+  "repairedAt": "2026-12-10T03:20:00.000Z",       // 卡片左上日期时间
+  "jobId": "J2026-90001", "jobNo": "2612-90001",  // 历史数据可能为 null
+  "staffId": "1000001",
+  "problem": "收銀機無法開機",                     // P09 五个只读字段
+  "problemSet": "電源模組",
+  "problemCause": "電源板老化",
+  "solution": "更換電源板並測試",
+  "remark": "已恢復正常"
+}
+```
+
+P08 列表卡片用 `repairedAt` + `srNo` + `problem` 即可；点进 P09 详情直接用同一份数据，无需再请求。
 
 ## 7. 零件搜索（P10）
 

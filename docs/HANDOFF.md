@@ -100,7 +100,7 @@ npm run start:dev
 |---|---|
 | 登录与会话 | 登录已实现（OTP）；`SessionGuard` 校验 token，但 `AUTH_ENFORCE` 默认 `false`（只记录日志、不拦截），等 App 端带上 token 后再切 `true`。验证码与会话已持久化到 `li_staff_otp` / `li_session`（重启不失效、多实例共享）；**单设备登录已实现**（新登录需二次确认后顶掉旧会话，旧设备收到 401101）；02:00 强制过期未做；WS 仍全量广播 |
 | 删单/转派 | 未实现；编辑已实现并发 `job.updated`，`deleted/reassigned` 仍是预留类型 |
-| 维修单/维修记录 | 未实现；硬件与扫 SN 已实现，`/hardware/{sn}/records`、`/records` 未做（`404102` 已留） |
+| 维修单/维修记录 | **只读部分已实现**：`li_service_record` 表 + `GET /hardware/by-sn/{sn}` 内联最近 5 条；`record.submit`、SR 详情/发送/JPG 未做（`404102` 已留） |
 | JPG/QR/邮件交付 | 未实现 |
 | FCM 推送 | 未实现（App 侧 `NoopPushGateway`） |
 | 限流 Redis 存储 | 现在内存，**多实例会各自计数** |

@@ -6,6 +6,7 @@ import {
 import type {
   DeviceStatus,
   EquipmentStatus,
+  RecordType,
   WarrantyScope,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -53,10 +54,27 @@ export interface ClientHardware {
   hardware: HardwareItem[];
 }
 
-/** PRD P08：扫 SN 反查设备，附带门店与客户 */
+/** 单条维修记录（PRD P08 列表 + P09 详情字段） */
+export interface ServiceRecordItem {
+  srNo: string;
+  type: RecordType;
+  repairedAt: string;
+  jobId: string | null;
+  jobNo: string | null;
+  staffId: string;
+  problem: string;
+  problemSet: string | null;
+  problemCause: string | null;
+  solution: string | null;
+  remark: string | null;
+}
+
+/** PRD P08：扫 SN 反查设备，附带门店、客户与最近 5 次维修记录 */
 export interface HardwareDetail extends HardwareItem {
   shop: { shopCode: string; name: string };
   client: { clientCode: string; name: string };
+  /** 最近 5 次维修，按 repairedAt 倒序 */
+  records: ServiceRecordItem[];
 }
 
 interface DeviceRow {
@@ -82,6 +100,20 @@ interface DeviceRow {
     brand: string | null;
     equipmentType: EquipmentTypeSummary | null;
   };
+}
+
+interface ServiceRecordRow {
+  srNo: string;
+  type: RecordType;
+  repairedAt: Date;
+  jobId: string | null;
+  staffId: string;
+  problem: string;
+  problemSet: string | null;
+  problemCause: string | null;
+  solution: string | null;
+  remark: string | null;
+  job: { jobNo: string } | null;
 }
 
 const HARDWARE_SELECT = {
@@ -112,6 +144,22 @@ const HARDWARE_SELECT = {
 } as const;
 
 const DEFAULT_LIMIT = 100;
+
+function toServiceRecordItem(record: ServiceRecordRow): ServiceRecordItem {
+  return {
+    srNo: record.srNo,
+    type: record.type,
+    repairedAt: record.repairedAt.toISOString(),
+    jobId: record.jobId,
+    jobNo: record.job?.jobNo ?? null,
+    staffId: record.staffId,
+    problem: record.problem,
+    problemSet: record.problemSet,
+    problemCause: record.problemCause,
+    solution: record.solution,
+    remark: record.remark,
+  };
+}
 
 function toHardwareItem(device: DeviceRow): HardwareItem {
   return {
@@ -195,6 +243,24 @@ export class HardwareService {
             client: { select: { clientCode: true, nameZh: true } },
           },
         },
+        // PRD P08：一次请求带回最近 5 次维修记录，避免再开详情接口
+        records: {
+          orderBy: { repairedAt: 'desc' },
+          take: 5,
+          select: {
+            srNo: true,
+            type: true,
+            repairedAt: true,
+            jobId: true,
+            staffId: true,
+            problem: true,
+            problemSet: true,
+            problemCause: true,
+            solution: true,
+            remark: true,
+            job: { select: { jobNo: true } },
+          },
+        },
       },
     });
 
@@ -202,7 +268,7 @@ export class HardwareService {
       throw new HardwareNotFoundException(sn);
     }
 
-    const { shop, ...hardware } = device;
+    const { shop, records, ...hardware } = device;
 
     return {
       ...toHardwareItem(hardware),
@@ -211,6 +277,7 @@ export class HardwareService {
         clientCode: shop.client.clientCode,
         name: shop.client.nameZh,
       },
+      records: records.map((record) => toServiceRecordItem(record)),
     };
   }
 }

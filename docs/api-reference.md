@@ -229,10 +229,35 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 | GET | `/api/shops` | `kw?`（≤64） | 全部门店（建单下拉用） |
 | GET | `/api/shops/{shopCode}` | — | 门店资料（地址、联系人、保养状态、远程支援） |
 | GET | `/api/shops/{shopCode}/hardware` | `limit?`（1..200，默认 100） | 门店已登记硬件（PRD §4.1：分类、保养范围、型号、SN） |
-| GET | `/api/hardware/by-sn/{sn}` | — | 按 SN 查硬件（不存在 → `404101`） |
+| GET | `/api/hardware/by-sn/{sn}` | — | 按 SN 查硬件，**同时返回最近 5 次维修记录**（不存在 → `404101`） |
 | GET | `/api/staff` | — | 在职员工列表（建单下拉用） |
 
 > `/api/shops` 与 `/api/clients` **并存**：`shops` 是门店维度（旧接口，Web/App 在用），`clients` 是客户维度（新增，含连锁与设备数）。
+
+`/api/hardware/by-sn/{sn}` 的 `data` 在设备字段之外额外带：
+
+```jsonc
+{
+  "shop": { "shopCode": "SH001", "name": "稻香-尖沙咀店" },
+  "client": { "clientCode": "C001", "name": "稻香集團" },
+  "records": [
+    {
+      "srNo": "SR300001", "type": "SR",              // SR 现场 / RM 遥控
+      "repairedAt": "2026-12-10T03:20:00.000Z",
+      "jobId": "J2026-90001", "jobNo": "2612-90001", // 历史导入可能为 null
+      "staffId": "1000001",
+      "problem": "收銀機無法開機",
+      "problemSet": "電源模組",
+      "problemCause": "電源板老化",
+      "solution": "更換電源板並測試",
+      "remark": "已恢復正常"
+    }
+  ]
+}
+```
+
+- 固定按 `repairedAt desc` 取最近 **5** 条，不需要再调其他接口
+- `jobId` / `jobNo` 可能为 `null`（历史数据没有工单）
 
 ## 5. 型号与零件
 

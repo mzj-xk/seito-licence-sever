@@ -26,6 +26,7 @@ model Staff {
 
   otps     StaffOtp[]
   sessions Session[]
+  records  ServiceRecord[]
 
   @@map("li_staff")
 }
@@ -195,6 +196,8 @@ model Device {
   shop  Shop  @relation(fields: [shopCode], references: [shopCode])
   model Model @relation(fields: [modelCode], references: [code])
 
+  records ServiceRecord[]
+
   @@index([shopCode])
   @@index([modelCode])
   @@map("li_device")
@@ -229,9 +232,44 @@ model Job {
   assignee Staff @relation(fields: [assigneeId], references: [staffId])
   shop     Shop  @relation(fields: [shopCode], references: [shopCode])
 
+  records ServiceRecord[]
+
   @@index([assigneeId, status, type])
   @@index([expectedArriveAt])
   @@map("li_job")
+}
+
+/// 硬件维修记录（SR 现场 / RM 遥控），按 SN 关联设备
+model ServiceRecord {
+  /// 维修单号，如 SR300005 / RM300001
+  srNo         String     @id @db.VarChar(16)
+  type         RecordType @default(SR)
+  deviceSn     String     @db.VarChar(100)
+  /// 来源工单；历史导入可能没有工单
+  jobId        String?
+  staffId      String
+  /// 维修完成时间（PRD P08 卡片左上角）
+  repairedAt   DateTime
+  problem      String
+  problemSet   String?
+  problemCause String?
+  solution     String?
+  remark       String?
+  createdAt    DateTime   @default(now())
+
+  device Device @relation(fields: [deviceSn], references: [sn], onDelete: Cascade)
+  job    Job?   @relation(fields: [jobId], references: [jobId], onDelete: SetNull)
+  staff  Staff  @relation(fields: [staffId], references: [staffId])
+
+  @@index([deviceSn, repairedAt])
+  @@index([jobId])
+  @@index([staffId])
+  @@map("li_service_record")
+}
+
+enum RecordType {
+  SR
+  RM
 }
 
 enum Region {

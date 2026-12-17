@@ -149,6 +149,7 @@ describe('HardwareService', () => {
       deviceFindUnique.mockResolvedValue({
         ...deviceRow,
         shop: shopRow,
+        records: [],
       });
 
       const result = await service.getBySn('PP975500W003260043');
@@ -157,7 +158,48 @@ describe('HardwareService', () => {
         ...expectedItem,
         shop: { shopCode: 'SH001', name: '稻香-尖沙咀店' },
         client: { clientCode: 'C001', name: '稻香集團' },
+        records: [],
       });
+    });
+
+    it('附带最近 5 次维修记录，含 jobNo 与 P09 的 5 个字段', async () => {
+      deviceFindUnique.mockResolvedValue({
+        ...deviceRow,
+        shop: shopRow,
+        records: [
+          {
+            srNo: 'SR300001',
+            type: 'SR',
+            repairedAt: new Date('2026-12-10T03:20:00.000Z'),
+            jobId: 'J2026-90001',
+            staffId: '1000001',
+            problem: '收銀機無法開機',
+            problemSet: '電源模組',
+            problemCause: '電源板老化',
+            solution: '更換電源板並測試',
+            remark: '已恢復正常',
+            job: { jobNo: '2612-90001' },
+          },
+        ],
+      });
+
+      const result = await service.getBySn('PP975500W003260043');
+
+      expect(result.records).toEqual([
+        {
+          srNo: 'SR300001',
+          type: 'SR',
+          repairedAt: '2026-12-10T03:20:00.000Z',
+          jobId: 'J2026-90001',
+          jobNo: '2612-90001',
+          staffId: '1000001',
+          problem: '收銀機無法開機',
+          problemSet: '電源模組',
+          problemCause: '電源板老化',
+          solution: '更換電源板並測試',
+          remark: '已恢復正常',
+        },
+      ]);
     });
 
     it('SN 不存在时抛 HardwareNotFoundException（404101）', async () => {
