@@ -1,7 +1,7 @@
 # App 端 API 使用指南（交接）
 
 > 面向 Flutter App 开发。只列 **App 会用到** 的接口与字段；完整清单见 `docs/api-reference.md`。
-> 最后更新：2026-12-16。
+> 最后更新：2026-12-17。
 
 ## 1. 基础
 
@@ -66,6 +66,7 @@ POST /api/auth/otp/verify   { "staffId": "0001234", "code": "123456" }
 ```
 
 - 验证码 6 位数字，10 分钟有效；错误次数超过 5 次需重新获取
+- **工号即 `staffId`**：7 位纯数字字符串（如 `0001234`、`1000001`），要保留前导零，不要转成数字
 - token 有效期 24h；**服务端重启会让所有 token 失效**（会话存在进程内存）
 - 登录成功后，除下面这些公开接口外，其余请求都要带：
 
@@ -90,6 +91,9 @@ GET /api/jobs/today?staffId=1000001   # 只看自己的（必须带 staffId）
 ```
 
 > 不传 `staffId`（或传空）会返回**空列表**，不会返回全员工单，也不报错；员工不存在同样返回空。
+> `staffId` 就是 7 位工号，与登录时用的工号一致。
+
+筛选口径：`status=OPEN` ∧ `type=FIELD_SUPPORT` ∧ `assigneeId=staffId`，**不按日期过滤**——预约在未来、或者已过预约时间但还没做完的单都会返回，靠 `category` 区分颜色。
 
 响应 `data.jobs` 是 `JobDetail[]`，App 需要的字段：
 
@@ -105,8 +109,8 @@ GET /api/jobs/today?staffId=1000001   # 只看自己的（必须带 staffId）
   "createdAt": "2026-12-16T01:00:00.000Z",
   "expectedArriveAt": null,   // 预订到场时间；null = 无预订
   "bookingStartInMin": null,
-  "departedAt": null,         // 出发时间（新接口写入）
-  "arrivedAt": null,          // 到场时间
+  "departedAt": null,         // 出发时间（PATCH staff-status 写入）
+  "arrivedAt": null,          // 到场时间（PATCH staff-status 写入）
   "arrivedLat": null, "arrivedLng": null,
   "offlineReported": false,
   "shop": {
@@ -279,6 +283,7 @@ job.created | job.updated | job.cancelled | job.completed | job.reopened
 - `job.cancelled` / `job.completed` → 该单已不在今日列表，可本地移除
 - `job.reopened` → 重新拉列表（单子回到 OPEN）
 - `job.created` / `job.updated` → 重新拉 `GET /jobs/today`（事件不落库，重拉是唯一真相）
+- `job.updated` 也包含**负责人状态变更**（出发 / 到场），收到后重拉即可
 - 目前**全量广播**，不按 `assigneeId` 过滤（鉴权已接入，但分房间仍未实现）
 - `job.deleted` / `job.reassigned` 暂无对应接口，实际不会发出
 
@@ -294,6 +299,7 @@ job.created | job.updated | job.cancelled | job.completed | job.reopened
 | 硬件维修记录查询 | 未实现 |
 | FCM / `POST /devices/push-token` | 未实现 |
 | 工单删除 / 转派 | 未实现 |
+| 远程工单（`type=REMOTE`） | 只有枚举，无建单入口、无远程字段与流程；当前所有工单都是 `FIELD_SUPPORT` |
 
 ## 11. 联调 checklist
 
