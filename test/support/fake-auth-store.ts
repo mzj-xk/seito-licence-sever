@@ -58,6 +58,10 @@ export class FakeAuthStore {
     }
   }
 
+  async deleteSession(token: string): Promise<void> {
+    this.sessions.delete(token);
+  }
+
   async saveSession(token: string, record: SessionRecord): Promise<void> {
     this.sessions.set(token, { ...record, revokedAt: null });
   }

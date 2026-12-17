@@ -204,6 +204,16 @@ describe('AuthStore（Prisma 持久化）', () => {
     });
   });
 
+  it('deleteSession 删除指定 token', async () => {
+    const { store, prisma } = createStore();
+
+    await store.deleteSession('token-1');
+
+    expect(prisma.session.deleteMany).toHaveBeenCalledWith({
+      where: { token: 'token-1' },
+    });
+  });
+
   it('deleteOtp 清掉该员工的验证码', async () => {
     const { store, prisma } = createStore();
 

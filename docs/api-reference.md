@@ -433,6 +433,21 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 - 单个验证码最多错 `OTP_MAX_ATTEMPTS` 次（默认 5），超限需重新获取
 - 错误码见 `docs/03-api-contract.md` §1.2：`400102` / `401103` / `401104` / `401105` / `404104` / `500101`
 
+### `POST /api/auth/logout`
+
+主动登出：删除当前 `Authorization` 头里的 token 对应的会话。
+
+```jsonc
+// 请求头
+Authorization: Bearer <token>
+// 响应
+{ "loggedOut": true }
+```
+
+- 需要有效 token（`AUTH_ENFORCE=true` 时无效 token 会先被 `SessionGuard` 拒绝为 401）
+- 删除后该 token 立即失效，同一 token 的所有标签页/连接一起掉线
+- 被顶掉（401101）或过期（401102）时不需要调用，直接清本地即可
+
 ## 9. 调试：数据库浏览器 `/db`
 
 > **仅调试用**：只读，代码里只有 `SELECT`；表名必须来自 `information_schema` 的白名单。

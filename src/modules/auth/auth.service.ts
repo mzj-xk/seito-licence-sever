@@ -109,6 +109,11 @@ export class AuthService {
     };
   }
 
+  /** 主动登出：删掉该 token 对应的会话 */
+  async logout(token: string): Promise<void> {
+    await this.store.deleteSession(token);
+  }
+
   /**
    * 校验验证码 → 核销 → 签发 24h token。
    *

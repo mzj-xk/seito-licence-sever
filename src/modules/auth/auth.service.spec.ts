@@ -142,6 +142,20 @@ describe('AuthService', () => {
     });
   });
 
+  describe('logout', () => {
+    it('删除当前 token 对应的会话', async () => {
+      const ctx = createService();
+      await ctx.store.saveSession('token-1', {
+        staffId: '0001018',
+        expiresAt: Date.now() + 60_000,
+      });
+
+      await ctx.service.logout('token-1');
+
+      await expect(ctx.store.findSession('token-1')).resolves.toBeNull();
+    });
+  });
+
   describe('verifyOtp', () => {
     const code = '123456';
 

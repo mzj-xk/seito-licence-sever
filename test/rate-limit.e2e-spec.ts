@@ -7,6 +7,8 @@ import type { App } from 'supertest/types.js';
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
 // 本文件专门验证限流：额度压到 2 次；必须在导入 AppModule 之前设置
 process.env.RATE_LIMIT_ENABLED = 'true';
+// 本地 .env 可能开了 AUTH_ENFORCE，e2e 统一关掉，鉴权相关用例在 session-guard.e2e 单独开
+process.env.AUTH_ENFORCE = 'false';
 process.env.RATE_LIMIT_LIMIT = '2';
 process.env.RATE_LIMIT_TTL_MS = '60000';
 

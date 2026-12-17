@@ -163,7 +163,7 @@ npm run start:dev
 - WS **全量广播**，任何人连上都能收到所有工单事件（登录接入后要按 `assigneeId` 分房间）。
 - **登录鉴权灰度**：`SessionGuard` 是全局 `APP_GUARD`，除 `@Public()`（`GET /api`、`GET /api/health`、`POST /api/auth/otp/*`）外都要求 `Authorization: Bearer <token>`。`AUTH_ENFORCE=false`（默认）时只打日志放行，切 `true` 后缺少/无效 token 返回 401 + `401100`。WS 握手用 `auth.token` 或 `Authorization` 头，无效时 `connect_error: unauthorized`。
 - **灰度顺序**：先 `AUTH_ENFORCE=false` 观察日志 → App 端带 token → 切 `true`。别跳过第一步，否则未跟进的客户端会直接 401。
-- **单设备登录**：同一工号只保留一个有效会话。`POST /auth/otp/verify` 在验证码正确但已有活跃会话时返回 `409200`（不核销验证码），客户端确认后带 `force: true` 重试；旧会话标记 `revokedAt`，旧设备会通过 WS 收到 `session.revoked`（只推该工号），下一次请求也会收到 `401101` 兜底。
+- **单设备登录**：同一工号只保留一个有效会话。`POST /auth/otp/verify` 在验证码正确但已有活跃会话时返回 `409200`（不核销验证码），客户端确认后带 `force: true` 重试；旧会话标记 `revokedAt`，旧设备会通过 WS 收到 `session.revoked`（只推该工号），下一次请求也会收到 `401101` 兜底。主动登出调用 `POST /auth/logout`，服务端删除该 token。
 - 静态资源未命中会返回 JSON 404（`404000`），不是 Express HTML。
 - 限流：读 120/min、写 30/min、上传 10/min、`GET /api` 豁免；**部署在代理后必须配 `TRUST_PROXY`**。
 - **围栏校验临时关闭**：`sync.service.ts` 的 `GEOFENCE_ENABLED = false`，`job.arrive` 不再因距离拒绝（坐标仍落库）。恢复时改回 `true`，并把 `sync.service.spec.ts` 里那条「超距也能到场」的用例改回 403101。

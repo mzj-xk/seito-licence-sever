@@ -104,6 +104,11 @@ export class AuthStore implements OnModuleDestroy {
     });
   }
 
+  /** 主动登出：直接删除该 token（不需要保留 401101 语义） */
+  async deleteSession(token: string): Promise<void> {
+    await this.prisma.session.deleteMany({ where: { token } });
+  }
+
   async saveSession(token: string, record: SessionRecord): Promise<void> {
     await this.prisma.session.create({
       data: {

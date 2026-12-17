@@ -137,6 +137,20 @@ describe('Session guard (e2e)', () => {
     expect(res.body).toMatchObject({ code: 200000, data: { staff: [] } });
   });
 
+  it('登出后 token 立即失效', async () => {
+    const token = await login();
+
+    await request(app.getHttpServer())
+      .post('/api/auth/logout')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .get('/api/staff')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(401);
+  });
+
   it('过期会话返回 401', async () => {
     await app.get(AuthStore).saveSession('expired-token', {
       staffId: mike.staffId,

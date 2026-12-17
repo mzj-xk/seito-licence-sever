@@ -7,6 +7,8 @@ import type { App } from 'supertest/types.js';
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
 // ConfigModule.forRoot 在导入时读取 env，必须先设置再动态导入 AppModule
 process.env.RATE_LIMIT_ENABLED = 'false';
+// 本地 .env 可能开了 AUTH_ENFORCE，e2e 统一关掉，鉴权相关用例在 session-guard.e2e 单独开
+process.env.AUTH_ENFORCE = 'false';
 
 const { AppModule } = await import('./../src/app.module.js');
 const { configureApp } = await import('./../src/app.setup.js');
