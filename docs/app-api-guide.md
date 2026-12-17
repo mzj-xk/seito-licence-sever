@@ -284,6 +284,7 @@ IO.io('ws://<host>:3000/ws', <String, dynamic>{
 ```jsonc
 // 事件名 = CloudEvents 的 type
 job.created | job.updated | job.cancelled | job.completed | job.reopened
+session.revoked
 （job.deleted / job.reassigned 为预留，当前不会发出）
 
 // 载荷（无任何文案、无客户 PII）
@@ -298,6 +299,15 @@ job.created | job.updated | job.cancelled | job.completed | job.reopened
 - `job.cancelled` / `job.completed` → 该单已不在今日列表，可本地移除
 - `job.reopened` → 重新拉列表（单子回到 OPEN）
 - `job.created` / `job.updated` → 重新拉 `GET /jobs/today`（事件不落库，重拉是唯一真相）
+- `session.revoked` → 账号已在其他装置登录：
+  ```jsonc
+  {
+    "specversion": "1.0", "type": "session.revoked", "subject": "0001234",
+    "data": { "staffId": "0001234", "reason": "signed_in_elsewhere" }
+  }
+  ```
+  收到后弹「此帳號已在其他裝置登入」→ 清本地 token → 回登录页。
+  **只推给该工号的连接**，所以握手必须带 token；没收到时下一次 HTTP 请求会返回 `401101` 兜底。
 - `job.updated` 也包含**负责人状态变更**（出发 / 到场），收到后重拉即可
 - 目前**全量广播**，不按 `assigneeId` 过滤（鉴权已接入，但分房间仍未实现）
 - `job.deleted` / `job.reassigned` 暂无对应接口，实际不会发出

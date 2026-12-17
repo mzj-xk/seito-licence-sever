@@ -23,13 +23,13 @@ import { JobEventType, buildJobCloudEvent } from './job-events.js';
 import { hktDayStart, hktYearMonth } from './job-category.js';
 import { canTransition } from './job-status.js';
 import { GEOFENCE_ENABLED, isWithinGeofence } from '../sync/geofence.js';
-import { JobsGateway } from './jobs.gateway.js';
+import { JobsRealtime } from './jobs-realtime.js';
 
 @Injectable()
 export class JobsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly gateway: JobsGateway,
+    private readonly realtime: JobsRealtime,
   ) {}
 
   async create(dto: CreateJobDto, traceId: string): Promise<JobDetail> {
@@ -74,7 +74,7 @@ export class JobsService {
 
     const detail = toJobDetail(job, now);
 
-    this.gateway.emitJobEvent(
+    this.realtime.emitJobEvent(
       buildJobCloudEvent({
         type: JobEventType.Created,
         jobId: detail.jobId,
@@ -281,7 +281,7 @@ export class JobsService {
 
     const detail = toJobDetail(updated, new Date());
 
-    this.gateway.emitJobEvent(
+    this.realtime.emitJobEvent(
       buildJobCloudEvent({
         type: JobEventType.Updated,
         jobId: detail.jobId,
@@ -337,7 +337,7 @@ export class JobsService {
 
     const detail = toJobDetail(updated, new Date());
 
-    this.gateway.emitJobEvent(
+    this.realtime.emitJobEvent(
       buildJobCloudEvent({
         // 取消/完成/重开用专属事件，客户端不必重拉就能判断
         type: JobEventType.Updated,
@@ -469,7 +469,7 @@ export class JobsService {
 
     const detail = toJobDetail(updated, new Date());
 
-    this.gateway.emitJobEvent(
+    this.realtime.emitJobEvent(
       buildJobCloudEvent({
         // 取消/完成/重开用专属事件，客户端不必重拉就能判断
         type: eventTypeForStatus(status),

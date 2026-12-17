@@ -8,6 +8,7 @@ import { AuthService } from './auth.service.js';
 import { AuthStore } from './auth.store.js';
 import { FakeAuthStore } from '../../../test/support/fake-auth-store.js';
 import { hashOtp } from './otp.js';
+import type { SessionEvents } from './session-events.js';
 
 const staff = {
   staffId: '0001018',
@@ -33,6 +34,10 @@ function createService() {
   const mail = { enabled: true, send: mailSend } as unknown as MailService;
 
   const store = new FakeAuthStore();
+  const sessionEvents = {
+    revoked: vi.fn(),
+    onRevoked: vi.fn(),
+  };
 
   const config = new ConfigService({
     OTP_TTL_MINUTES: 10,
@@ -41,7 +46,14 @@ function createService() {
   });
 
   return {
-    service: new AuthService(prisma, mail, store as unknown as AuthStore, config),
+    sessionEvents,
+    service: new AuthService(
+      prisma,
+      mail,
+      store as unknown as AuthStore,
+      config,
+      sessionEvents as unknown as SessionEvents,
+    ),
     store,
     staffFind,
     mailSend,
@@ -221,6 +233,7 @@ describe('AuthService', () => {
 
       expect((await ctx.store.findOtp('0001018'))?.usedAt).toBeNull();
       expect((await ctx.store.findSession('old-token'))?.status).toBe('active');
+      expect(ctx.sessionEvents.revoked).not.toHaveBeenCalled();
     });
 
     it('force=true 时顶掉旧会话并签发新 token', async () => {

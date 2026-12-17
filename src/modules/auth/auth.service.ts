@@ -12,6 +12,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { AuthStore } from './auth.store.js';
+import { SessionEvents } from './session-events.js';
 import { buildOtpMail } from './otp-mail.js';
 import {
   generateOtp,
@@ -50,6 +51,7 @@ export class AuthService {
     private readonly mail: MailService,
     private readonly store: AuthStore,
     private readonly config: ConfigService,
+    private readonly sessionEvents: SessionEvents,
   ) {}
 
   private get otpTtlMinutes(): number {
@@ -152,6 +154,12 @@ export class AuthService {
     const expiresAt = Date.now() + this.sessionTtlHours * 3_600_000;
 
     await this.store.replaceSession(staffId, token, expiresAt);
+
+    // 通知该工号的旧连接：会话已被新登录顶掉
+    this.sessionEvents.revoked({
+      staffId,
+      reason: 'signed_in_elsewhere',
+    });
 
     return {
       token,

@@ -12,7 +12,7 @@ import {
 import { ErrorCode } from '../../common/http/error-codes.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { JobWithRelations } from './job-detail.js';
-import { JobsGateway } from './jobs.gateway.js';
+import { JobsRealtime } from './jobs-realtime.js';
 import { JobsService } from './jobs.service.js';
 
 const client: Client = {
@@ -131,7 +131,7 @@ describe('JobsService', () => {
     gateway = { emitJobEvent: vi.fn() };
     service = new JobsService(
       prisma as unknown as PrismaService,
-      gateway as unknown as JobsGateway,
+      gateway as unknown as JobsRealtime,
     );
   });
 

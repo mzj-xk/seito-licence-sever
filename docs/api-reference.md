@@ -336,7 +336,7 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 | 项 | 值 |
 | --- | --- |
 | 地址 | `ws://<host>:3000/ws`（Socket.IO，namespace `/ws`） |
-| 事件名 | `job.created`、`job.updated`、`job.cancelled`、`job.completed`、`job.reopened`（`job.deleted`/`job.reassigned` 预留） |
+| 事件名 | 工单：`job.created`、`job.updated`、`job.cancelled`、`job.completed`、`job.reopened`（`job.deleted`/`job.reassigned` 预留）；会话：`session.revoked` |
 | 载荷 | CloudEvents 1.0，**纯结构化数据、无文案、无客户 PII** |
 
 ```json
@@ -352,9 +352,26 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 }
 ```
 
-> 当前**全量广播**（不按 `assigneeId` 过滤），任何连接都会收到所有工单事件；登录接入后要按 staffId 分房间。
+> **工单事件仍全量广播**（不按 `assigneeId` 过滤），任何连接都会收到；以后可以改成按 staffId 分房间，但那是破坏性变更，需和 App 对齐。
+> **会话事件定向推送**：连接鉴权通过后加入 `staff:<staffId>` 房间，`session.revoked` 只发给该工号的连接。
 > 握手鉴权：连接时在 `auth.token`（或 `Authorization: Bearer` 头）带登录 token；`AUTH_ENFORCE=true` 时无效 token 会收到 `connect_error: unauthorized`。
 > `job.deleted` / `job.reassigned` 是预留类型，服务端暂无删除/转派接口，实际不会发出。
+
+会话被新登录顶掉时，旧连接会收到：
+
+```json
+{
+  "specversion": "1.0",
+  "id": "…",
+  "source": "seito-licence-server",
+  "type": "session.revoked",
+  "subject": "0001234",
+  "time": "2026-12-17T03:05:00.000Z",
+  "data": { "staffId": "0001234", "reason": "signed_in_elsewhere" }
+}
+```
+
+收到后客户端应清本地 token 并回登录页；没收到时下一次 HTTP 请求也会返回 `401101` 兜底。
 
 ## 8. 登录（OTP）
 

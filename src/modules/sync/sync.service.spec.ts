@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorCode } from '../../common/http/error-codes.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
-import type { JobsGateway } from '../jobs/jobs.gateway.js';
+import type { JobsRealtime } from '../jobs/jobs-realtime.js';
 import type { SyncBatchDto } from './dto/sync-batch.dto.js';
 import { SyncService } from './sync.service.js';
 import { payloadHash } from './sync-op.js';
@@ -103,7 +103,7 @@ describe('SyncService', () => {
     gateway = { emitJobEvent: vi.fn() };
     service = new SyncService(
       prisma as unknown as PrismaService,
-      gateway as unknown as JobsGateway,
+      gateway as unknown as JobsRealtime,
     );
   });
 

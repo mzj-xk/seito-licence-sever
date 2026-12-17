@@ -34,7 +34,7 @@ export class SessionGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    // WebSocket 的握手鉴权在 JobsGateway.handleConnection 里做
+    // WebSocket 的握手鉴权在 RealtimeGateway.afterInit 的中间件里做
     if (context.getType() !== 'http') {
       return true;
     }

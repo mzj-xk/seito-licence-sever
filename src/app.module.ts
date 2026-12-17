@@ -5,6 +5,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AllExceptionsFilter } from './common/http/all-exceptions.filter.js';
+import { RealtimeModule } from './common/realtime/realtime.module.js';
 import { AppThrottlerGuard } from './common/http/app-throttler.guard.js';
 import { SessionGuard } from './common/http/session.guard.js';
 import { TransformInterceptor } from './common/http/transform.interceptor.js';
@@ -40,6 +41,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
       ],
     }),
     PrismaModule,
+    RealtimeModule,
     AuthModule,
     ClientsModule,
     ShopsModule,

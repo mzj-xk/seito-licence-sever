@@ -5,7 +5,7 @@ import { ErrorCode } from '../../common/http/error-codes.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { JobEventType, buildJobCloudEvent } from '../jobs/job-events.js';
 import { toJobDetail } from '../jobs/job-detail.js';
-import { JobsGateway } from '../jobs/jobs.gateway.js';
+import { JobsRealtime } from '../jobs/jobs-realtime.js';
 import type { SyncBatchDto, SyncOperationDto } from './dto/sync-batch.dto.js';
 import { GEOFENCE_ENABLED, isWithinGeofence } from './geofence.js';
 import { SYNC_TRANSITIONS, payloadHash, type SyncOpResult } from './sync-op.js';
@@ -25,7 +25,7 @@ export class SyncService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly gateway: JobsGateway,
+    private readonly realtime: JobsRealtime,
   ) {}
 
   /** 逐条处理，单条失败不影响其余；响应始终 200，业务码在 results 里 */
@@ -178,7 +178,7 @@ export class SyncService {
     });
 
     const detail = toJobDetail(updated, now);
-    this.gateway.emitJobEvent(
+    this.realtime.emitJobEvent(
       buildJobCloudEvent({
         type: JobEventType.Updated,
         jobId: detail.jobId,
