@@ -243,17 +243,59 @@ GET /api/clients?kw=             # 客户列表（含设备数）
 GET /api/staff                   # 员工列表
 ```
 
-**扫 SN（P08）**：`/api/hardware/by-sn/{sn}` 一次返回设备 + 门店/客户 + 最近 5 次维修记录，
+**扫 SN（P08）**：`GET /api/hardware/by-sn/{sn}` 一次返回设备 + 门店/客户 + 最近 5 次维修记录，
 不需要再请求维修记录列表接口。
 
+完整响应（`data` 就是设备字段 + `shop` / `client` / `records`）：
+
 ```jsonc
-// data.records[]（按 repairedAt 倒序，最多 5 条）
 {
-  "srNo": "SR300001", "sn": "XD7R005035", "type": "SR",               // SR 现场 / RM 遥控
-  "repairedAt": "2026-12-10T03:20:00.000Z",       // 卡片左上日期时间
-  "jobId": "J2026-90001", "jobNo": "2612-90001",  // 历史数据可能为 null
+  "code": 200000,
+  "message": "OK",
+  "data": {
+    "id": "DEV-SH001-01",
+    "sn": "PP975500W003260043",
+    "model": {
+      "code": "PP-9755W",
+      "nameZh": "15.6 吋輕觸電腦",
+      "nameEn": "FEC PP-9755W 15.6-inch Terminal",
+      "brand": "FEC"
+    },
+    "equipmentType": { "code": "TOUCH_PC", "nameZh": "輕觸電腦", "nameEn": "Touch Terminal" },
+    "equipmentStatus": "CUSTOMER",              // CUSTOMER | SEITO_EQUIPMENT（借机）
+    "status": "IN_USE",                         // IN_USE | IDLE | UNDER_REPAIR | WRITTEN_OFF | ON_LOAN
+    "warrantyScope": "PARTS_AND_LABOUR",        // 原始保养范围
+    "warrantyStart": "2026-01-01T00:00:00.000Z",
+    "warrantyEnd": "2027-12-31T00:00:00.000Z",
+    "currentWarrantyScope": "PARTS_AND_LABOUR", // 续保后的现时值
+    "currentWarrantyStart": "2026-01-01T00:00:00.000Z",
+    "currentWarrantyEnd": "2027-12-31T00:00:00.000Z",
+    "deliveredAt": "2026-01-10T00:00:00.000Z",
+    "startUseDate": "2026-01-15T00:00:00.000Z",
+    "location": "前台收銀位",
+    "locationAdditional": "收銀台 1 號機",
+    "remark": null,
+    "shop": { "shopCode": "SH001", "name": "稻香-尖沙咀店" },
+    "client": { "clientCode": "C001", "name": "稻香集團" },
+    "records": [ /* 见下，按 repairedAt 倒序，最多 5 条；没有记录时是 [] */ ]
+  },
+  "traceId": "db07a3da-1a75-4317-b7b8-b0af103e02cd",
+  "timestamp": "2026-12-17T07:10:14.167Z"
+}
+```
+
+`data.records[]` 每条：
+
+```jsonc
+{
+  "srNo": "SR300001",
+  "sn": "PP975500W003260043",                 // 与查询的 SN 一致
+  "type": "SR",                               // SR 现场 / RM 遥控
+  "repairedAt": "2026-12-10T03:20:00.000Z",   // 卡片左上日期时间
+  "jobId": "J2026-90001",                     // 历史数据可能为 null
+  "jobNo": "2612-90001",                      // 同上
   "staffId": "1000001",
-  "problem": "收銀機無法開機",                     // P09 五个只读字段
+  "problem": "收銀機無法開機",                  // P09 五个只读字段
   "problemSet": "電源模組",
   "problemCause": "電源板老化",
   "solution": "更換電源板並測試",
@@ -261,7 +303,19 @@ GET /api/staff                   # 员工列表
 }
 ```
 
-P08 列表卡片用 `repairedAt` + `srNo` + `problem` 即可；点进 P09 详情直接用同一份数据，无需再请求。
+错误响应：
+
+```jsonc
+// SN 不存在：HTTP 404
+{ "code": 404101, "message": "Hardware XD7R999999 not found", "data": null, "traceId": "…", "timestamp": "…" }
+
+// 未带 token：HTTP 401
+{ "code": 401100, "message": "Missing or invalid session token", "data": null, "traceId": "…", "timestamp": "…" }
+```
+
+- `records: []` = 设备存在但**没有维修记录**，不是错误
+- `404101` = **SN 不存在**，应提示「查無此 SN」
+- P08 列表卡片用 `repairedAt` + `srNo` + `problem`；点进 P09 详情直接用同一份数据，无需再请求
 
 ## 7. 零件搜索（P10）
 
