@@ -10,5 +10,8 @@ export default defineConfig({
   },
   datasource: {
     url: process.env["DATABASE_URL"],
+    // `prisma migrate dev` 需要 shadow database 来检测 drift；
+    // 用 prisma dev 时它会在 51215 另开一个，换成标准 Postgres 后指向独立库。
+    shadowDatabaseUrl: process.env["SHADOW_DATABASE_URL"],
   },
 });
