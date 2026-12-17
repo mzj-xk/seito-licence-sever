@@ -64,7 +64,7 @@ npx prisma dev
 npm install                     # postinstall 会跑 prisma generate
 cp .env.example .env            # 填 DATABASE_URL / SHADOW_DATABASE_URL
 npm run db:deploy               # 应用 prisma/migrations
-npm run db:seed                 # 演示数据（4 员工 / 3 门店 / 3 型号 / 5 零件 / 2 工单）
+npm run db:seed                 # 演示数据（6 员工 / 3 门店 / 3 型号 / 5 零件 / 2 工单）
 npm run start:dev
 ```
 

@@ -12,7 +12,10 @@ VALUES
   ('1000001', '陳大文', 'Frankie Chan', '現場支援工程師', 'FC', 'mhvx9s3h@seito.example', now()),
   ('1000002', '李小明', 'Ming Lee', '現場支援工程師', 'ML', '3nu5r5dm@seito.example', now()),
   ('0001018', 'Mike', NULL, '現場支援工程師', 'M', 'mikemai@seitopos.com', now()),
-  ('0001234', 'Zoey', NULL, '現場支援工程師', 'Z', 'zoey@seitopos.com', now())
+  ('0001234', 'Zoey', NULL, '現場支援工程師', 'Z', 'zoey@seitopos.com', now()),
+  -- 「分身」账号：工号独立、邮箱独立，用于双设备登录/互踢测试
+  ('1001018', 'Mike分身', NULL, '現場支援工程師', 'M2', '1064276001@qq.com', now()),
+  ('1001234', 'Zoey分身', NULL, '現場支援工程師', 'Z2', 'zhengjieyi@126.com', now())
 ON CONFLICT ("staffId") DO UPDATE
 SET "name" = EXCLUDED."name", "email" = EXCLUDED."email", "updatedAt" = now();
 
