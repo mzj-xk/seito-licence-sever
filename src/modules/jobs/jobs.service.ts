@@ -281,13 +281,23 @@ export class JobsService {
 
     const detail = toJobDetail(updated, new Date());
 
+    // 转派判定必须在更新前取旧值；同时改了其他字段也只发 job.reassigned，
+    // 客户端收到后重拉即可拿到全部变化，避免 reassigned + updated 双刷新。
+    const reassigned = dto.assigneeId !== undefined && dto.assigneeId !== job.assigneeId;
+
     this.realtime.emitJobEvent(
       buildJobCloudEvent({
-        type: JobEventType.Updated,
+        type: reassigned ? JobEventType.Reassigned : JobEventType.Updated,
         jobId: detail.jobId,
         jobNo: detail.jobNo,
         assigneeId: detail.assignee.staffId,
         category: detail.category,
+        ...(reassigned
+          ? {
+              fromAssigneeId: job.assigneeId,
+              toAssigneeId: detail.assignee.staffId,
+            }
+          : {}),
         traceId,
       }),
     );

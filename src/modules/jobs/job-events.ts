@@ -12,7 +12,7 @@ export const JobEventType = {
   Reopened: 'job.reopened',
   /** 预留：真删除接口未实现 */
   Deleted: 'job.deleted',
-  /** 预留：转派接口未实现 */
+  /** 负责人被转派（`data` 带 fromAssigneeId / toAssigneeId） */
   Reassigned: 'job.reassigned',
 } as const;
 
@@ -26,8 +26,13 @@ export type JobEventType = (typeof JobEventType)[keyof typeof JobEventType];
 export interface JobEventData {
   jobId: string;
   jobNo: string;
+  /** 当前负责人（转派事件里等于 toAssigneeId） */
   assigneeId: string;
   category: JobCategory;
+  /** 仅 `job.reassigned` 携带：转派前的负责人 */
+  fromAssigneeId?: string;
+  /** 仅 `job.reassigned` 携带：转派后的负责人（与 assigneeId 相同，显式给出便于客户端判断） */
+  toAssigneeId?: string;
 }
 
 /**
@@ -55,6 +60,9 @@ export interface BuildJobCloudEventInput {
   jobNo: string;
   assigneeId: string;
   category: JobCategory;
+  /** 仅转派事件传：原负责人 / 新负责人 */
+  fromAssigneeId?: string;
+  toAssigneeId?: string;
   traceId: string;
   /** 可注入以便测试；默认取当前时间 */
   time?: Date;
@@ -78,6 +86,8 @@ export function buildJobCloudEvent(
       jobNo: input.jobNo,
       assigneeId: input.assigneeId,
       category: input.category,
+      ...(input.fromAssigneeId ? { fromAssigneeId: input.fromAssigneeId } : {}),
+      ...(input.toAssigneeId ? { toAssigneeId: input.toAssigneeId } : {}),
     },
   };
 }

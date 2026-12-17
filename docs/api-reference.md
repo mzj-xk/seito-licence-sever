@@ -336,7 +336,7 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 | 项 | 值 |
 | --- | --- |
 | 地址 | `ws://<host>:3000/ws`（Socket.IO，namespace `/ws`） |
-| 事件名 | 工单：`job.created`、`job.updated`、`job.cancelled`、`job.completed`、`job.reopened`（`job.deleted`/`job.reassigned` 预留）；会话：`session.revoked` |
+| 事件名 | 工单：`job.created`、`job.updated`、`job.cancelled`、`job.completed`、`job.reopened`、`job.reassigned`（`job.deleted` 预留）；会话：`session.revoked` |
 | 载荷 | CloudEvents 1.0，**纯结构化数据、无文案、无客户 PII** |
 
 ```json
@@ -355,7 +355,8 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 > **工单事件仍全量广播**（不按 `assigneeId` 过滤），任何连接都会收到；以后可以改成按 staffId 分房间，但那是破坏性变更，需和 App 对齐。
 > **会话事件定向推送**：连接鉴权通过后加入 `staff:<staffId>` 房间，`session.revoked` 只发给该工号的连接。
 > 握手鉴权：连接时在 `auth.token`（或 `Authorization: Bearer` 头）带登录 token；`AUTH_ENFORCE=true` 时无效 token 会收到 `connect_error: unauthorized`。
-> `job.deleted` / `job.reassigned` 是预留类型，服务端暂无删除/转派接口，实际不会发出。
+> `job.deleted` 是预留类型，服务端暂无删除接口，实际不会发出。
+> `job.reassigned` 在 `PATCH /jobs/{jobId}` 修改 `assigneeId` 时发出，`data` 额外带 `fromAssigneeId`；同时改了其他字段也只发这一个事件，客户端重拉即可。
 
 会话被新登录顶掉时，旧连接会收到：
 

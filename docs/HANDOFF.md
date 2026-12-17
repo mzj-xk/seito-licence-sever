@@ -88,7 +88,7 @@ npm run start:dev
 | 型号 | `GET /api/models`、`GET /api/models/{modelCode}/parts` |
 | 离线同步 | `POST /api/sync/batch`（`job.depart/cancel_depart/arrive/cancel_arrive`，opId 幂等，`li_sync_op`） |
 | 上传 | `POST /api/uploads`（≤5MB，png/jpeg/webp/gif）→ `/uploads/<uuid>` |
-| 实时 | Socket.IO `/ws`（`RealtimeGateway`，握手鉴权 + `staff:<staffId>` 房间）；CloudEvents 1.0：`job.created/updated/cancelled/completed/reopened`，`session.revoked` 只推给对应工号 |
+| 实时 | Socket.IO `/ws`（`RealtimeGateway`，握手鉴权 + `staff:<staffId>` 房间）；CloudEvents 1.0：`job.created/updated/cancelled/completed/reopened/reassigned`，`session.revoked` 只推给对应工号 |
 | 基础设施 | 统一信封 + 业务码 + `X-Trace-Id`、全局异常过滤器（含 Prisma 映射）、按 IP 限流、静态资源 |
 | 调试 | `GET /api/db/tables`、`GET /api/db/tables/{table}/rows`（Web「数据库」页用的只读浏览；非 production 默认开启，`DB_BROWSER_ENABLED` 可强制开关） |
 

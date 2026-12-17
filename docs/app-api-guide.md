@@ -298,7 +298,7 @@ IO.io('ws://<host>:3000/ws', <String, dynamic>{
 // 事件名 = CloudEvents 的 type
 job.created | job.updated | job.cancelled | job.completed | job.reopened
 session.revoked
-（job.deleted / job.reassigned 为预留，当前不会发出）
+（job.deleted 为预留，当前不会发出）
 
 // 载荷（无任何文案、无客户 PII）
 {
@@ -323,7 +323,22 @@ session.revoked
   **只推给该工号的连接**，所以握手必须带 token；没收到时下一次 HTTP 请求会返回 `401101` 兜底。
 - `job.updated` 也包含**负责人状态变更**（出发 / 到场），收到后重拉即可
 - 目前**全量广播**，不按 `assigneeId` 过滤（鉴权已接入，但分房间仍未实现）
-- `job.deleted` / `job.reassigned` 暂无对应接口，实际不会发出
+- `job.deleted` 暂无对应接口，实际不会发出
+- `job.reassigned` → 负责人被转派，`data` 带原负责人与新负责人：
+
+  ```jsonc
+  {
+    "specversion": "1.0", "type": "job.reassigned", "subject": "J2026-1006",
+    "data": {
+      "jobId": "J2026-1006", "jobNo": "2612-01006",
+      "fromAssigneeId": "1000001", "toAssigneeId": "1000002",
+      "assigneeId": "1000002", "category": "normal"
+    }
+  }
+  ```
+
+  处理：`fromAssigneeId === 我的工号` → 从列表移除；`toAssigneeId === 我的工号` → 重拉列表；
+  两者都不是则忽略。若同时改了其他字段，服务端只发 `job.reassigned`，重拉即可拿到全部变化。
 
 ## 10. 未实现（别依赖）
 
@@ -351,6 +366,7 @@ session.revoked
 8. 另开 Web 端建一张单 → App 应在几秒内收到 `job.created` 并刷新列表
 9. 手动删掉本地 token 再请求 → 服务端开启强制后应收到 `401` + `401100`，App 回到登录页
 10. 同一工号在第二台设备走完整登录 → 第二次 `verify` 返回 `409` + `409200`；确认后带 `force: true` 重试成功，第一台设备的请求收到 `401` + `401101`
+11. Web 详情页把工单改派给另一名员工 → 新负责人收到 `job.reassigned`（`toAssigneeId` = 自己），原负责人收到同一事件（`fromAssigneeId` = 自己）
 
 ### 常见问题
 

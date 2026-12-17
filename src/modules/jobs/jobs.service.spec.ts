@@ -273,6 +273,35 @@ describe('JobsService', () => {
       );
     });
 
+    it('改负责人时只推 job.reassigned，并带 from/to', async () => {
+      prisma.job.findUnique.mockResolvedValue(jobWithRelations);
+      prisma.staff.findUnique.mockResolvedValue({ staffId: 'S002' });
+      prisma.job.update.mockResolvedValue({
+        ...jobWithRelations,
+        assigneeId: 'S002',
+        assignee: { ...staff, staffId: 'S002' },
+      });
+
+      await service.update(
+        'J2026-1001',
+        { assigneeId: 'S002', problem: '新問題' },
+        'trace-3',
+      );
+
+      expect(gateway.emitJobEvent).toHaveBeenCalledTimes(1);
+      expect(gateway.emitJobEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'job.reassigned',
+          subject: 'J2026-1001',
+          data: expect.objectContaining({
+            fromAssigneeId: 'S001',
+            toAssigneeId: 'S002',
+            assigneeId: 'S002',
+          }),
+        }),
+      );
+    });
+
     it('清空可空字段时传 null', async () => {
       prisma.job.findUnique.mockResolvedValue(jobWithRelations);
       prisma.job.update.mockResolvedValue(jobWithRelations);
