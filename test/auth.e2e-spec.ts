@@ -3,6 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { FakeAuthStore } from './support/fake-auth-store.js';
 
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
 process.env.RATE_LIMIT_ENABLED = 'false';
@@ -11,6 +12,7 @@ const { AppModule } = await import('./../src/app.module.js');
 const { configureApp } = await import('./../src/app.setup.js');
 const { PrismaService } = await import('./../src/prisma/prisma.service.js');
 const { MailService } = await import('./../src/modules/mail/mail.service.js');
+const { AuthStore } = await import('./../src/modules/auth/auth.store.js');
 
 interface FakeStaff {
   staffId: string;
@@ -60,6 +62,8 @@ describe('Auth OTP (e2e)', () => {
             staffById[where.staffId] ?? null,
         },
       })
+      .overrideProvider(AuthStore)
+      .useValue(new FakeAuthStore())
       .overrideProvider(MailService)
       .useValue({
         enabled: true,

@@ -1,19 +1,16 @@
 import { ConfigService } from '@nestjs/config';
 import type { ExecutionContext } from '@nestjs/common';
 import type { Reflector } from '@nestjs/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { AuthStore } from '../../modules/auth/auth.store.js';
+import { FakeAuthStore } from '../../../test/support/fake-auth-store.js';
 import { SessionInvalidException } from './business.exception.js';
 import { ErrorCode } from './error-codes.js';
 import type { RequestWithTrace } from './request-with-trace.js';
 import { SessionGuard } from './session.guard.js';
 
-const stores: AuthStore[] = [];
-
-function createStore(): AuthStore {
-  const store = new AuthStore();
-  stores.push(store);
-  return store;
+function createStore(): FakeAuthStore {
+  return new FakeAuthStore();
 }
 
 function createRequest(
@@ -37,7 +34,7 @@ function httpContext(request: RequestWithTrace): ExecutionContext {
 }
 
 function createGuard(
-  store: AuthStore,
+  store: FakeAuthStore,
   options: { enforce: boolean; isPublic?: boolean },
 ): SessionGuard {
   const reflector = {
@@ -46,21 +43,15 @@ function createGuard(
 
   return new SessionGuard(
     reflector,
-    store,
+    store as unknown as AuthStore,
     new ConfigService({ AUTH_ENFORCE: options.enforce }),
   );
 }
 
-afterEach(() => {
-  for (const store of stores.splice(0)) {
-    store.onModuleDestroy();
-  }
-});
-
 describe('SessionGuard', () => {
-  it('有效 token 放行并把 staffId 写进请求', () => {
+  it('有效 token 放行并把 staffId 写进请求', async () => {
     const store = createStore();
-    store.saveSession('token-1', {
+    await store.saveSession('token-1', {
       staffId: '0001018',
       expiresAt: Date.now() + 60_000,
     });
@@ -69,79 +60,81 @@ describe('SessionGuard', () => {
       headers: { authorization: 'Bearer token-1' },
     });
 
-    expect(createGuard(store, { enforce: true }).canActivate(httpContext(request))).toBe(
-      true,
-    );
+    await expect(
+      createGuard(store, { enforce: true }).canActivate(httpContext(request)),
+    ).resolves.toBe(true);
     expect(request.staffId).toBe('0001018');
   });
 
-  it('AUTH_ENFORCE=true 时缺少 token 抛 401 / 401100', () => {
+  it('AUTH_ENFORCE=true 时缺少 token 抛 401 / 401100', async () => {
     const guard = createGuard(createStore(), { enforce: true });
 
-    try {
-      guard.canActivate(httpContext(createRequest()));
-      throw new Error('expected guard to throw');
-    } catch (error) {
-      expect(error).toBeInstanceOf(SessionInvalidException);
-      expect((error as SessionInvalidException).getStatus()).toBe(401);
-      expect((error as SessionInvalidException).code).toBe(
-        ErrorCode.UNAUTHORIZED,
-      );
-    }
+    await expect(guard.canActivate(httpContext(createRequest()))).rejects.toMatchObject(
+      {
+        code: ErrorCode.UNAUTHORIZED,
+      },
+    );
+    await expect(
+      guard.canActivate(httpContext(createRequest())),
+    ).rejects.toBeInstanceOf(SessionInvalidException);
   });
 
-  it('AUTH_ENFORCE=true 时无效或过期的 token 同样拒绝', () => {
+  it('AUTH_ENFORCE=true 时无效或过期的 token 同样拒绝', async () => {
     const store = createStore();
-    store.saveSession('expired', {
+    await store.saveSession('expired', {
       staffId: '0001018',
       expiresAt: Date.now() - 1,
     });
     const guard = createGuard(store, { enforce: true });
 
-    expect(() =>
+    await expect(
       guard.canActivate(
         httpContext(createRequest({ headers: { authorization: 'Bearer nope' } })),
       ),
-    ).toThrow(SessionInvalidException);
+    ).rejects.toBeInstanceOf(SessionInvalidException);
 
-    expect(() =>
+    await expect(
       guard.canActivate(
         httpContext(
           createRequest({ headers: { authorization: 'Bearer expired' } }),
         ),
       ),
-    ).toThrow(SessionInvalidException);
+    ).rejects.toBeInstanceOf(SessionInvalidException);
   });
 
-  it('AUTH_ENFORCE=false 时缺少 token 只放行不拦截', () => {
+  it('AUTH_ENFORCE=false 时缺少 token 只放行不拦截', async () => {
     const guard = createGuard(createStore(), { enforce: false });
 
-    expect(guard.canActivate(httpContext(createRequest()))).toBe(true);
+    await expect(
+      guard.canActivate(httpContext(createRequest())),
+    ).resolves.toBe(true);
   });
 
-  it('@Public 标记的接口无需 token', () => {
+  it('@Public 标记的接口无需 token', async () => {
     const guard = createGuard(createStore(), { enforce: true, isPublic: true });
 
-    expect(guard.canActivate(httpContext(createRequest()))).toBe(true);
+    await expect(
+      guard.canActivate(httpContext(createRequest())),
+    ).resolves.toBe(true);
   });
 
-  it('非 http 上下文（WebSocket）不在这里处理', () => {
+  it('非 http 上下文（WebSocket）不在这里处理', async () => {
     const context = {
       getType: () => 'ws',
     } as unknown as ExecutionContext;
 
-    expect(
+    await expect(
       createGuard(createStore(), { enforce: true }).canActivate(context),
-    ).toBe(true);
+    ).resolves.toBe(true);
   });
 
-  it('非 Bearer 方案的 Authorization 头视为未携带', () => {
+  it('非 Bearer 方案的 Authorization 头视为未携带', async () => {
     const guard = createGuard(createStore(), { enforce: true });
 
-    expect(() =>
+    await expect(
       guard.canActivate(
         httpContext(createRequest({ headers: { authorization: 'Basic abc' } })),
       ),
-    ).toThrow(SessionInvalidException);
+    ).rejects.toBeInstanceOf(SessionInvalidException);
   });
 });

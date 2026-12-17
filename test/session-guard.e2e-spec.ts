@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { FakeAuthStore } from './support/fake-auth-store.js';
 
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
 process.env.RATE_LIMIT_ENABLED = 'false';
@@ -59,6 +60,8 @@ describe('Session guard (e2e)', () => {
           findMany: async () => [],
         },
       })
+      .overrideProvider(AuthStore)
+      .useValue(new FakeAuthStore())
       .overrideProvider(MailService)
       .useValue({
         enabled: true,
@@ -135,7 +138,7 @@ describe('Session guard (e2e)', () => {
   });
 
   it('过期会话返回 401', async () => {
-    app.get(AuthStore).saveSession('expired-token', {
+    await app.get(AuthStore).saveSession('expired-token', {
       staffId: mike.staffId,
       expiresAt: Date.now() - 1,
     });

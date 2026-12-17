@@ -43,10 +43,11 @@ export class JobsGateway implements OnGatewayInit {
     // 声明了 namespace 的网关注入的是 Namespace（有 use()），不是顶层 Server
     const namespace = server as unknown as Namespace;
 
-    namespace.use((client, next) => {
+    namespace.use(async (client, next) => {
       const token = tokenOf(client);
+      const session = token ? await this.store.findSession(token) : null;
 
-      if (token && this.store.findSession(token)) {
+      if (session) {
         next();
         return;
       }

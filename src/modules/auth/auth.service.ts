@@ -78,7 +78,7 @@ export class AuthService {
     const code = generateOtp(OTP_LENGTH);
     const expiresAt = Date.now() + this.otpTtlMinutes * 60_000;
 
-    this.store.saveOtp(staffId, {
+    await this.store.saveOtp(staffId, {
       codeHash: hashOtp(code),
       expiresAt,
       attempts: 0,
@@ -92,7 +92,7 @@ export class AuthService {
       });
     } catch (error) {
       // 邮件没发出去就别留下这条码，否则用户会拿到一个永远收不到的验证码
-      this.store.deleteOtp(staffId);
+      await this.store.deleteOtp(staffId);
 
       this.logger.error(
         `验证码邮件发送失败 staffId=${staffId} err=${(error as Error).message}`,
@@ -114,7 +114,7 @@ export class AuthService {
       throw new StaffNotFoundException(staffId);
     }
 
-    const otp = this.store.findOtp(staffId);
+    const otp = await this.store.findOtp(staffId);
 
     if (!otp || otp.usedAt !== null) {
       throw new OtpExpiredException();
@@ -125,17 +125,18 @@ export class AuthService {
     }
 
     if (!otpMatches(code, otp.codeHash)) {
-      otp.attempts += 1;
+      const attempts = otp.attempts + 1;
+      await this.store.updateOtp(staffId, { attempts });
 
-      throw new OtpInvalidException(this.maxAttempts - otp.attempts);
+      throw new OtpInvalidException(this.maxAttempts - attempts);
     }
 
-    otp.usedAt = Date.now();
+    await this.store.updateOtp(staffId, { usedAt: Date.now() });
 
     const token = generateSessionToken();
     const expiresAt = Date.now() + this.sessionTtlHours * 3_600_000;
 
-    this.store.saveSession(token, { staffId, expiresAt });
+    await this.store.saveSession(token, { staffId, expiresAt });
 
     return {
       token,

@@ -1,7 +1,7 @@
 # 交接文档（HANDOFF）
 
 > 给接手的 AI / 新同事：**先读这一页**，再按需翻 README、契约与规范。
-> 最后更新：2026-12-15。
+> 最后更新：2026-12-17。
 
 ## 1. 这是什么
 
@@ -21,16 +21,57 @@
 
 ## 2. 五分钟跑起来
 
+### 2.1 准备数据库（三选一）
+
+**A. Homebrew PostgreSQL（macOS，推荐）**
+
+```bash
+brew install postgresql@17
+brew services start postgresql@17
+createdb seito_licence
+createdb seito_licence_shadow        # prisma migrate dev 需要的 shadow 库
+```
+
+`.env`：
+
+```
+DATABASE_URL=postgresql://<你的macOS用户名>@localhost:5432/seito_licence
+SHADOW_DATABASE_URL=postgresql://<你的macOS用户名>@localhost:5432/seito_licence_shadow
+```
+
+Homebrew 的 Postgres 默认超级用户是当前 macOS 用户（不是 `postgres`），本地 trust 认证、无需密码。
+
+**B. Docker**
+
+```bash
+docker compose up -d
+```
+
+compose 只建主库；`prisma migrate dev` 还需要一个单独的 shadow 库，否则会报
+`You must set datasource.shadowDatabaseUrl`。
+
+**C. prisma dev（临时库，最省事但不适合多实例）**
+
+```bash
+npx prisma dev
+```
+
+端口不固定（如 51214 / 51215），把 `DATABASE_URL` / `SHADOW_DATABASE_URL` 换成它输出的地址。
+
+### 2.2 启动
+
 ```bash
 npm install                     # postinstall 会跑 prisma generate
-cp .env.example .env            # 需要 DATABASE_URL
-docker compose up -d            # 或 npx prisma dev（本地临时库，不支持 shadow DB）
+cp .env.example .env            # 填 DATABASE_URL / SHADOW_DATABASE_URL
 npm run db:deploy               # 应用 prisma/migrations
-npm run db:seed                 # 演示数据（2 员工 / 3 店铺 / 3 型号 / 5 零件 / 示例工单）
+npm run db:seed                 # 演示数据（4 员工 / 3 门店 / 3 型号 / 5 零件 / 2 工单）
 npm run start:dev
 ```
 
 验收：`GET http://localhost:3000/api` 返回 `{code:200000,...}`。
+
+> 新增/修改 schema 时用 `npm run db:migrate`（= `prisma migrate dev`），它依赖
+> `SHADOW_DATABASE_URL`；只跑 `db:deploy` 不会检查 drift。
 
 门禁（提交前必须全绿）：`npm run lint`、`npx tsc --noEmit`、`npm test`、`npm run build`。
 
@@ -56,7 +97,7 @@ npm run start:dev
 
 | 项 | 现状 |
 |---|---|
-| 登录与会话 | 登录已实现（OTP）；`SessionGuard` 校验 token，但 `AUTH_ENFORCE` 默认 `false`（只记录日志、不拦截），等 App 端带上 token 后再切 `true`。单设备互踢、02:00 过期未做；WS 仍全量广播 |
+| 登录与会话 | 登录已实现（OTP）；`SessionGuard` 校验 token，但 `AUTH_ENFORCE` 默认 `false`（只记录日志、不拦截），等 App 端带上 token 后再切 `true`。验证码与会话已持久化到 `li_staff_otp` / `li_session`（重启不失效、多实例共享）；单设备互踢、02:00 过期未做；WS 仍全量广播 |
 | 删单/转派 | 未实现；编辑已实现并发 `job.updated`，`deleted/reassigned` 仍是预留类型 |
 | 维修单/维修记录 | 未实现；硬件与扫 SN 已实现，`/hardware/{sn}/records`、`/records` 未做（`404102` 已留） |
 | JPG/QR/邮件交付 | 未实现 |
@@ -78,13 +119,9 @@ npm run start:dev
 
 ## 6. 数据与迁移的坑
 
-1. **本地 `prisma dev` 不支持 shadow DB**，`prisma migrate dev` 会报枚举重复。改 schema 后生成迁移：
-   ```bash
-   git show HEAD:prisma/schema.prisma > /tmp/old.prisma
-   npx prisma migrate diff --from-schema /tmp/old.prisma --to-schema prisma/schema.prisma --script \
-     > prisma/migrations/<时间戳>_<名称>/migration.sql
-   npm run db:deploy
-   ```
+1. **改 schema 用 `npm run db:migrate`**（= `prisma migrate dev`）。它依赖 `SHADOW_DATABASE_URL`，
+   没配会报 `You must set datasource.shadowDatabaseUrl`；`SHADOW_DATABASE_URL` 要和主库分开建库。
+   旧版 `prisma dev`（pglite）不支持 shadow，已不再作为默认方案。
 2. **`seed.sql` 里的发号器只前进不回拨**（`GREATEST(last_value, 1000)`）。回拨会导致 `jobId` 主键冲突 → 409000。
 3. **示例工单固定用 `J2026-9xxxx` 区段**，避开 `li_job_seq` 的正常区段。
 4. 工单号规则：`jobId = J<年>-<seq 4位>`、`jobNo = <YYMM>-<seq 5位>`（HKT）。
@@ -93,6 +130,9 @@ npm run start:dev
    - `20261215070000_client_profile_fields`：`li_shop` 加 `nameEn` / `company` / `chainCode` / `fax` / `email` / 保養起止 / `remote*`
    - `20261215080000_client_shop_chain_split`：新增 `li_chain`、`li_client`；`li_shop.clientCode` 改名 `shopCode` 并挂 `clientCode`，公司/连锁/合约字段迁到 `li_client`
    - `20261215090000_device_detail_fields`：`li_device` 补设备状态、原/现时保养起止与类型、交付/开始使用日期、位置补充与备注（对应旧版 `li_item` + `li_client_hardware`）
+   - `20261216170000_shop_column_types`：`li_shop.shopCode` / `name` 改为 `VARCHAR(32)` / `VARCHAR(200)`。
+     **该迁移文件曾丢失**（本地迁移残骸），现按 `schema.prisma` 用 `migrate diff` 重建；如果某个旧环境
+     报 checksum 不一致，说明它当时用的是原始文件，以本仓库版本为准重建即可。
    部署前先 `npm run db:deploy`，再 `npm run db:seed`。
 
 ## 7. 已知坑 / 设计取舍

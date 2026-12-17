@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { AuthService } from './auth.service.js';
 import { AuthStore } from './auth.store.js';
+import { FakeAuthStore } from '../../../test/support/fake-auth-store.js';
 import { hashOtp } from './otp.js';
 
 const staff = {
@@ -31,7 +32,7 @@ function createService() {
   const mailSend = vi.fn().mockResolvedValue('<id@seito.online>');
   const mail = { enabled: true, send: mailSend } as unknown as MailService;
 
-  const store = new AuthStore();
+  const store = new FakeAuthStore();
 
   const config = new ConfigService({
     OTP_TTL_MINUTES: 10,
@@ -40,7 +41,7 @@ function createService() {
   });
 
   return {
-    service: new AuthService(prisma, mail, store, config),
+    service: new AuthService(prisma, mail, store as unknown as AuthStore, config),
     store,
     staffFind,
     mailSend,
@@ -96,7 +97,7 @@ describe('AuthService', () => {
 
       const result = await ctx.service.sendOtp('0001018');
 
-      const record = ctx.store.findOtp('0001018');
+      const record = await ctx.store.findOtp('0001018');
       expect(record).not.toBeNull();
       expect(record?.codeHash).toMatch(/^[0-9a-f]{64}$/);
       expect(record?.attempts).toBe(0);
@@ -125,18 +126,18 @@ describe('AuthService', () => {
         ErrorCode.MAIL_SEND_FAILED,
       );
 
-      expect(ctx.store.findOtp('0001018')).toBeNull();
+      expect(await ctx.store.findOtp('0001018')).toBeNull();
     });
   });
 
   describe('verifyOtp', () => {
     const code = '123456';
 
-    function seedOtp(
+    async function seedOtp(
       ctx: ReturnType<typeof createService>,
       overrides: Partial<{ expiresAt: number; attempts: number; usedAt: number }> = {},
-    ): void {
-      ctx.store.saveOtp('0001018', {
+    ): Promise<void> {
+      await ctx.store.saveOtp('0001018', {
         codeHash: hashOtp(code),
         expiresAt: Date.now() + 5 * 60_000,
         attempts: 0,
@@ -156,7 +157,7 @@ describe('AuthService', () => {
 
     it('验证码过期返回 401104', async () => {
       const ctx = createService();
-      seedOtp(ctx, { expiresAt: Date.now() - 1000 });
+      await seedOtp(ctx, { expiresAt: Date.now() - 1000 });
 
       await expectBusinessError(
         ctx.service.verifyOtp('0001018', code),
@@ -166,7 +167,7 @@ describe('AuthService', () => {
 
     it('错误次数用尽返回 401105', async () => {
       const ctx = createService();
-      seedOtp(ctx, { attempts: 5 });
+      await seedOtp(ctx, { attempts: 5 });
 
       await expectBusinessError(
         ctx.service.verifyOtp('0001018', code),
@@ -176,24 +177,24 @@ describe('AuthService', () => {
 
     it('验证码错误时累加次数并返回 401103', async () => {
       const ctx = createService();
-      seedOtp(ctx);
+      await seedOtp(ctx);
 
       await expectBusinessError(
         ctx.service.verifyOtp('0001018', '000000'),
         ErrorCode.OTP_INVALID,
       );
 
-      expect(ctx.store.findOtp('0001018')?.attempts).toBe(1);
+      expect((await ctx.store.findOtp('0001018'))?.attempts).toBe(1);
     });
 
     it('验证码正确时核销并签发 24h token', async () => {
       const ctx = createService();
-      seedOtp(ctx);
+      await seedOtp(ctx);
 
       const result = await ctx.service.verifyOtp('0001018', code);
 
-      expect(ctx.store.findOtp('0001018')?.usedAt).not.toBeNull();
-      expect(ctx.store.findSession(result.token)?.staffId).toBe('0001018');
+      expect((await ctx.store.findOtp('0001018'))?.usedAt).not.toBeNull();
+      expect((await ctx.store.findSession(result.token))?.staffId).toBe('0001018');
       expect(result.token).toMatch(/^[\w-]{40,}$/);
       expect(result.staff.staffId).toBe('0001018');
 
@@ -204,7 +205,7 @@ describe('AuthService', () => {
 
     it('同一个验证码不能用第二次', async () => {
       const ctx = createService();
-      seedOtp(ctx);
+      await seedOtp(ctx);
 
       await ctx.service.verifyOtp('0001018', code);
 

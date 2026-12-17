@@ -29,7 +29,7 @@ export class SessionGuard implements CanActivate {
     private readonly config: ConfigService,
   ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     // WebSocket 的握手鉴权在 JobsGateway.handleConnection 里做
     if (context.getType() !== 'http') {
       return true;
@@ -46,7 +46,7 @@ export class SessionGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<RequestWithTrace>();
     const token = bearerToken(request.headers.authorization);
-    const session = token ? this.store.findSession(token) : null;
+    const session = token ? await this.store.findSession(token) : null;
 
     if (session) {
       request.staffId = session.staffId;

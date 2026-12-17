@@ -24,7 +24,43 @@ model Staff {
 
   jobs Job[]
 
+  otps     StaffOtp[]
+  sessions Session[]
+
   @@map("li_staff")
+}
+
+/// 登入用一次性验证码：只存 sha256 哈希，不存明文
+model StaffOtp {
+  /// 与 li_staff.staffId 一一对应：同一员工新码覆盖旧码
+  staffId   String   @id
+  /// sha256(code) 十六进制
+  codeHash  String
+  expiresAt DateTime
+  /// 已尝试校验的次数
+  attempts  Int      @default(0)
+  /// 核销时间；非空即已使用
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  staff Staff @relation(fields: [staffId], references: [staffId], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("li_staff_otp")
+}
+
+/// 登录会话：token 为随机不透明字符串
+model Session {
+  token     String   @id
+  staffId   String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  staff Staff @relation(fields: [staffId], references: [staffId], onDelete: Cascade)
+
+  @@index([staffId])
+  @@index([expiresAt])
+  @@map("li_session")
 }
 
 /// 連鎖線（旧版 li_client.chain_code / li_client_chain）
