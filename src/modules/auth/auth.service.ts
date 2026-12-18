@@ -13,7 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { AuthStore } from './auth.store.js';
 import { SessionEvents } from './session-events.js';
-import { buildOtpMail } from './otp-mail.js';
+import { buildOtpMail, resolveMailLanguage } from './otp-mail.js';
 import {
   generateOtp,
   generateSessionToken,
@@ -67,7 +67,7 @@ export class AuthService {
   }
 
   /** 校验工号 → 生成 6 位验证码 → 发邮件（有效期 OTP_TTL_MINUTES） */
-  async sendOtp(staffId: string): Promise<SendOtpResult> {
+  async sendOtp(staffId: string, language?: string): Promise<SendOtpResult> {
     const staff = await this.prisma.staff.findUnique({ where: { staffId } });
 
     if (!staff || !staff.active) {
@@ -91,7 +91,7 @@ export class AuthService {
     try {
       await this.mail.send({
         to: staff.email,
-        ...buildOtpMail(code, this.otpTtlMinutes),
+        ...buildOtpMail(code, this.otpTtlMinutes, resolveMailLanguage(language)),
       });
     } catch (error) {
       // 邮件没发出去就别留下这条码，否则用户会拿到一个永远收不到的验证码

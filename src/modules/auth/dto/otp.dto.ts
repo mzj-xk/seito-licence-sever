@@ -5,6 +5,12 @@ export class SendOtpDto {
   @IsString()
   @Length(1, 32)
   readonly staffId!: string;
+
+  /** 邮件语言：zh-CN / zh-TW / en；为空或无法识别回退 zh-TW */
+  @IsOptional()
+  @IsString()
+  @Length(1, 32)
+  readonly language?: string;
 }
 
 export class VerifyOtpDto {

@@ -59,8 +59,9 @@
 ### 1.3 登录与鉴权（OTP）
 
 ```
-POST /api/auth/otp/send     { "staffId": "0001234" }
+POST /api/auth/otp/send     { "staffId": "0001234", "language": "zh-TW" }
   → { emailMasked: "m***@seitopos.com", expiresAt }
+  // language 可选：zh-CN / zh-TW / en，为空或无法识别回退 zh-TW
 
 POST /api/auth/otp/verify   { "staffId": "0001234", "code": "123456" }
   → { token, expiresAt, staff: { staffId, name, nameEn, position, initials } }

@@ -21,7 +21,7 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   sendOtp(@Body() dto: SendOtpDto): Promise<SendOtpResult> {
-    return this.auth.sendOtp(dto.staffId);
+    return this.auth.sendOtp(dto.staffId, dto.language);
   }
 
   /** 校验验证码并登录：限流比发码宽一点，留出输错重试的余地 */

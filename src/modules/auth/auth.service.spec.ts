@@ -129,6 +129,37 @@ describe('AuthService', () => {
       expect(result.emailMasked).toBe('m***@seitopos.com');
     });
 
+    it.each([
+      ['en', 'sign-in code', 'Your Seito Licence sign-in code'],
+      ['zh-CN', '登录验证码', '你的 Seito Licence 登录验证码'],
+      ['zh-TW', '登入驗證碼', '你的 Seito Licence 登入驗證碼'],
+    ] as const)('language=%s 时按该语言发邮件', async (language, subjectPart, lead) => {
+      const ctx = createService();
+
+      await ctx.service.sendOtp('0001018', language);
+
+      const sent = ctx.mailSend.mock.calls[0]?.[0] as unknown as {
+        subject: string;
+        text: string;
+      };
+      expect(sent.subject).toContain(subjectPart);
+      expect(sent.text).toContain(lead);
+    });
+
+    it.each([[undefined], [''], ['fr'], ['zh']])(
+      'language=%s 无法识别时回退繁中',
+      async (language) => {
+        const ctx = createService();
+
+        await ctx.service.sendOtp('0001018', language);
+
+        const sent = ctx.mailSend.mock.calls[0]?.[0] as unknown as {
+          subject: string;
+        };
+        expect(sent.subject).toContain('登入驗證碼');
+      },
+    );
+
     it('邮件发送失败时丢掉刚生成的验证码并返回 500101', async () => {
       const ctx = createService();
       ctx.mailSend.mockRejectedValue(new Error('smtp down'));
