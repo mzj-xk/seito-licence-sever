@@ -432,12 +432,12 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 | --- | --- |
 | `emailMasked` | 脱敏后的收件邮箱，如 `z***@seitopos.com` |
 | `expiresAt` | 验证码过期时间（ISO-8601，默认 10 分钟） |
-| `cooldownSec` | 重发冷却秒数（`OTP_RESEND_COOLDOWN_SEC`，默认 60），客户端用它做倒计时 |
+| `cooldownEndsAt` | 冷却截止时间（ISO-8601，`OTP_RESEND_COOLDOWN_SEC` 默认 60s），客户端对它做倒计时 |
 
 - 验证码为 **6 位数字**，库里只存 sha256 哈希，不存明文
 - 同一员工重新获取时，新码覆盖旧码
-- 重发冷却期：距上次发码不足 `cooldownSec` 秒 → `429` + `429200`，`data.retryAfterSec`
-  带剩余秒数；冷却期内旧码仍有效，不会被顶掉
+- 重发冷却期：距上次发码不足冷却秒数 → `429` + `429200`，`data` 带
+  `{ retryAfterSec, cooldownEndsAt }`；冷却期内旧码仍有效，不会被顶掉
 - 邮件标题含验证码，正文按 `language` 出单语文案、验证码大字加粗
 - 发送失败会丢掉刚生成的码并返回 `500101`，避免用户拿到收不到的码
 

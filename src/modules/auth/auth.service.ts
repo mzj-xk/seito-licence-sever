@@ -29,8 +29,8 @@ export interface SendOtpResult {
   /** 脱敏后的收件邮箱，用于「已发送到 m***@seitopos.com」 */
   emailMasked: string;
   expiresAt: string;
-  /** 重发冷却秒数：客户端据此做倒计时（OTP_RESEND_COOLDOWN_SEC，默认 60） */
-  cooldownSec: number;
+  /** 冷却截止时间（ISO-8601）：客户端对它做倒计时，页面刷新也不丢进度 */
+  cooldownEndsAt: string;
 }
 
 export interface LoginResult {
@@ -88,11 +88,14 @@ export class AuthService {
     // 重发冷却期：距上次发码不足 N 秒直接拒绝，且不顶掉已发出的码
     const existing = await this.store.findOtp(staffId);
     if (existing) {
+      const cooldownEndsAt = new Date(
+        existing.createdAt + this.resendCooldownSec * 1000,
+      );
       const retryAfterSec = Math.ceil(
-        this.resendCooldownSec - (Date.now() - existing.createdAt) / 1000,
+        (cooldownEndsAt.getTime() - Date.now()) / 1000,
       );
       if (retryAfterSec > 0) {
-        throw new OtpSendCooldownException(retryAfterSec);
+        throw new OtpSendCooldownException(retryAfterSec, cooldownEndsAt);
       }
     }
 
@@ -124,7 +127,9 @@ export class AuthService {
     return {
       emailMasked: maskEmail(staff.email),
       expiresAt: new Date(expiresAt).toISOString(),
-      cooldownSec: this.resendCooldownSec,
+      cooldownEndsAt: new Date(
+        Date.now() + this.resendCooldownSec * 1000,
+      ).toISOString(),
     };
   }
 

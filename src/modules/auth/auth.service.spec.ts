@@ -127,7 +127,7 @@ describe('AuthService', () => {
       expect(sent.subject).toMatch(/\d{6}/);
 
       expect(result.emailMasked).toBe('m***@seitopos.com');
-      expect(result.cooldownSec).toBe(60);
+      expect(Date.parse(result.cooldownEndsAt)).toBeGreaterThan(Date.now());
     });
 
     it.each([
@@ -187,6 +187,7 @@ describe('AuthService', () => {
       expect(error).toMatchObject({ code: ErrorCode.OTP_SEND_COOLDOWN });
       expect((error as BusinessException).details).toMatchObject({
         retryAfterSec: expect.any(Number),
+        cooldownEndsAt: expect.any(String),
       });
 
       expect(ctx.mailSend).toHaveBeenCalledTimes(1);
