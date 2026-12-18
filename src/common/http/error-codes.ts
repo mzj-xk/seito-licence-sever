@@ -35,6 +35,8 @@ export const ErrorCode = {
   FILE_TOO_LARGE: 413100,
   UNSUPPORTED_MEDIA_TYPE: 415100,
   RATE_LIMITED: 429100,
+  /** 验证码重发冷却期：data.retryAfterSec 带剩余秒数，供客户端倒计时 */
+  OTP_SEND_COOLDOWN: 429200,
 
   INTERNAL: 500100,
   MAIL_SEND_FAILED: 500101,

@@ -127,6 +127,7 @@ describe('AuthService', () => {
       expect(sent.subject).toMatch(/\d{6}/);
 
       expect(result.emailMasked).toBe('m***@seitopos.com');
+      expect(result.cooldownSec).toBe(60);
     });
 
     it.each([
@@ -170,6 +171,48 @@ describe('AuthService', () => {
       );
 
       expect(await ctx.store.findOtp('0001018')).toBeNull();
+    });
+
+    it('冷却期内重复请求返回 429200：不发邮件、不顶掉已发出的码', async () => {
+      const ctx = createService();
+
+      await ctx.service.sendOtp('0001018');
+      const first = await ctx.store.findOtp('0001018');
+
+      const error = await ctx.service
+        .sendOtp('0001018')
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(BusinessException);
+      expect(error).toMatchObject({ code: ErrorCode.OTP_SEND_COOLDOWN });
+      expect((error as BusinessException).details).toMatchObject({
+        retryAfterSec: expect.any(Number),
+      });
+
+      expect(ctx.mailSend).toHaveBeenCalledTimes(1);
+      expect((await ctx.store.findOtp('0001018'))?.codeHash).toBe(
+        first?.codeHash,
+      );
+    });
+
+    it('冷却期过后可重新发送：新码覆盖旧码并再发邮件', async () => {
+      const ctx = createService();
+
+      await ctx.service.sendOtp('0001018');
+      const first = await ctx.store.findOtp('0001018');
+
+      // 把上次发码时间拨回 61s 前
+      const record = ctx.store.otps.get('0001018');
+      if (record) {
+        record.createdAt = Date.now() - 61_000;
+      }
+
+      await ctx.service.sendOtp('0001018');
+
+      expect(ctx.mailSend).toHaveBeenCalledTimes(2);
+      expect((await ctx.store.findOtp('0001018'))?.codeHash).not.toBe(
+        first?.codeHash,
+      );
     });
   });
 

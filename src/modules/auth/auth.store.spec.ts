@@ -64,6 +64,7 @@ describe('AuthStore（Prisma 持久化）', () => {
   it('findOtp 返回数字时间戳；过期时删除并返回 null', async () => {
     const { store, prisma } = createStore();
     const expiresAt = new Date(Date.now() + 60_000);
+    const createdAt = new Date();
 
     prisma.staffOtp.findUnique.mockResolvedValue({
       staffId: '0001018',
@@ -71,6 +72,7 @@ describe('AuthStore（Prisma 持久化）', () => {
       expiresAt,
       attempts: 2,
       usedAt: null,
+      createdAt,
     });
 
     await expect(store.findOtp('0001018')).resolves.toEqual({
@@ -78,6 +80,7 @@ describe('AuthStore（Prisma 持久化）', () => {
       expiresAt: expiresAt.getTime(),
       attempts: 2,
       usedAt: null,
+      createdAt: createdAt.getTime(),
     });
 
     prisma.staffOtp.findUnique.mockResolvedValue({
@@ -86,6 +89,7 @@ describe('AuthStore（Prisma 持久化）', () => {
       expiresAt: new Date(Date.now() - 1),
       attempts: 0,
       usedAt: null,
+      createdAt,
     });
 
     await expect(store.findOtp('0001018')).resolves.toBeNull();

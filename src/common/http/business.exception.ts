@@ -124,6 +124,18 @@ export class OtpAttemptsExceededException extends BusinessException {
   }
 }
 
+/** 验证码重发冷却期：HTTP 429 + 429200，details.retryAfterSec 为剩余秒数 */
+export class OtpSendCooldownException extends BusinessException {
+  constructor(retryAfterSec: number) {
+    super(
+      HttpStatus.TOO_MANY_REQUESTS,
+      ErrorCode.OTP_SEND_COOLDOWN,
+      `Please wait ${retryAfterSec}s before requesting a new code`,
+      { retryAfterSec },
+    );
+  }
+}
+
 export class MailSendFailedException extends BusinessException {
   constructor(cause?: unknown) {
     super(

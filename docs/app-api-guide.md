@@ -51,6 +51,7 @@
 | `413100` | 413 | 上传文件 >5MB | 压缩后重试 |
 | `415100` | 415 | 上传类型不支持 | 只支持图片 |
 | `429100` | 429 | 触发限流 | 稍后再试 |
+| `429200` | 429 | 验证码重发冷却中 | `data.retryAfterSec` 秒后可重发，按钮走倒计时 |
 | `500100` | 500/503 | 服务端错误 | 稍后重试 |
 | `500101` | 500 | 验证码邮件发送失败 | 稍后重试 |
 
@@ -60,8 +61,10 @@
 
 ```
 POST /api/auth/otp/send     { "staffId": "0001234", "language": "zh-TW" }
-  → { emailMasked: "m***@seitopos.com", expiresAt }
+  → { emailMasked: "m***@seitopos.com", expiresAt, cooldownSec: 60 }
   // language 可选：zh-CN / zh-TW / en，为空或无法识别回退 zh-TW
+  // 60s 重发冷却：冷却内再请求 → 429 + 429200（data.retryAfterSec 剩余秒数），
+  // 已发出的码仍然有效，不会被顶掉
 
 POST /api/auth/otp/verify   { "staffId": "0001234", "code": "123456" }
   → { token, expiresAt, staff: { staffId, name, nameEn, position, initials } }

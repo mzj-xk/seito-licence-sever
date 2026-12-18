@@ -5,6 +5,7 @@ import {
   OtpAttemptsExceededException,
   OtpExpiredException,
   OtpInvalidException,
+  OtpSendCooldownException,
   SessionActiveException,
   StaffEmailMissingException,
   StaffNotFoundException,
@@ -28,6 +29,8 @@ export interface SendOtpResult {
   /** 脱敏后的收件邮箱，用于「已发送到 m***@seitopos.com」 */
   emailMasked: string;
   expiresAt: string;
+  /** 重发冷却秒数：客户端据此做倒计时（OTP_RESEND_COOLDOWN_SEC，默认 60） */
+  cooldownSec: number;
 }
 
 export interface LoginResult {
@@ -66,6 +69,10 @@ export class AuthService {
     return this.config.get<number>('SESSION_TTL_HOURS') ?? 24;
   }
 
+  private get resendCooldownSec(): number {
+    return this.config.get<number>('OTP_RESEND_COOLDOWN_SEC') ?? 60;
+  }
+
   /** 校验工号 → 生成 6 位验证码 → 发邮件（有效期 OTP_TTL_MINUTES） */
   async sendOtp(staffId: string, language?: string): Promise<SendOtpResult> {
     const staff = await this.prisma.staff.findUnique({ where: { staffId } });
@@ -76,6 +83,17 @@ export class AuthService {
 
     if (!staff.email) {
       throw new StaffEmailMissingException(staffId);
+    }
+
+    // 重发冷却期：距上次发码不足 N 秒直接拒绝，且不顶掉已发出的码
+    const existing = await this.store.findOtp(staffId);
+    if (existing) {
+      const retryAfterSec = Math.ceil(
+        this.resendCooldownSec - (Date.now() - existing.createdAt) / 1000,
+      );
+      if (retryAfterSec > 0) {
+        throw new OtpSendCooldownException(retryAfterSec);
+      }
     }
 
     const code = generateOtp(OTP_LENGTH);
@@ -106,6 +124,7 @@ export class AuthService {
     return {
       emailMasked: maskEmail(staff.email),
       expiresAt: new Date(expiresAt).toISOString(),
+      cooldownSec: this.resendCooldownSec,
     };
   }
 

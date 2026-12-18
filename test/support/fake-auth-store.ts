@@ -16,8 +16,11 @@ export class FakeAuthStore {
   readonly otps = new Map<string, OtpRecord>();
   readonly sessions = new Map<string, FakeSession>();
 
-  async saveOtp(staffId: string, record: OtpRecord): Promise<void> {
-    this.otps.set(staffId, { ...record });
+  async saveOtp(
+    staffId: string,
+    record: Omit<OtpRecord, 'createdAt'>,
+  ): Promise<void> {
+    this.otps.set(staffId, { ...record, createdAt: Date.now() });
   }
 
   async findOtp(staffId: string): Promise<OtpRecord | null> {

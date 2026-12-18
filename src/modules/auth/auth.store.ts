@@ -7,6 +7,8 @@ export interface OtpRecord {
   expiresAt: number;
   attempts: number;
   usedAt: number | null;
+  /** 最近一次发码时间，用于重发冷却期判定（新码覆盖旧码时刷新） */
+  createdAt: number;
 }
 
 export interface SessionRecord {
@@ -41,7 +43,10 @@ export class AuthStore implements OnModuleDestroy {
   }
 
   /** 同一员工只保留最近一条验证码（staffId 主键，新码覆盖旧码） */
-  async saveOtp(staffId: string, record: OtpRecord): Promise<void> {
+  async saveOtp(
+    staffId: string,
+    record: Omit<OtpRecord, 'createdAt'>,
+  ): Promise<void> {
     const expiresAt = new Date(record.expiresAt);
     const usedAt = record.usedAt === null ? null : new Date(record.usedAt);
 
@@ -81,6 +86,7 @@ export class AuthStore implements OnModuleDestroy {
       expiresAt: row.expiresAt.getTime(),
       attempts: row.attempts,
       usedAt: row.usedAt?.getTime() ?? null,
+      createdAt: row.createdAt.getTime(),
     };
   }
 

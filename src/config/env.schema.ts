@@ -26,9 +26,10 @@ export const EnvSchema = z.object({
   MAIL_USER: z.string().min(1).optional(),
   MAIL_PASSWORD: z.string().min(1).optional(),
   MAIL_FROM: z.string().min(1).optional(),
-  /** 登录用 OTP：有效期（分钟）/ 单个验证码允许的最大错误次数 */
+  /** 登录用 OTP：有效期（分钟）/ 单个验证码允许的最大错误次数 / 重发冷却（秒） */
   OTP_TTL_MINUTES: z.coerce.number().int().positive().default(10),
   OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  OTP_RESEND_COOLDOWN_SEC: z.coerce.number().int().positive().default(60),
   /** 登录 token 有效期（小时） */
   SESSION_TTL_HOURS: z.coerce.number().int().positive().default(24),
   /**
