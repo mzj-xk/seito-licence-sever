@@ -13,7 +13,7 @@ const ENABLED_PATHS = new Set([
 ]);
 
 /** 工单详情 /api/jobs/{jobNumber} */
-const ENABLED_PREFIXES = ['/api/jobs/'];
+const ENABLED_PREFIXES = ['/api/jobs/', '/api/parts', '/api/models'];
 
 /** 静态资源不是业务接口，调试时继续放行 */
 const STATIC_PREFIXES = ['/uploads/', '/static/'];
