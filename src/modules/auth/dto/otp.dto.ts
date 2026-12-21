@@ -9,7 +9,7 @@ export class SendOtpDto {
   /** 客户端语言（Web 会带），用于以后邮件本地化；当前忽略 */
   @IsOptional()
   @IsString()
-  @Length(1, 16)
+  @Length(1, 32)
   readonly language?: string;
 }
 
