@@ -21,6 +21,7 @@ interface StaffFixture {
   name2: string | null;
   email: string | null;
   status: string | null;
+  short_name: string | null;
 }
 
 const staff: StaffFixture = {
@@ -29,6 +30,7 @@ const staff: StaffFixture = {
   name2: null,
   email: 'mike@example.com',
   status: 'R',
+  short_name: 'Mike',
 };
 
 function createService(overrides: { staff?: StaffFixture | null } = {}) {

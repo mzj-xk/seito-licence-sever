@@ -24,12 +24,15 @@ interface StaffRow {
   name2: string | null;
   email: string | null;
   status: string | null;
+  short_name: string | null;
 }
 
 export interface LoginStaff {
   staffId: string;
   name: string;
   nameEn: string | null;
+  /** mn_staff.short_name，旧系统简称 */
+  short_name: string | null;
   position: string | null;
   initials: string;
 }
@@ -237,7 +240,7 @@ export class AuthService {
 
   private async findStaff(staffId: string): Promise<StaffRow | null> {
     const rows = await this.prisma.$queryRaw<StaffRow[]>`
-      SELECT btrim(code) AS code, name1, name2, email, status
+      SELECT btrim(code) AS code, name1, name2, email, status, short_name
       FROM mn_staff
       WHERE btrim(code) = ${staffId}
       LIMIT 1
@@ -262,6 +265,7 @@ export class AuthService {
       staffId: staff.code.trim(),
       name,
       nameEn,
+      short_name: staff.short_name?.trim() || null,
       position: null,
       initials: deriveInitials(name, nameEn),
     };

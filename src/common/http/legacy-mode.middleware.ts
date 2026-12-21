@@ -9,6 +9,8 @@ const ENABLED_PATHS = new Set([
   '/api/auth/otp/send',
   '/api/auth/otp/verify',
   '/api/auth/logout',
+  '/api/jobs',
+  '/api/jobs/today',
 ]);
 
 /** 静态资源不是业务接口，调试时继续放行 */

@@ -12,6 +12,7 @@ import { validateEnv } from './config/env.schema.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { DbBrowserModule } from './modules/db-browser/db-browser.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { JobsModule } from './modules/jobs/jobs.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 /**
@@ -38,6 +39,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     PrismaModule,
     AuthModule,
     HealthModule,
+    JobsModule,
     DbBrowserModule,
   ],
   controllers: [AppController],
