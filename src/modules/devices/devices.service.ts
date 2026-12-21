@@ -32,10 +32,6 @@ export class DevicesService {
     await this.prisma.appDeviceToken.deleteMany({ where: { token } });
   }
 
-  async removeByStaff(staffCode: string): Promise<void> {
-    await this.prisma.appDeviceToken.deleteMany({ where: { staffCode } });
-  }
-
   async tokensOf(staffCodes: string[]): Promise<string[]> {
     const codes = [...new Set(staffCodes.filter(Boolean))];
 

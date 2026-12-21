@@ -1163,6 +1163,14 @@ DELETE /api/devices/push-token
 - 推送消息是 **data-only**，字段与 WS 事件一致（`eventId` / `type` / `jobNo` / `fromAssigneeId` / `toAssigneeId` …），文案由 App 本地化
 - 收到推送后请调 `GET /api/jobs` 取最新数据
 
+测试接口（**仅供测试使用**，App 不得依赖）：
+
+```
+POST /api/push/test
+{ "token": "可选" }
+→ { "enabled": true, "dryRun": false, "tokens": 1, "successCount": 1, "failureCount": 0 }
+```
+
 ## 9. 零件与型号
 
 ### 9.1 关系说明

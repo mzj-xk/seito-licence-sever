@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { App } from 'firebase-admin/app';
-import type { Messaging } from 'firebase-admin/messaging';
+import { randomUUID } from 'node:crypto';
+import type { Messaging, MulticastMessage } from 'firebase-admin/messaging';
 import { DevicesService } from '../devices/devices.service.js';
 
 /** 推送给 App 的工单事件（与 WS 事件同源，复用同一个 id） */
@@ -42,6 +42,15 @@ export function buildPushData(event: JobPushEvent): Record<string, string> {
   return data;
 }
 
+export interface PushTestResult {
+  enabled: boolean;
+  dryRun: boolean;
+  tokens: number;
+  successCount: number;
+  failureCount: number;
+  reason?: 'disabled' | 'no-token';
+}
+
 const INVALID_TOKEN_CODES = new Set([
   'messaging/registration-token-not-registered',
   'messaging/invalid-registration-token',
@@ -58,7 +67,6 @@ export class PushService implements OnModuleInit {
   private readonly enabled: boolean;
   private readonly dryRun: boolean;
   private messaging: Messaging | null = null;
-  private app: App | null = null;
 
   constructor(
     private readonly config: ConfigService,
@@ -94,7 +102,7 @@ export class PushService implements OnModuleInit {
       const { initializeApp, cert } = await import('firebase-admin/app');
       const { getMessaging } = await import('firebase-admin/messaging');
 
-      this.app = initializeApp(
+      const app = initializeApp(
         {
           credential: cert({
             projectId,
@@ -104,7 +112,7 @@ export class PushService implements OnModuleInit {
         },
         'seito-push',
       );
-      this.messaging = getMessaging(this.app);
+      this.messaging = getMessaging(app);
       this.logger.log(`FCM 已初始化（project=${projectId}）`);
     } catch (error) {
       this.logger.error(
@@ -135,7 +143,7 @@ export class PushService implements OnModuleInit {
     }
 
     try {
-      const response = await this.messaging.sendEachForMulticast({
+      const response = await this.sendWithTimeout({
         tokens,
         data,
         android: { priority: 'high' },
@@ -157,6 +165,94 @@ export class PushService implements OnModuleInit {
         `FCM 发送失败：${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  /**
+   * ⚠️ 仅供测试使用：给指定 token 或当前工号的所有 token 发一条测试推送。
+   * 只由 `POST /api/push/test`（Web 调试端）调用，不参与正式工单事件推送。
+   */
+  async sendTest(staffCode: string, token?: string): Promise<PushTestResult> {
+    const empty: PushTestResult = {
+      enabled: this.enabled,
+      dryRun: this.dryRun,
+      tokens: 0,
+      successCount: 0,
+      failureCount: 0,
+    };
+
+    if (!this.enabled) {
+      return { ...empty, reason: 'disabled' };
+    }
+
+    const tokens = token ? [token] : await this.devices.tokensOf([staffCode]);
+
+    if (tokens.length === 0) {
+      return { ...empty, reason: 'no-token' };
+    }
+
+    const data = {
+      eventId: randomUUID(),
+      type: 'push.test',
+      jobId: 'TEST',
+      jobNo: 'TEST',
+      assigneeId: staffCode,
+      category: '',
+    };
+
+    if (this.dryRun || !this.messaging) {
+      this.logger.log(
+        `[FCM dry-run] test ${tokens.length} token(s) ${JSON.stringify(data)}`,
+      );
+      return { ...empty, tokens: tokens.length };
+    }
+
+    try {
+      const response = await this.sendWithTimeout({
+        tokens,
+        data,
+        android: { priority: 'high' },
+        apns: {
+          headers: {
+            'apns-push-type': 'background',
+            'apns-priority': '5',
+          },
+          payload: { aps: { 'content-available': 1 } },
+        },
+      });
+
+      await this.cleanupInvalid(tokens, response.responses);
+
+      return {
+        enabled: true,
+        dryRun: false,
+        tokens: tokens.length,
+        successCount: response.successCount,
+        failureCount: response.failureCount,
+      };
+    } catch (error) {
+      this.logger.error(
+        `FCM 测试推送失败：${error instanceof Error ? error.message : String(error)}`,
+      );
+      return { ...empty, tokens: tokens.length };
+    }
+  }
+
+  /** 发送超时保护：代理不可用时避免请求长时间挂住 */
+  private async sendWithTimeout(
+    message: MulticastMessage,
+  ): Promise<Awaited<ReturnType<Messaging['sendEachForMulticast']>>> {
+    if (!this.messaging) {
+      throw new Error('FCM not initialized');
+    }
+
+    const timeout = new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error('FCM send timeout (15s)')), 15_000);
+    });
+
+    return Promise.race([
+      this.messaging.sendEachForMulticast(message),
+      timeout,
+    ]);
   }
 
   private async cleanupInvalid(

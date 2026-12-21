@@ -67,7 +67,7 @@ export const EnvSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
-  /** true 时只打日志不真正发送（没有凭据时联调） */
+  /** 仅供测试：true 时只打日志不真正发送（没有凭据/网络时联调） */
   FCM_DRY_RUN: z
     .enum(['true', 'false'])
     .default('false')

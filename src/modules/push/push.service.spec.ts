@@ -64,6 +64,27 @@ describe('PushService', () => {
     expect(tokensOf).not.toHaveBeenCalled();
   });
 
+  it('测试推送在 dry-run 时返回 token 数量', async () => {
+    const { service, tokensOf } = createService({
+      FCM_ENABLED: true,
+      FCM_DRY_RUN: true,
+    });
+
+    const result = await service.sendTest('0001018');
+
+    expect(tokensOf).toHaveBeenCalledWith(['0001018']);
+    expect(result).toMatchObject({ enabled: true, dryRun: true, tokens: 1 });
+  });
+
+  it('测试推送未启用时直接返回 disabled', async () => {
+    const { service, tokensOf } = createService({ FCM_ENABLED: false });
+
+    const result = await service.sendTest('0001018');
+
+    expect(tokensOf).not.toHaveBeenCalled();
+    expect(result.reason).toBe('disabled');
+  });
+
   it('dry-run 时查询 token 但不真正发送', async () => {
     const { service, tokensOf } = createService({
       FCM_ENABLED: true,

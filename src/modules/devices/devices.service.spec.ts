@@ -55,15 +55,11 @@ describe('DevicesService', () => {
     expect(prisma.appDeviceToken.findMany).not.toHaveBeenCalled();
   });
 
-  it('登出/换设备可按工号或 token 删除', async () => {
+  it('可按 token 删除', async () => {
     const { service, prisma } = createService();
 
-    await service.removeByStaff('0001018');
     await service.remove('t1');
 
-    expect(prisma.appDeviceToken.deleteMany).toHaveBeenCalledWith({
-      where: { staffCode: '0001018' },
-    });
     expect(prisma.appDeviceToken.deleteMany).toHaveBeenCalledWith({
       where: { token: 't1' },
     });

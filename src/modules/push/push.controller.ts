@@ -1,0 +1,38 @@
+import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
+import { IsOptional, IsString, Length } from 'class-validator';
+import { SessionInvalidException } from '../../common/http/business.exception.js';
+import type { RequestWithTrace } from '../../common/http/request-with-trace.js';
+import { PushService } from './push.service.js';
+import type { PushTestResult } from './push.service.js';
+
+class PushTestDto {
+  /** 不传则发给当前工号已登记的所有 token */
+  @IsOptional()
+  @IsString()
+  @Length(1, 4096)
+  readonly token?: string;
+}
+
+/**
+ * ⚠️ 仅供测试使用：`POST /api/push/test` 只给 Web 调试端「推播測試」页调用，
+ * 用来验证 FCM 链路（凭据、token、网络）。App 不得依赖此接口，正式推送由
+ * `JobsDbEventsService` 在数据库变更后自动发送。
+ */
+@Controller('push')
+export class PushController {
+  constructor(private readonly push: PushService) {}
+
+  /** 仅供测试：给自己（或指定 token）发一条测试推送 */
+  @Post('test')
+  @HttpCode(HttpStatus.OK)
+  async test(
+    @Body() dto: PushTestDto,
+    @Req() req: RequestWithTrace,
+  ): Promise<PushTestResult> {
+    if (!req.staffId) {
+      throw new SessionInvalidException();
+    }
+
+    return this.push.sendTest(req.staffId, dto.token);
+  }
+}

@@ -28,6 +28,34 @@ FCM_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
 
 登录成功时清空该工号的旧 token，登出时也清空。
 
+## 测试接口（仅供测试使用）
+
+> `POST /api/push/test` 只用于验证 FCM 链路，App 不得依赖；正式推送由数据库变更自动触发。
+
+```
+POST /api/push/test
+{ "token": "可选，指定则只发这个 token" }
+→ { enabled, dryRun, tokens, successCount, failureCount, reason? }
+```
+
+- 不传 `token` 时发给当前工号已登记的所有 token
+- `reason`: `disabled`（FCM_ENABLED=false）或 `no-token`（该工号没有 token）
+- Web 调试端「推播測試」页用的就是它
+
+## Web 调试端
+
+页面：`/push-test`（导航「推播測試」）
+
+1. 点「啟用推送」→ 浏览器授权 → 取得 FCM token → 自动上报后端
+2. 点「發送測試推送」→ 调 `POST /api/push/test`
+3. 前台收到消息会弹提示；后台由 Service Worker 弹系统通知
+
+前提：
+
+- 必须用 **`http://localhost` 或 HTTPS**（浏览器限制，局域网 `http://192.168.x.x` 不行）
+- `VITE_FIREBASE_VAPID_KEY` 已配置（Firebase 控制台 → 云消息传递 → Web 推送证书 → 生成密钥对）
+- 网络能访问 Google（`fcmregistrations.googleapis.com`、`www.gstatic.com`）
+
 ## 消息格式
 
 data-only，不带 `notification` 文案（由 App 本地化）：
