@@ -9,7 +9,7 @@
 | 旧文档 | 现在 | 说明 |
 | --- | --- | --- |
 | `GET /api/jobs/today?staffId=xxx` | `GET /api/jobs` | 路径改了；`staffId` **不再从 query 传**，服务端用 token 里的工号；传 `staffId` 会报 `400100` |
-| `PATCH /api/jobs/{id}/staff-status` | 未开放 | 出发/到场暂无写接口 |
+| `PATCH /api/jobs/{id}/staff-status` | 已恢复：`PATCH /api/jobs/{jobNumber}/staff-status` | App P05「我現在過去 / 到場確認」，见 §6.4；**仅 App，Web 调用 403** |
 | `PATCH /api/jobs/{id}/status` | 未开放 | 完工暂无写接口 |
 | `GET /api/hardware/by-sn/{sn}` | `GET /api/hardware/{sn}` | 路径改了；默认返回最近 **5** 条维修记录，`limit=all` 返回全部 |
 | `GET /api/models/{modelCode}/parts` | 已删除 | 用 `GET /api/parts?modelCode=xxx` 代替（旧路径现在返回 `501`） |
@@ -125,6 +125,8 @@ Authorization: Bearer <token>
 | `401103` | 400 | 验证码错误 | 提示剩余次数（`data.remainingAttempts`） |
 | `401104` | 400 | 验证码过期 / 未申请 | 重新获取验证码 |
 | `401105` | 400 | 验证码错误次数超限 | 重新获取验证码 |
+| `403100` | 403 | 该接口仅限 App（Web 调用被拒） | 属于调错端 |
+| `403102` | 403 | 负责人进度不允许该迁移（如 `ON_SITE → PENDING`） | 刷新工单后重试 |
 | `403103` | 403 | 工号状态不允许登录（离职/停职等） | 提示联系管理员 |
 | `404100` | 404 | 工单不存在 | 刷新列表 |
 | `404101` | 404 | 硬件 SN 不存在 | 提示「查無此 SN」 |
@@ -143,7 +145,7 @@ Authorization: Bearer <token>
 
 ### 3.2 预留但当前不会出现的码
 
-`400101`（opId）、`403100`、`403101`（地理围栏）、`403102`（状态机）、`404102`（维修单）、`404104`（工号查询）、`404106`（型号）、`409000`、`409100`、`409101`、`413100`、`415100`。
+`400101`（opId）、`403100`、`403101`（地理围栏）、`404104`（工号查询）、`404106`（型号）、`409000`、`409100`、`409101`、`413100`、`415100`。
 这些随写接口/上传/维修单恢复后才会用到，App 可以先按「通用错误」处理。
 
 ### 3.3 错误响应示例
@@ -419,7 +421,7 @@ GET /api/jobs?status=OPEN&limit=100
 | `jobId` / `jobNo` | string | 旧库只有 `job_number`，两者**相同**，用 `jobNo` 展示即可 |
 | `jobType` | string \| null | 旧库 `job_type`，现场单目前是 `SC` |
 | `status` | `OPEN` \| `CLOSED` \| `FINISHED` \| `UNKNOWN` | 工单业务状态 |
-| `myStatus` | `pending` \| `completed` | 负责人进度；当前只有两态（`O` → pending，其他 → completed） |
+| `myStatus` | `pending` \| `enRoute` \| `onSite` \| `repairing` \| `awaitingSign` \| `completed` | 负责人进度（§6.4 写入）；工单已结束一律 `completed` |
 | `priority` | `NORMAL` \| `URGENT` | 来自 `li_job_order.urgent` |
 | `category` | `urgent` \| `booked_today` \| `normal` | 服务端算好，可直接映射颜色 |
 | `shop.shopCode` | string | 当工单挂在**客户**而非门店时为空字符串（旧库 `li_client.type != 'S'`），此时 `shop.name` 回退为客户名 |
@@ -431,6 +433,9 @@ GET /api/jobs?status=OPEN&limit=100
 | `bookingStartInMin` | int \| null | 距预约时间 **1–60 分钟**时才给值，其余 `null` |
 | `distanceHintM` / `maintenance*` | null | 预留字段，旧库未映射 |
 | `createdById` / `createdByName` | string \| null | 建单人 |
+| `departedAt` | ISO \| null | 出发时间（§6.4 写入） |
+| `arrivedAt` | ISO \| null | 到场时间（§6.4 写入） |
+| `arrivedLat` / `arrivedLng` | number \| null | 到场坐标（App 传了才有） |
 
 `category` 规则：
 
@@ -509,6 +514,46 @@ GET /api/jobs/2505-01017
 - App 端调用属于越权行为：工单的新建/改派/状态变更由旧桌面系统负责，后端后续会从数据库层面感知改动
 
 请求/响应字段见 `docs/api-reference.md` §3；App 端只需要 §6.1 / §6.2 两个只读接口。
+
+### 6.4 更新负责人进度（App P05）
+
+```
+PATCH /api/jobs/{jobNumber}/staff-status
+```
+
+```jsonc
+// 我現在過去
+{ "status": "EN_ROUTE" }
+
+// 到場確認（lat/lng 可选）
+{ "status": "ON_SITE", "lat": 22.2989, "lng": 114.1723 }
+
+// 取消前往
+{ "status": "PENDING" }
+
+// 取消到場
+{ "status": "EN_ROUTE" }
+```
+
+迁移规则（与旧版 backup 一致）：
+
+| 当前 → 目标 | 含义 | 副作用 |
+| --- | --- | --- |
+| `PENDING → EN_ROUTE` | 出发 | 写 `departedAt`，清空到达字段 |
+| `EN_ROUTE → ON_SITE` | 到场 | 写 `arrivedAt` 与 `arrivedLat/arrivedLng` |
+| `ON_SITE → EN_ROUTE` | 取消到场 | 清空到达字段 |
+| `EN_ROUTE → PENDING` | 取消出发 | 清空 `departedAt` |
+
+- **只有 open（旧库 `O`）的工单可以改**；已关闭 / 完成 → `403` + `403102`，`data` 带 `{ jobNumber, status }`
+- **幂等**：目标与当前相同 → 200，不写库（仅限 open 工单）
+- 非法组合 → `403` + `403102`（`data` 带 `{ from, to }`）
+- 工单不存在 → `404` + `404100`
+- 返回更新后的 `JobListItem`，`myStatus` 同步变化
+- 状态存在新表 `li_app_job_staff_status`，**不改旧表**
+- **不推送 WebSocket 事件**，App 以接口返回为准
+- **仅 App 可调用**：Web 端（浏览器请求带 `Origin`）会被拒绝，返回 `403` + `403100`
+- `clientTs`（ISO-8601）为兼容字段，可传但当前忽略
+- TODO：地理围栏（100m）未实现 —— 旧库门店没有经纬度，`lat/lng` 只记录、不校验
 
 ## 7. 门店与硬件（P07 / P08 / P09）
 
@@ -1229,7 +1274,7 @@ GET /api/health
 
 | 项 | 现状 |
 | --- | --- |
-| 出发 / 到场（`staff-status`） | 无接口，`PATCH` 返回 `404` + `404000` |
+| 出发 / 到场（`staff-status`） | 已实现，见 §6.4（App 可用） |
 | 建单 / 改单 / 改派 / 改状态 | 已实现，但**仅 Web 调试端**，App 不得调用（见 §6.3） |
 | 删除工单 | 未实现 |
 | 维修单提交（`record.submit`） | 未实现（维修记录只读，见 §7.5 / §7.6） |

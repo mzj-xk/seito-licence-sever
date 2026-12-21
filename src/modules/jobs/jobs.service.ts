@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import {
   ClientNotFoundException,
   JobNotFoundException,
+  JobNotOpenException,
+  JobStateInvalidException,
   SessionInvalidException,
   StaffNotFoundException,
 } from '../../common/http/business.exception.js';
@@ -38,6 +40,26 @@ export type JobStatus = 'OPEN' | 'CLOSED' | 'FINISHED' | 'UNKNOWN';
 
 export type JobCategory = 'urgent' | 'booked_today' | 'normal';
 
+/** 负责人进度（App P05）：存储用大写，API 输出 camelCase */
+export type JobStaffStatus = 'PENDING' | 'EN_ROUTE' | 'ON_SITE';
+
+export type MyStatus =
+  | 'pending'
+  | 'enRoute'
+  | 'onSite'
+  | 'repairing'
+  | 'awaitingSign'
+  | 'completed';
+
+const MY_STATUS: Record<string, MyStatus> = {
+  PENDING: 'pending',
+  EN_ROUTE: 'enRoute',
+  ON_SITE: 'onSite',
+  REPAIRING: 'repairing',
+  AWAITING_SIGN: 'awaitingSign',
+  COMPLETED: 'completed',
+};
+
 export interface JobStaffRef {
   staffId: string;
   name: string;
@@ -65,7 +87,7 @@ export interface JobListItem {
   jobNo: string;
   jobType: string | null;
   status: JobStatus;
-  myStatus: 'pending' | 'completed';
+  myStatus: MyStatus;
   priority: 'NORMAL' | 'URGENT';
   category: JobCategory;
   shop: JobShopRef;
@@ -84,6 +106,11 @@ export interface JobListItem {
   /** 建单人（li_job_order.create_staff） */
   createdById: string | null;
   createdByName: string | null;
+  /** 负责人进度时间（新表 li_app_job_staff_status） */
+  departedAt: string | null;
+  arrivedAt: string | null;
+  arrivedLat: number | null;
+  arrivedLng: number | null;
 }
 
 export interface ListJobsQuery {
@@ -122,6 +149,11 @@ export interface UpdateJobInput {
 
 interface JobRow {
   job_number: string;
+  st_status: string | null;
+  st_departed_at: Date | null;
+  st_arrived_at: Date | null;
+  st_arrived_lat: number | null;
+  st_arrived_lng: number | null;
   job_type: string | null;
   status: string | null;
   act_staff: string | null;
@@ -156,7 +188,10 @@ const JOB_SELECT = Prisma.sql`
   c.type AS client_type, c.office_code,
   oc.name1 AS office_name1, oc.name2 AS office_name2,
   s.name1 AS staff_name1, s.name2 AS staff_name2,
-  cs.name1 AS creator_name1, cs.name2 AS creator_name2
+  cs.name1 AS creator_name1, cs.name2 AS creator_name2,
+  st."status" AS st_status, st."departedAt" AS st_departed_at,
+  st."arrivedAt" AS st_arrived_at, st."arrivedLat" AS st_arrived_lat,
+  st."arrivedLng" AS st_arrived_lng
 `;
 
 const JOB_JOINS = Prisma.sql`
@@ -165,6 +200,8 @@ const JOB_JOINS = Prisma.sql`
   LEFT JOIN li_client oc ON oc.code = c.office_code
   LEFT JOIN mn_staff s ON s.code = j.act_staff
   LEFT JOIN mn_staff cs ON cs.code = j.create_staff
+  LEFT JOIN li_app_job_staff_status st
+    ON btrim(st."jobNumber") = btrim(j.job_number)
 `;
 
 function deriveInitials(name: string | null, nameEn: string | null): string {
@@ -474,6 +511,106 @@ export class JobsService {
   }
 
   /**
+   * 更新负责人进度（App P05「我現在過去 / 到場確認」，Web 调试也可用）。
+   * 状态存在新表 `li_app_job_staff_status`，不改旧表。
+   * 迁移规则与 backup 一致：PENDING↔EN_ROUTE↔ON_SITE，目标与当前相同视为幂等。
+   *
+   * TODO: 地理围栏（100m）暂未实现 —— 旧库 `li_client` 没有经纬度，
+   * `GEOFENCE_ENABLED` 开启时也无法校验；坐标只记录不判断。
+   * `clientTs` 为兼容字段，当前忽略。
+   */
+  async updateStaffStatus(
+    jobNumber: string,
+    input: { status: JobStaffStatus; lat?: number; lng?: number },
+    currentStaffId?: string,
+  ): Promise<JobListItem> {
+    const staffId = currentStaffId?.trim();
+    const number = jobNumber.trim();
+
+    if (!staffId) {
+      throw new SessionInvalidException();
+    }
+
+    const jobs = await this.prisma.$queryRaw<
+      { job_number: string; status: string | null }[]
+    >(Prisma.sql`
+      SELECT btrim(job_number) AS job_number, status
+      FROM li_job_order
+      WHERE btrim(job_number) = ${number}
+      LIMIT 1
+    `);
+    const job = jobs[0];
+
+    if (!job) {
+      throw new JobNotFoundException(number);
+    }
+
+    // 只有 open（旧库 `O`）的工单允许改负责人进度
+    if (job.status?.trim() !== 'O') {
+      throw new JobNotOpenException(number, job.status?.trim() ?? null);
+    }
+
+    const current = await this.prisma.appJobStaffStatus.findUnique({
+      where: { jobNumber: number },
+    });
+    const from = current?.status ?? 'PENDING';
+    const to = input.status;
+
+    if (from === to) {
+      return this.detail(number);
+    }
+
+    const now = new Date();
+    const data: {
+      staffCode: string;
+      status: string;
+      departedAt: Date | null;
+      arrivedAt: Date | null;
+      arrivedLat: number | null;
+      arrivedLng: number | null;
+    } = {
+      staffCode: staffId,
+      status: to,
+      departedAt: current?.departedAt ?? null,
+      arrivedAt: current?.arrivedAt ?? null,
+      arrivedLat: current?.arrivedLat ?? null,
+      arrivedLng: current?.arrivedLng ?? null,
+    };
+
+    switch (`${from}->${to}`) {
+      case 'PENDING->EN_ROUTE':
+        data.departedAt = now;
+        data.arrivedAt = null;
+        data.arrivedLat = null;
+        data.arrivedLng = null;
+        break;
+      case 'EN_ROUTE->ON_SITE':
+        data.arrivedAt = now;
+        data.arrivedLat = input.lat ?? null;
+        data.arrivedLng = input.lng ?? null;
+        break;
+      case 'ON_SITE->EN_ROUTE':
+        data.arrivedAt = null;
+        data.arrivedLat = null;
+        data.arrivedLng = null;
+        break;
+      case 'EN_ROUTE->PENDING':
+        data.departedAt = null;
+        break;
+      default:
+        throw new JobStateInvalidException(from, to);
+    }
+
+    await this.prisma.appJobStaffStatus.upsert({
+      where: { jobNumber: number },
+      create: { jobNumber: number, ...data },
+      update: data,
+    });
+
+    return this.detail(number);
+  }
+
+  /**
    * 修改工单状态（**仅 Web 调试端调用**，App 不得调用）。
    * `OPEN` → `O`、`CLOSED` → `C`、`FINISHED` → `F`；关闭/完成时写 `closed_by` / `closed_on`。
    */
@@ -502,6 +639,18 @@ export class JobsService {
             last_modify_by = ${staffId}
         WHERE btrim(job_number) = ${number}
       `);
+
+      // 重开时负责人进度回到 PENDING（与 backup 一致）
+      await this.prisma.appJobStaffStatus.updateMany({
+        where: { jobNumber: number },
+        data: {
+          status: 'PENDING',
+          departedAt: null,
+          arrivedAt: null,
+          arrivedLat: null,
+          arrivedLng: null,
+        },
+      });
     } else {
       await this.prisma.$executeRaw(Prisma.sql`
         UPDATE li_job_order
@@ -554,7 +703,7 @@ export class JobsService {
       jobNo,
       jobType: row.job_type?.trim() ?? null,
       status: API_STATUS[row.status?.trim() ?? ''] ?? 'UNKNOWN',
-      myStatus: row.status?.trim() === 'O' ? 'pending' : 'completed',
+      myStatus: this.myStatusOf(row),
       priority: row.urgent ? 'URGENT' : 'NORMAL',
       category: toCategory(row, now),
       shop: {
@@ -593,6 +742,21 @@ export class JobsService {
       expectedArriveAt: legacyIso(row.arr_est_time),
       createdById: row.create_staff?.trim() || null,
       createdByName: row.creator_name1?.trim() ?? null,
+      departedAt: row.st_departed_at?.toISOString() ?? null,
+      arrivedAt: row.st_arrived_at?.toISOString() ?? null,
+      arrivedLat: row.st_arrived_lat ?? null,
+      arrivedLng: row.st_arrived_lng ?? null,
     };
+  }
+
+  /** 负责人进度：已结束的工单一律 completed，其余看新表，缺省 pending */
+  private myStatusOf(row: JobRow): MyStatus {
+    const jobStatus = row.status?.trim();
+
+    if (jobStatus === 'C' || jobStatus === 'F') {
+      return 'completed';
+    }
+
+    return MY_STATUS[row.st_status?.trim() ?? 'PENDING'] ?? 'pending';
   }
 }

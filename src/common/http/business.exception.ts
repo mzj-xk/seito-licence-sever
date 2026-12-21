@@ -95,6 +95,30 @@ export class ModelNotFoundException extends BusinessException {
   }
 }
 
+/** 工单不是 open 状态，不允许改负责人进度：403 + 403102 */
+export class JobNotOpenException extends BusinessException {
+  constructor(jobNumber: string, status: string | null) {
+    super(
+      HttpStatus.FORBIDDEN,
+      ErrorCode.JOB_STATE_INVALID,
+      `Job ${jobNumber} is not open`,
+      { jobNumber, status },
+    );
+  }
+}
+
+/** 负责人进度不允许该迁移：403 + 403102 */
+export class JobStateInvalidException extends BusinessException {
+  constructor(from: string, to: string) {
+    super(
+      HttpStatus.FORBIDDEN,
+      ErrorCode.JOB_STATE_INVALID,
+      `Staff status cannot change from ${from} to ${to}`,
+      { from, to },
+    );
+  }
+}
+
 export class StaffInactiveException extends BusinessException {
   constructor(staffId: string, status: string | null) {
     super(

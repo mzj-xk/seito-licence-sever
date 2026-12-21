@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ClientNotFoundException,
   JobNotFoundException,
+  JobNotOpenException,
+  JobStateInvalidException,
   StaffNotFoundException,
 } from '../../common/http/business.exception.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -32,6 +34,11 @@ const baseRow = {
   staff_name2: null,
   creator_name1: '李小明',
   creator_name2: null,
+  st_status: null as string | null,
+  st_departed_at: null as Date | null,
+  st_arrived_at: null as Date | null,
+  st_arrived_lat: null as number | null,
+  st_arrived_lng: null as number | null,
 };
 
 function createService(rows: unknown[]) {
@@ -89,6 +96,10 @@ describe('JobsService', () => {
         maintenanceAt: null,
         createdById: '0021000',
         createdByName: '李小明',
+        departedAt: null,
+        arrivedAt: null,
+        arrivedLat: null,
+        arrivedLng: null,
       },
     ]);
   });
@@ -148,6 +159,149 @@ describe('JobsService', () => {
     await expect(service.detail('NOPE')).rejects.toBeInstanceOf(
       JobNotFoundException,
     );
+  });
+
+  describe('负责人进度（App P05）', () => {
+    function createStatusService(
+      jobRows: unknown[],
+      current: unknown,
+      detailRow: unknown,
+    ) {
+      const prisma = {
+        $queryRaw: vi.fn(),
+        appJobStaffStatus: {
+          findUnique: vi.fn().mockResolvedValue(current),
+          upsert: vi.fn().mockResolvedValue({}),
+        },
+      };
+      prisma.$queryRaw
+        .mockResolvedValueOnce(jobRows)
+        .mockResolvedValueOnce([detailRow]);
+
+      return {
+        service: new JobsService(prisma as unknown as PrismaService),
+        prisma,
+      };
+    }
+
+    it('PENDING → EN_ROUTE 写出发时间', async () => {
+      const { service, prisma } = createStatusService(
+        [{ job_number: '2505-01017', status: 'O' }],
+        null,
+        { ...baseRow, st_status: 'EN_ROUTE' },
+      );
+
+      const result = await service.updateStaffStatus(
+        '2505-01017',
+        { status: 'EN_ROUTE' },
+        '0021322',
+      );
+
+      expect(result.myStatus).toBe('enRoute');
+      const args = prisma.appJobStaffStatus.upsert.mock.calls[0]?.[0] as {
+        create: { status: string; departedAt: Date | null };
+      };
+      expect(args.create.status).toBe('EN_ROUTE');
+      expect(args.create.departedAt).toBeInstanceOf(Date);
+    });
+
+    it('EN_ROUTE → ON_SITE 写到达时间与坐标', async () => {
+      const { service, prisma } = createStatusService(
+        [{ job_number: '2505-01017', status: 'O' }],
+        {
+          status: 'EN_ROUTE',
+          departedAt: new Date('2026-12-21T07:00:00.000Z'),
+          arrivedAt: null,
+          arrivedLat: null,
+          arrivedLng: null,
+        },
+        { ...baseRow, st_status: 'ON_SITE' },
+      );
+
+      await service.updateStaffStatus(
+        '2505-01017',
+        { status: 'ON_SITE', lat: 22.2989, lng: 114.1723 },
+        '0021322',
+      );
+
+      const args = prisma.appJobStaffStatus.upsert.mock.calls[0]?.[0] as {
+        update: { arrivedAt: Date | null; arrivedLat: number | null };
+      };
+      expect(args.update.arrivedAt).toBeInstanceOf(Date);
+      expect(args.update.arrivedLat).toBe(22.2989);
+    });
+
+    it('ON_SITE → PENDING 属于非法迁移', async () => {
+      const { service } = createStatusService(
+        [{ job_number: '2505-01017', status: 'O' }],
+        {
+          status: 'ON_SITE',
+          departedAt: null,
+          arrivedAt: new Date(),
+          arrivedLat: 22.3,
+          arrivedLng: 114.1,
+        },
+        baseRow,
+      );
+
+      await expect(
+        service.updateStaffStatus('2505-01017', { status: 'PENDING' }, '0021322'),
+      ).rejects.toBeInstanceOf(JobStateInvalidException);
+    });
+
+    it('目标与当前相同视为幂等，不写库', async () => {
+      const { service, prisma } = createStatusService(
+        [{ job_number: '2505-01017', status: 'O' }],
+        {
+          status: 'EN_ROUTE',
+          departedAt: new Date(),
+          arrivedAt: null,
+          arrivedLat: null,
+          arrivedLng: null,
+        },
+        { ...baseRow, st_status: 'EN_ROUTE' },
+      );
+
+      const result = await service.updateStaffStatus(
+        '2505-01017',
+        { status: 'EN_ROUTE' },
+        '0021322',
+      );
+
+      expect(result.myStatus).toBe('enRoute');
+      expect(prisma.appJobStaffStatus.upsert).not.toHaveBeenCalled();
+    });
+
+    it('已关闭的工单不允许改负责人进度（403102）', async () => {
+      const { service } = createStatusService(
+        [{ job_number: '2505-01017', status: 'C' }],
+        null,
+        baseRow,
+      );
+
+      await expect(
+        service.updateStaffStatus('2505-01017', { status: 'EN_ROUTE' }, '0021322'),
+      ).rejects.toBeInstanceOf(JobNotOpenException);
+    });
+
+    it('非 open 工单即使目标与当前相同也拒绝', async () => {
+      const { service, prisma } = createStatusService(
+        [{ job_number: '2505-01017', status: 'F' }],
+        {
+          status: 'ON_SITE',
+          departedAt: null,
+          arrivedAt: null,
+          arrivedLat: null,
+          arrivedLng: null,
+        },
+        baseRow,
+      );
+
+      await expect(
+        service.updateStaffStatus('2505-01017', { status: 'ON_SITE' }, '0021322'),
+      ).rejects.toBeInstanceOf(JobNotOpenException);
+      expect(prisma.appJobStaffStatus.upsert).not.toHaveBeenCalled();
+    });
   });
 
   describe('写接口（Web 调试端专用）', () => {

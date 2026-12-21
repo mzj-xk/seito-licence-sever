@@ -10,12 +10,14 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
+import { assertAppOnly } from '../../common/http/app-only.js';
 import type { RequestWithTrace } from '../../common/http/request-with-trace.js';
 import {
   ChangeJobStatusDto,
   CreateJobDto,
   ReassignJobDto,
   UpdateJobDto,
+  UpdateStaffStatusDto,
 } from './dto/create-job.dto.js';
 import { ListJobsQueryDto } from './dto/list-jobs-query.dto.js';
 import { JobsService } from './jobs.service.js';
@@ -56,6 +58,17 @@ export class JobsController {
     @Req() req: RequestWithTrace,
   ): Promise<JobListItem> {
     return this.jobs.create(dto, req.staffId);
+  }
+
+  /** 更新负责人进度（**仅 App**，Web 端不允许调用） */
+  @Patch(':jobNumber/staff-status')
+  updateStaffStatus(
+    @Param('jobNumber') jobNumber: string,
+    @Body() dto: UpdateStaffStatusDto,
+    @Req() req: RequestWithTrace,
+  ): Promise<JobListItem> {
+    assertAppOnly(req);
+    return this.jobs.updateStaffStatus(jobNumber, dto, req.staffId);
   }
 
   /** 修改工单内容（**Web 调试端专用**，App 不得调用；不发 WS 事件） */

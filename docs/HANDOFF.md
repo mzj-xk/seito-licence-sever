@@ -80,7 +80,7 @@ npm run start:dev
 | 模块 | 接口 |
 |---|---|
 | 探活 | `GET /api/health`（含 `SELECT 1` 数据库检查，503 表示库不可用） |
-| 工单 | 只读：`GET /api/jobs`（当前工号 + `job_type='SC'`，状态 OPEN/CLOSED/FINISHED）、`GET /api/jobs/{jobNumber}`；写：`POST /api/jobs`、`PATCH /api/jobs/{jobNumber}`（改内容）、`PATCH /api/jobs/{jobNumber}/assignee`、`PATCH /api/jobs/{jobNumber}/status` —— **写接口仅 Web 调试端，App 不得调用，且不推任何 WS 事件** |
+| 工单 | 只读：`GET /api/jobs`（当前工号 + `job_type='SC'`，状态 OPEN/CLOSED/FINISHED）、`GET /api/jobs/{jobNumber}`；负责人进度：`PATCH /api/jobs/{jobNumber}/staff-status`（**仅 App**，Web 带 Origin 返回 403；存新表 `li_app_job_staff_status`）；写：`POST /api/jobs`、`PATCH /api/jobs/{jobNumber}`（改内容）、`PATCH /api/jobs/{jobNumber}/assignee`、`PATCH /api/jobs/{jobNumber}/status` —— **写接口仅 Web 调试端，App 不得调用，且不推任何 WS 事件** |
 | 客户/员工 | `GET /api/clients?kw=`（含连锁名与门店数）、`GET /api/clients/{clientCode}`（合约/账单名）、`GET /api/clients/{clientCode}/shops`、`GET /api/staff?kw=&limit=` |
 | 门店 | `GET /api/shops?kw=`（新建工单下拉）、`GET /api/shops/{shopCode}`（地址/联系人/保养状态/远程支援） |
 | 硬件（P07/P08） | `GET /api/shops/{shopCode}/hardware`、`GET /api/hardware/{sn}`（默认最近 5 条记录，`limit=all` 全部，`includeParts=true` 带合用零件） |

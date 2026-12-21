@@ -125,7 +125,11 @@
   "maintenanceNote": null,
   "maintenanceAt": null,
   "createdById": "0021000",
-  "createdByName": "李小明"
+  "createdByName": "李小明",
+  "departedAt": null,
+  "arrivedAt": null,
+  "arrivedLat": null,
+  "arrivedLng": null
 }
 ```
 
@@ -133,6 +137,26 @@
 
 返回单个 `JobListItem`；不存在 → `404` + `404100`。
 `GET /api/jobs/today` 已移除（会被当成 `jobNumber=today` → `404100`）。
+
+### PATCH /api/jobs/{jobNumber}/staff-status — 负责人进度（App P05）
+
+```jsonc
+{ "status": "ON_SITE", "lat": 22.2989, "lng": 114.1723 }
+```
+
+| 当前 → 目标 | 副作用 |
+| --- | --- |
+| `PENDING → EN_ROUTE` | 写 `departedAt`，清空到达字段 |
+| `EN_ROUTE → ON_SITE` | 写 `arrivedAt` + `arrivedLat/arrivedLng` |
+| `ON_SITE → EN_ROUTE` | 清空到达字段 |
+| `EN_ROUTE → PENDING` | 清空 `departedAt` |
+
+- **仅 open（`status='O'`）工单可改**：非 open → `403` + `403102`（`data: { jobNumber, status }`）
+- 目标与当前相同 → 幂等 200（仅 open）；其它组合 → `403` + `403102`；工单不存在 → `404100`
+- 状态存新表 `li_app_job_staff_status`（`prisma/app-migrations/002_job_staff_status.sql`），不改旧表
+- 返回更新后的 `JobListItem`；**不推 WS 事件**
+- **仅 App 可调用**：带 `Origin` 的浏览器请求返回 `403` + `403100`
+- `clientTs` 兼容字段，可传但忽略；地理围栏 TODO（旧库无门店坐标）
 
 ### POST /api/jobs — 新建（201，**仅 Web 调试端**）
 

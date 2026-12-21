@@ -256,8 +256,8 @@ describe('HardwareService', () => {
           problem_set_name: 'Printer Problem',
           problem_cause_name: 'Others Support',
           model_code: 'E0001',
-          model_desc1: 'ASUS 21.5\" Monitor',
-          model_desc2: 'ASUS 21.5\" 顯示器',
+          model_desc1: 'ASUS 21.5" Monitor',
+          model_desc2: 'ASUS 21.5" 顯示器',
         },
       ],
     ]);
@@ -275,8 +275,8 @@ describe('HardwareService', () => {
     expect(result.devices[0]).toEqual({
       sn: 'TESTSN001',
       modelCode: 'E0001',
-      modelNameZh: 'ASUS 21.5\" 顯示器',
-      modelNameEn: 'ASUS 21.5\" Monitor',
+      modelNameZh: 'ASUS 21.5" 顯示器',
+      modelNameEn: 'ASUS 21.5" Monitor',
       problem: 'Printing fuzzy',
       problemSet: 'Printer Problem',
       problemCause: 'Others Support',

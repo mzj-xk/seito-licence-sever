@@ -39,3 +39,19 @@ model AppSession {
   @@index([expiresAt])
   @@map("li_app_session")
 }
+
+/// 工单负责人进度（新表，只关联 li_job_order.job_number，不改旧表）
+model AppJobStaffStatus {
+  jobNumber  String    @id @db.Char(10)
+  staffCode  String    @db.Char(7)
+  /// PENDING / EN_ROUTE / ON_SITE / REPAIRING / AWAITING_SIGN / COMPLETED
+  status     String    @default("PENDING") @db.VarChar(16)
+  departedAt DateTime? @db.Timestamptz(6)
+  arrivedAt  DateTime? @db.Timestamptz(6)
+  arrivedLat Float?    @db.DoublePrecision
+  arrivedLng Float?    @db.DoublePrecision
+  updatedAt  DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([staffCode, status])
+  @@map("li_app_job_staff_status")
+}

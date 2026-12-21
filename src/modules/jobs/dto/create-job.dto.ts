@@ -3,10 +3,13 @@ import {
   IsBoolean,
   IsIn,
   IsISO8601,
+  IsNumber,
   IsOptional,
   IsString,
   Length,
   Matches,
+  Max,
+  Min,
 } from 'class-validator';
 
 /**
@@ -111,6 +114,30 @@ export class UpdateJobDto {
   @IsOptional()
   @IsISO8601()
   readonly expectedArriveAt?: string | null;
+}
+
+/** 更新负责人进度（App P05） */
+export class UpdateStaffStatusDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.toUpperCase() : value))
+  @IsIn(['PENDING', 'EN_ROUTE', 'ON_SITE'])
+  readonly status!: 'PENDING' | 'EN_ROUTE' | 'ON_SITE';
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  readonly lat?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  readonly lng?: number;
+
+  /** 真机事件时间（仅兼容字段，当前不落库） */
+  @IsOptional()
+  @IsISO8601()
+  readonly clientTs?: string;
 }
 
 /** 修改工单状态（**仅 Web 调试端**） */
