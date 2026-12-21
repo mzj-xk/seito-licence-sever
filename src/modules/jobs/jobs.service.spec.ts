@@ -54,6 +54,19 @@ function createService(rows: unknown[]) {
   };
 }
 
+function createServiceRaw(responses: unknown[][]) {
+  const queryRaw = vi.fn();
+
+  for (const response of responses) {
+    queryRaw.mockResolvedValueOnce(response);
+  }
+
+  return {
+    service: new JobsService({ $queryRaw: queryRaw } as unknown as PrismaService),
+    queryRaw,
+  };
+}
+
 describe('JobsService', () => {
   it('门店工单映射为 OPEN，并带门店/客户名', async () => {
     const { service } = createService([baseRow]);
@@ -143,6 +156,40 @@ describe('JobsService', () => {
   });
 
 
+
+  it('listAll 不按工号过滤，返回分页信息', async () => {
+    const { service } = createServiceRaw([
+      [baseRow, { ...baseRow, job_number: '2505-01018 ' }],
+      [{ count: 42 }],
+    ]);
+
+    const result = await service.listAll({ limit: 2, offset: 4 });
+
+    expect(result.total).toBe(42);
+    expect(result.limit).toBe(2);
+    expect(result.offset).toBe(4);
+    expect(result.jobs).toHaveLength(2);
+  });
+
+  it('listAll 的 limit 超过上限按 200 处理', async () => {
+    const { service } = createServiceRaw([[], [{ count: 0 }]]);
+
+    const result = await service.listAll({ limit: 999 });
+
+    expect(result.limit).toBe(200);
+  });
+
+  it('listAll 支持状态筛选', async () => {
+    const { service } = createServiceRaw([
+      [{ ...baseRow, status: 'C' }],
+      [{ count: 1 }],
+    ]);
+
+    const result = await service.listAll({ status: 'CLOSED' });
+
+    expect(result.jobs[0]?.status).toBe('CLOSED');
+    expect(result.total).toBe(1);
+  });
 
   it('detail 按 job_number 返回一条', async () => {
     const { service } = createService([baseRow]);

@@ -118,6 +118,20 @@ export interface ListJobsQuery {
   limit?: number;
 }
 
+/** 全部工单（Web 调试端专用）：不按工号/类型过滤，支持状态与分页 */
+export interface ListAllJobsQuery {
+  status?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface JobPage {
+  jobs: JobListItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 /** 新建工单入参（Web 调试端专用） */
 export interface CreateJobInput {
   /** 门店编号（`type='S'`）或客户编号（`type='C'`） */
@@ -296,6 +310,48 @@ export class JobsService {
     return {
       jobs: rows.map((row) => this.toListItem(row, now)),
       total: totals[0]?.count ?? 0,
+    };
+  }
+
+  /**
+   * 全部工单（**仅供 Web 调试端测试**）：不按工号、不按类型过滤，
+   * 支持状态筛选与 limit/offset 分页。
+   */
+  async listAll(query: ListAllJobsQuery): Promise<JobPage> {
+    const apiStatus = query.status?.trim().toUpperCase();
+    const legacyStatus = apiStatus ? LEGACY_STATUS[apiStatus] : undefined;
+    const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
+    const offset = Math.max(query.offset ?? 0, 0);
+    const conditions: Prisma.Sql[] = [];
+
+    if (legacyStatus) {
+      conditions.push(Prisma.sql`j.status = ${legacyStatus}`);
+    }
+
+    const where = conditions.length
+      ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`
+      : Prisma.sql``;
+
+    const [rows, totals] = await Promise.all([
+      this.prisma.$queryRaw<JobRow[]>(Prisma.sql`
+        SELECT ${JOB_SELECT}
+        ${JOB_JOINS}
+        ${where}
+        ORDER BY j.create_time DESC NULLS LAST
+        LIMIT ${limit} OFFSET ${offset}
+      `),
+      this.prisma.$queryRaw<{ count: number }[]>(Prisma.sql`
+        SELECT count(*)::int AS count FROM li_job_order j ${where}
+      `),
+    ]);
+
+    const now = new Date();
+
+    return {
+      jobs: rows.map((row) => this.toListItem(row, now)),
+      total: totals[0]?.count ?? 0,
+      limit,
+      offset,
     };
   }
 

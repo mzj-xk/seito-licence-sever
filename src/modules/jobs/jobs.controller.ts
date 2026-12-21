@@ -19,9 +19,12 @@ import {
   UpdateJobDto,
   UpdateStaffStatusDto,
 } from './dto/create-job.dto.js';
-import { ListJobsQueryDto } from './dto/list-jobs-query.dto.js';
+import {
+  ListAllJobsQueryDto,
+  ListJobsQueryDto,
+} from './dto/list-jobs-query.dto.js';
 import { JobsService } from './jobs.service.js';
-import type { JobListItem } from './jobs.service.js';
+import type { JobListItem, JobPage } from './jobs.service.js';
 
 /**
  * 工单接口。
@@ -42,6 +45,12 @@ export class JobsController {
     @Req() req: RequestWithTrace,
   ): Promise<{ jobs: JobListItem[]; total: number }> {
     return this.jobs.list(query, req.staffId);
+  }
+
+  /** 全部工单（**仅供 Web 调试端测试**）：不按工号过滤，支持状态与分页 */
+  @Get('all')
+  listAll(@Query() query: ListAllJobsQueryDto): Promise<JobPage> {
+    return this.jobs.listAll(query);
   }
 
   /** 工单详情（只读）：按 job_number 查 */

@@ -60,12 +60,6 @@
 
 ## 2. 探活
 
-### GET /api
-
-```json
-{ "code": 200000, "data": "Hello World!" }
-```
-
 ### GET /api/health
 
 ```json
@@ -84,9 +78,8 @@
 
 ## 3. 工单 `/jobs`
 
-> ⚠️ `POST /api/jobs`、`PATCH /api/jobs/{jobNumber}`、`PATCH /api/jobs/{jobNumber}/assignee`、
-> `PATCH /api/jobs/{jobNumber}/status` 只给 **Web 调试端** 使用，**App 端不允许调用**。
-> 这些写接口**不推送任何 WebSocket 事件**：工单变更由旧桌面系统的数据库改动驱动，后端后续从数据库层面感知。
+> 本文档只描述 App / 正式客户端使用的接口。
+> **仅 Web 调试端使用的接口（全部工单、建单/改单/改派/改状态、推送测试、数据库浏览器）不在本文档范围。**
 
 ### GET /api/jobs — 我的工单列表
 
@@ -157,73 +150,6 @@
 - 返回更新后的 `JobListItem`；**不推 WS 事件**
 - **仅 App 可调用**：带 `Origin` 的浏览器请求返回 `403` + `403100`
 - `clientTs` 兼容字段，可传但忽略；地理围栏 TODO（旧库无门店坐标）
-
-### POST /api/jobs — 新建（201，**仅 Web 调试端**）
-
-```jsonc
-{
-  "clientCode": "S20479",                    // 必填，门店（type='S'）或客户（type='C'）编号
-  "problem": "收銀機無法開機",                 // 必填，1..2000
-  "jobType": "SC",                           // 可选，两位大写，默认 SC
-  "actionType": "ON",                        // 可选，两位大写，默认 ON
-  "urgent": false,                           // 可选，默认 false
-  "expectedArriveAt": "2026-12-22T02:00:00.000Z", // 可选，ISO-8601
-  "assigneeId": "0001018",                   // 可选，默认当前登录工号
-  "contact": "陳生",                          // 可选，≤200
-  "tel": "+852 2123 4567"                    // 可选，≤20
-}
-```
-
-- 直接写 `li_job_order`，不改旧表结构
-- 工单号沿用旧系统格式 `YYMM-#####`（当月最大序号 +1，`pg_advisory_xact_lock` 串行化）
-- `create_time` / `call_time` 写香港 wall clock；`status='O'`
-- 错误：`404` + `404103`（客户/门店不存在）、`404` + `404104`（工号不存在）
-- **不发 WebSocket 事件**
-
-### PATCH /api/jobs/{jobNumber} — 修改工单内容（**仅 Web 调试端**）
-
-模仿桌面端编辑：**只传需要修改的字段**，`null` 表示清空。
-
-```jsonc
-{
-  "clientCode": "S20479",            // 可选，门店 S / 客户 C
-  "jobType": "SC",                   // 可选，两位大写
-  "actionType": "ON",                // 可选，两位大写
-  "contact": "陳生",                  // 可选，传 null 清空
-  "tel": "+852 2123 4567",           // 可选，传 null 清空
-  "problem": "新的報修內容",           // 可选，1..2000
-  "urgent": true,                    // 可选
-  "expectedArriveAt": "2026-12-23T02:00:00.000Z"  // 可选，传 null 清空
-}
-```
-
-- 更新 `li_job_order` 对应列 + `last_modify_by`，返回更新后的 `JobListItem`
-- 负责人请用 `/assignee`，状态请用 `/status`
-- 错误：`404100` 工单不存在、`404103` 客户/门店不存在
-- **不发 WebSocket 事件**
-
-### PATCH /api/jobs/{jobNumber}/assignee — 改派（**仅 Web 调试端**）
-
-```json
-{ "assigneeId": "0001234" }
-```
-
-只更新 `act_staff` / `last_modify_by`，返回更新后的 `JobListItem`。
-错误：`404100` 工单不存在、`404104` 工号不存在。**不发 WebSocket 事件。**
-
-### PATCH /api/jobs/{jobNumber}/status — 改状态（**仅 Web 调试端**）
-
-```json
-{ "status": "CLOSED" }
-```
-
-| 入参 | 旧库值 | 副作用 |
-| --- | --- | --- |
-| `OPEN` | `O` | 清空 `closed_by` / `closed_on` |
-| `CLOSED` | `C` | 写 `closed_by` / `closed_on`（HKT） |
-| `FINISHED` | `F` | 写 `closed_by` / `closed_on`（HKT） |
-
-返回更新后的 `JobListItem`；工单不存在 → `404100`。**不发 WebSocket 事件。**
 
 ## 3.1 员工 `/staff`
 
@@ -425,16 +351,9 @@ GET /api/records/SR240622
 
 ## 7. 上传
 
-### POST /api/uploads（201，multipart）
+### POST /api/uploads
 
-| 项 | 值 |
-| --- | --- |
-| 字段名 | `file` |
-| 大小 | ≤5MB（超限 → `413` + `413100`） |
-| 类型 | `image/png`、`image/jpeg`、`image/webp`、`image/gif`（其它 → `415` + `415100`） |
-| 返回 | `{ "url": "/uploads/<uuid>.png" }` |
-
-文件落在 `UPLOAD_DIR`（默认 `<repo>/uploads`），通过 `/uploads/...` 静态访问；数据库只存 URL。
+当前**未实现**：返回 `501` + `501000`。照片上传等维修填报功能恢复后再补。
 
 ## 8. 实时推送（WebSocket）
 
@@ -479,7 +398,7 @@ GET /api/records/SR240622
 
 收到后客户端应清本地 token 并回登录页；没收到时下一次 HTTP 请求也会返回 `401101` 兜底。
 
-## 8. 登录（OTP）
+## 9. 登录（OTP）
 
 员工用工号登录，验证码发到 `li_staff.email` 绑定的邮箱，验证通过签发 24h token。
 登录后的请求在 `Authorization: Bearer <token>` 里带上它；`SessionGuard` 会校验并注入 `staffId`。
@@ -559,65 +478,15 @@ Authorization: Bearer <token>
 - 删除后该 token 立即失效，同一 token 的所有标签页/连接一起掉线
 - 被顶掉（401101）或过期（401102）时不需要调用，直接清本地即可
 
-## 9. 调试：数据库浏览器 `/db`
-
-> **仅调试用**：只读，代码里只有 `SELECT`；表名必须来自 `information_schema` 的白名单。
-> 默认只在 `NODE_ENV != production` 时开启，可用 `DB_BROWSER_ENABLED=true|false` 强制开关，
-> 关闭时返回 `403` + `403100`。仍走 `SessionGuard`，需要 Bearer token。
-> 它会原样返回库内数据（含 `li_app_session` 的 token），**不要在生产库开启**。
-
-### `GET /api/db/tables`
-
-列出 `public` schema 下所有表，每张表带列定义与精确行数。
-
-- 下划线开头的内部表（如 Prisma 的 `_prisma_migrations`）不返回，也不能通过行接口访问
-
-响应 `data`：
-
-```jsonc
-{
-  "tables": [
-    {
-      "name": "li_staff",
-      "comment": "员工（现场支援工程师）", // 来自 COMMENT ON TABLE，未注释为 null
-      "rowCount": 6,
-      "columns": [
-        { "name": "staffId", "dataType": "text", "nullable": false, "primaryKey": true }
-      ]
-    }
-  ]
-}
-```
-
-### `GET /api/db/tables/{table}/rows?limit=&offset=`
-
-只读分页读取单表数据。`limit` 1..200（默认 50），`offset` ≥ 0。
-
-- 表名不在白名单 → `404` + `404000`，且不会执行任何 SQL
-- 有主键时按主键排序，分页稳定
-- 值序列化：日期 → ISO-8601、`bigint` / `Decimal` → 字符串、`jsonb` → JSON 文本、`bytea` → base64
-
-响应 `data`：
-
-```jsonc
-{
-  "table": "li_staff",
-  "columns": [ /* 同上 */ ],
-  "rows": [ { "staffId": "0001234", "name": "Zoey", "email": null } ],
-  "total": 6,
-  "limit": 50,
-  "offset": 0
-}
-```
-
 ## 10. 未实现 / 预留
 
 | 项 | 状态 |
 | --- | --- |
-| 鉴权与 401 校验 | token 校验已实现（`SessionGuard` + WS 握手）；单设备互踢、02:00 过期未实现 |
+| 鉴权与 401 校验 | token 校验、单设备互踢已实现；02:00 强制过期未实现 |
 | `/sync/snapshot`（离线快照） | 未实现 |
-| 工单删除 / 转派接口 | 未实现（事件类型已预留） |
-| 维修单 / `record.submit` 同步操作 | 未实现 |
-| 硬件维修记录、JPG / QR / 邮件交付 | 未实现 |
-| FCM 推送、`/devices/push-token` | 未实现 |
+| 工单删除 / App 侧转派 | 未实现（Web 调试端另有改派接口，不在本文档范围） |
+| 维修单 `record.submit` 提交 | 未实现（维修记录只读，见 §4.1） |
+| 照片上传 `POST /api/uploads` | 未实现（`501`） |
+| JPG / QR / 邮件交付 | 未实现 |
+| FCM 推送、`/devices/push-token` | 已实现（见 `docs/push.md`） |
 | 限流 Redis 存储 | 未实现（内存，多实例需换） |

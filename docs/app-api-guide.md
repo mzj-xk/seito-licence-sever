@@ -1403,6 +1403,7 @@ GET /api/health
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
+| GET | `/api/jobs/all` | 全部工单（不按工号过滤，支持 `status` / `limit` / `offset`） |
 | POST | `/api/jobs` | 新建工单（HTTP **201**） |
 | PATCH | `/api/jobs/{jobNumber}` | 修改工单内容（问题、联系人、预约时间等） |
 | PATCH | `/api/jobs/{jobNumber}/assignee` | 改派负责人 |
@@ -1415,7 +1416,7 @@ GET /api/health
 - 工单号沿用旧系统格式 `YYMM-#####`（当月最大序号 +1）
 - App 端调用属于越权行为：建单 / 改派 / 改状态由旧桌面系统负责
 
-App 只需要 §6.1 / §6.2 / §6.3 三个工单接口。
+App 只需要 §6.1 / §6.2 / §6.3 三个工单接口；`/api/jobs/all` 仅供 Web 调试端。
 
 ## 12. 联调 checklist
 
