@@ -17,6 +17,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { MailService } from './mail.service.js';
 import { generateOtp, hashOtp, maskEmail } from './otp.js';
 import { resolveMailLanguage } from './otp-mail.js';
+import { SessionEvents } from './session-events.js';
 
 interface StaffRow {
   code: string;
@@ -60,6 +61,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     config: ConfigService,
+    private readonly sessionEvents: SessionEvents,
   ) {
     this.otpTtlMinutes = config.get<number>('OTP_TTL_MINUTES') ?? 10;
     this.maxAttempts = config.get<number>('OTP_MAX_ATTEMPTS') ?? 5;
@@ -222,6 +224,9 @@ export class AuthService {
         data: { usedAt: now },
       }),
     ]);
+
+    // 通知该工号的旧连接：会话已被新登录顶掉
+    this.sessionEvents.revoked(staff.code);
 
     return {
       token,

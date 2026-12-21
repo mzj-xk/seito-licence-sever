@@ -14,6 +14,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuthService } from './auth.service.js';
 import type { MailService } from './mail.service.js';
 import { hashOtp } from './otp.js';
+import type { SessionEvents } from './session-events.js';
 
 interface StaffFixture {
   code: string;
@@ -52,6 +53,7 @@ function createService(overrides: { staff?: StaffFixture | null } = {}) {
     $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
   };
   const mail = { sendOtp: vi.fn().mockResolvedValue(undefined) };
+  const sessionEvents = { revoked: vi.fn() };
   const config = new ConfigService({
     OTP_TTL_MINUTES: 10,
     OTP_MAX_ATTEMPTS: 5,
@@ -64,9 +66,10 @@ function createService(overrides: { staff?: StaffFixture | null } = {}) {
     prisma as unknown as PrismaService,
     mail as unknown as MailService,
     config,
+    sessionEvents as unknown as SessionEvents,
   );
 
-  return { service, prisma, mail };
+  return { service, prisma, mail, sessionEvents };
 }
 
 describe('AuthService', () => {
@@ -138,8 +141,8 @@ describe('AuthService', () => {
     const code = '123456';
 
     function seedOtp(overrides: Partial<Record<string, unknown>> = {}) {
-      const { service, prisma } = createService();
-      prisma.appOtp.findUnique.mockResolvedValue({
+      const ctx = createService();
+      ctx.prisma.appOtp.findUnique.mockResolvedValue({
         staffCode: '0001018',
         codeHash: hashOtp(code),
         expiresAt: new Date(Date.now() + 60_000),
@@ -147,7 +150,7 @@ describe('AuthService', () => {
         usedAt: null,
         ...overrides,
       });
-      return { service, prisma };
+      return ctx;
     }
 
     it('没有验证码返回 OtpExpiredException', async () => {
@@ -205,7 +208,7 @@ describe('AuthService', () => {
     });
 
     it('force=true 时顶掉旧会话', async () => {
-      const { service, prisma } = seedOtp();
+      const { service, prisma, sessionEvents } = seedOtp();
       prisma.appSession.count.mockResolvedValue(1);
 
       await service.verifyOtp('0001018', code, true);
@@ -215,6 +218,7 @@ describe('AuthService', () => {
         data: { revokedAt: expect.any(Date) },
       });
       expect(prisma.appSession.create).toHaveBeenCalledTimes(1);
+      expect(sessionEvents.revoked).toHaveBeenCalledWith('0001018');
     });
   });
 
