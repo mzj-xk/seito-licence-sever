@@ -1,5 +1,8 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
-import { ListPartsQueryDto } from './dto/parts-query.dto.js';
+import {
+  ListModelsQueryDto,
+  ListPartsQueryDto,
+} from './dto/parts-query.dto.js';
 import { PartsService } from './parts.service.js';
 import type { ModelSummary, PartSummary } from './parts.service.js';
 
@@ -32,9 +35,9 @@ export class PartsController {
 export class ModelsController {
   constructor(private readonly parts: PartsService) {}
 
-  /** 型号列表（零件筛选下拉用） */
+  /** 型号列表（零件筛选下拉用）：支持关键词与条数 */
   @Get()
-  list(): Promise<{ models: ModelSummary[] }> {
-    return this.parts.listModels();
+  list(@Query() query: ListModelsQueryDto): Promise<{ models: ModelSummary[] }> {
+    return this.parts.listModels(query.kw, query.limit ?? 2000);
   }
 }

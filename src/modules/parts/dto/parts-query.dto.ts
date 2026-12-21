@@ -1,5 +1,6 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -34,5 +35,26 @@ export class ListPartsQueryDto {
   @IsInt()
   @Min(1)
   @Max(500)
+  readonly limit?: number;
+
+  /** true 时列表额外返回每个零件的 modelCodes（默认只返回 modelCount） */
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  readonly includeModelCodes?: boolean;
+}
+
+export class ListModelsQueryDto {
+  /** 匹配型号编号 / 中文名 / 英文名 */
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  readonly kw?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2000)
   readonly limit?: number;
 }

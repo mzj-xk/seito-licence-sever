@@ -21,7 +21,10 @@ export interface PartSummary {
   currency: string;
   iconUrl: string | null;
   status: PartStatus;
-  modelCodes: string[];
+  /** 合用型号数量（列表总是返回） */
+  modelCount: number;
+  /** 合用型号 code 列表（列表需 includeModelCodes=true，详情总是返回） */
+  modelCodes?: string[];
 }
 
 export interface ModelSummary {
@@ -36,6 +39,8 @@ export interface ListPartsQuery {
   sort?: PartSort;
   status?: PartStatus;
   limit?: number;
+  /** true 时列表额外返回每个零件的 modelCodes（体积较大） */
+  includeModelCodes?: boolean;
 }
 
 export interface PartRow {
@@ -50,6 +55,7 @@ export interface PartRow {
   max_discount: number | null;
   discontinue_date: Date | null;
   model_codes?: string[] | string | null;
+  model_count?: number | null;
 }
 
 interface ModelRow {
@@ -86,9 +92,11 @@ function toArray(value: string[] | string | null | undefined): string[] {
 
 export function toPartSummary(
   row: PartRow,
-  modelCodes?: string[],
+  options: { modelCodes?: string[]; modelCount?: number } = {},
 ): PartSummary {
   const names = toNames(row);
+  const modelCodes =
+    options.modelCodes ?? (row.model_codes !== undefined ? toArray(row.model_codes) : undefined);
 
   return {
     code: row.code.trim(),
@@ -103,7 +111,8 @@ export function toPartSummary(
     currency: 'HKD',
     iconUrl: null,
     status: row.discontinue_date ? 'DISCONTINUED' : 'ACTIVE',
-    modelCodes: modelCodes ?? toArray(row.model_codes),
+    modelCount: options.modelCount ?? modelCodes?.length ?? row.model_count ?? 0,
+    ...(modelCodes ? { modelCodes } : {}),
   };
 }
 
@@ -155,15 +164,23 @@ export class PartsService {
         ? Prisma.sql`p.code ASC`
         : Prisma.sql`p.min_stock DESC, p.code ASC`;
 
+    const modelCodesSelect = query.includeModelCodes
+      ? Prisma.sql`, (
+          SELECT array_agg(pi.model_code ORDER BY pi.model_code)
+          FROM li_part_item pi
+          WHERE pi.part_code = p.code
+        ) AS model_codes`
+      : Prisma.sql``;
+
     const [rows, totals] = await Promise.all([
       this.prisma.$queryRaw<PartRow[]>(Prisma.sql`
         SELECT p.code, p.desc1, p.desc2, p.stock, p.min_stock, p.max_stock,
                p.standard_selling_price, p.cost, p.max_discount, p.discontinue_date,
                (
-                 SELECT array_agg(pi.model_code ORDER BY pi.model_code)
-                 FROM li_part_item pi
+                 SELECT count(*)::int FROM li_part_item pi
                  WHERE pi.part_code = p.code
-               ) AS model_codes
+               ) AS model_count
+               ${modelCodesSelect}
         FROM li_part p
         WHERE ${where}
         ORDER BY ${order}
@@ -202,10 +219,9 @@ export class PartsService {
       ORDER BY model_code
     `);
 
-    return toPartSummary(
-      row,
-      modelCodes.map((item) => item.model_code.trim()),
-    );
+    const codes = modelCodes.map((item) => item.model_code.trim());
+
+    return toPartSummary(row, { modelCodes: codes, modelCount: codes.length });
   }
 
   async modelsOfPart(code: string): Promise<{ models: ModelSummary[] }> {
@@ -220,9 +236,17 @@ export class PartsService {
     return { models: rows.map(toModel) };
   }
 
-  async listModels(): Promise<{ models: ModelSummary[] }> {
+  async listModels(kw?: string, limit = 2000): Promise<{ models: ModelSummary[] }> {
+    const keyword = kw?.trim();
+    const where = keyword
+      ? Prisma.sql`WHERE code ILIKE ${`%${keyword}%`} OR desc1 ILIKE ${`%${keyword}%`} OR desc2 ILIKE ${`%${keyword}%`}`
+      : Prisma.sql``;
+
     const rows = await this.prisma.$queryRaw<ModelRow[]>(Prisma.sql`
-      SELECT code, desc1, desc2 FROM li_model ORDER BY code LIMIT 2000
+      SELECT code, desc1, desc2 FROM li_model
+      ${where}
+      ORDER BY code
+      LIMIT ${Math.min(Math.max(limit, 1), 2000)}
     `);
 
     return { models: rows.map(toModel) };

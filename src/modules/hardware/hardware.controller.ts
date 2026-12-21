@@ -18,6 +18,21 @@ import type {
   ShopSummary,
 } from './hardware.service.js';
 
+class ShopHardwareQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  readonly limit?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  readonly offset?: number;
+}
+
 class ShopRecordsQueryDto {
   /** SR 现场 / RM 遥控；不传返回全部 */
   @IsOptional()
@@ -42,10 +57,16 @@ export class ShopsController {
     return this.hardware.listShops(kw);
   }
 
-  /** 门店已登记设备 */
+  /** 门店已登记设备：可选 limit/offset 分页，total 为设备总数 */
   @Get(':shopCode/hardware')
-  listHardware(@Param('shopCode') shopCode: string): Promise<ShopHardware> {
-    return this.hardware.listShopHardware(shopCode);
+  listHardware(
+    @Param('shopCode') shopCode: string,
+    @Query() query: ShopHardwareQueryDto,
+  ): Promise<ShopHardware> {
+    return this.hardware.listShopHardware(shopCode, {
+      limit: query.limit,
+      offset: query.offset,
+    });
   }
 
   /** 门店维修记录（PRD §4.5）：默认最近 10 条，可按 SR / RM 过滤 */

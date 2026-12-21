@@ -110,6 +110,8 @@ export interface ShopHardware {
     client: ClientRef;
   };
   hardware: HardwareItem[];
+  /** 该门店设备总数（分页时用来判断是否还有更多） */
+  total: number;
 }
 
 export interface ServiceRecordItem {
@@ -516,15 +518,31 @@ export class HardwareService {
     };
   }
 
-  async listShopHardware(shopCode: string): Promise<ShopHardware> {
+  async listShopHardware(
+    shopCode: string,
+    options: { limit?: number; offset?: number } = {},
+  ): Promise<ShopHardware> {
     const shop = await this.getShop(shopCode);
+    const limit = options.limit;
+    const offset = Math.max(options.offset ?? 0, 0);
+    const page = limit
+      ? Prisma.sql`LIMIT ${limit} OFFSET ${offset}`
+      : Prisma.sql``;
 
-    const rows = await this.prisma.$queryRaw<HardwareRow[]>(Prisma.sql`
-      SELECT ${HARDWARE_SELECT}
-      ${HARDWARE_JOINS}
-      WHERE btrim(ch.client_code) = ${shop.shopCode}
-      ORDER BY i.serial_num
-    `);
+    const [rows, totals] = await Promise.all([
+      this.prisma.$queryRaw<HardwareRow[]>(Prisma.sql`
+        SELECT ${HARDWARE_SELECT}
+        ${HARDWARE_JOINS}
+        WHERE btrim(ch.client_code) = ${shop.shopCode}
+        ORDER BY i.serial_num
+        ${page}
+      `),
+      this.prisma.$queryRaw<{ count: number }[]>(Prisma.sql`
+        SELECT count(*)::int AS count
+        FROM li_client_hardware ch
+        WHERE btrim(ch.client_code) = ${shop.shopCode}
+      `),
+    ]);
 
     return {
       shop: {
@@ -533,6 +551,7 @@ export class HardwareService {
         client: shop.client,
       },
       hardware: rows.map(toHardwareItem),
+      total: totals[0]?.count ?? rows.length,
     };
   }
 
@@ -593,14 +612,20 @@ export class HardwareService {
     if (options.includeParts && item.model.code) {
       const parts = await this.prisma.$queryRaw<PartRow[]>(Prisma.sql`
         SELECT p.code, p.desc1, p.desc2, p.stock, p.min_stock, p.max_stock,
-               p.standard_selling_price, p.cost, p.max_discount, p.discontinue_date
+               p.standard_selling_price, p.cost, p.max_discount, p.discontinue_date,
+               (
+                 SELECT count(*)::int FROM li_part_item pi2
+                 WHERE pi2.part_code = p.code
+               ) AS model_count
         FROM li_part p
         JOIN li_part_item pi ON pi.part_code = p.code
         WHERE pi.model_code = ${item.model.code}
         ORDER BY p.min_stock DESC, p.code
         LIMIT 500
       `);
-      result.parts = parts.map((part) => toPartSummary(part));
+      result.parts = parts.map((part) =>
+        toPartSummary(part, { modelCount: part.model_count ?? 0 }),
+      );
     }
 
     return result;

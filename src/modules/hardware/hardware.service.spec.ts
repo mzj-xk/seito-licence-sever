@@ -146,11 +146,16 @@ describe('HardwareService', () => {
   });
 
   it('门店硬件映射型号、归属、状态与保养', async () => {
-    const { service } = createService([[shopRow], [hardwareRow]]);
+    const { service } = createService([
+      [shopRow],
+      [hardwareRow],
+      [{ count: 1 }],
+    ]);
 
     const result = await service.listShopHardware('S00982');
 
     expect(result.shop.shopCode).toBe('S00982');
+    expect(result.total).toBe(1);
     expect(result.hardware[0]).toMatchObject({
       id: 'TESTITEM01',
       sn: 'TESTSN001',

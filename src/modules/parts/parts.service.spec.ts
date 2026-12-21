@@ -14,7 +14,7 @@ const partRow = {
   cost: 900,
   max_discount: 5,
   discontinue_date: null,
-  model_codes: ['I1115', 'I1473'],
+  model_count: 2,
 };
 
 function createService(responses: unknown[][]) {
@@ -50,8 +50,21 @@ describe('PartsService', () => {
       currency: 'HKD',
       iconUrl: null,
       status: 'ACTIVE',
-      modelCodes: ['I1115', 'I1473'],
+      modelCount: 2,
     });
+    expect(result.parts[0]).not.toHaveProperty('modelCodes');
+  });
+
+  it('includeModelCodes=true 时列表返回合用型号', async () => {
+    const { service } = createService([
+      [{ ...partRow, model_codes: ['I1115', 'I1473'] }],
+      [{ count: 1 }],
+    ]);
+
+    const result = await service.list({ includeModelCodes: true });
+
+    expect(result.parts[0]?.modelCodes).toEqual(['I1115', 'I1473']);
+    expect(result.parts[0]?.modelCount).toBe(2);
   });
 
   it('停用零件状态为 DISCONTINUED', async () => {
@@ -80,7 +93,22 @@ describe('PartsService', () => {
     );
   });
 
-  it('型号列表与零件适用型号', async () => {
+  it('型号列表支持关键词与条数', async () => {
+    const { service, queryRaw } = createService([
+      [{ code: 'E0001', desc1: 'ASUS 21.5" Monitor', desc2: 'ASUS 21.5" 顯示器' }],
+    ]);
+
+    const result = await service.listModels('asus', 50);
+
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+    expect(result.models[0]).toEqual({
+      code: 'E0001',
+      nameZh: 'ASUS 21.5" 顯示器',
+      nameEn: 'ASUS 21.5" Monitor',
+    });
+  });
+
+  it('型号列表不带关键词时全量返回', async () => {
     const { service } = createService([
       [{ code: 'E0001', desc1: 'ASUS 21.5" Monitor', desc2: 'ASUS 21.5" 顯示器' }],
     ]);
