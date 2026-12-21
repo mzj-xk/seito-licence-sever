@@ -61,10 +61,15 @@
 
 ```
 POST /api/auth/otp/send     { "staffId": "0001234", "language": "zh-TW" }
-  → { emailMasked: "m***@seitopos.com", expiresAt, cooldownEndsAt }
+  → 200 { emailMasked: "m***@seitopos.com",
+          expiresAt: "2026-12-18T03:00:00.000Z",
+          cooldownEndsAt: "2026-12-18T02:50:00.000Z" }
   // language 可选：zh-CN / zh-TW / en，为空或无法识别回退 zh-TW
-  // 60s 重发冷却：冷却内再请求 → 429 + 429200（data 带 retryAfterSec / cooldownEndsAt），
-  // 已发出的码仍然有效，不会被顶掉
+  // 60s 重发冷却：冷却内再请求 → 429 + 429200，已发出的码仍然有效、不会被顶掉
+  → 429 { code: 429200, message: "...",
+          data: { retryAfterSec: 37,
+                  cooldownEndsAt: "2026-12-18T02:50:00.000Z" } }
+  // retryAfterSec = 剩余秒数；cooldownEndsAt = 冷却截止时间，前端对它倒数即可
 
 POST /api/auth/otp/verify   { "staffId": "0001234", "code": "123456" }
   → { token, expiresAt, staff: { staffId, name, nameEn, position, initials } }
