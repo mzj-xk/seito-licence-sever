@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { SessionInvalidException } from '../../common/http/business.exception.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
@@ -25,33 +26,55 @@ export type JobStatus = 'OPEN' | 'CLOSED' | 'FINISHED' | 'UNKNOWN';
 
 export type JobCategory = 'urgent' | 'booked_today' | 'normal';
 
+export interface JobStaffRef {
+  staffId: string;
+  name: string;
+  nameEn: string | null;
+  position: string | null;
+  initials: string;
+}
+
+export interface JobShopRef {
+  shopCode: string;
+  name: string;
+  address: string | null;
+  contact: string | null;
+  tel: string | null;
+}
+
+export interface JobClientRef {
+  clientCode: string;
+  name: string;
+}
+
 export interface JobListItem {
-  /** 旧库只有 job_number；jobId 与 jobNo 相同，保留两个字段兼容现有客户端 */
+  /** 旧库只有 job_number；jobId 与 jobNo 相同 */
   jobId: string;
   jobNo: string;
   jobType: string | null;
   status: JobStatus;
-  legacyStatus: string | null;
-  assigneeId: string | null;
-  assigneeName: string | null;
+  myStatus: 'pending' | 'completed';
+  priority: 'NORMAL' | 'URGENT';
+  category: JobCategory;
+  shop: JobShopRef;
+  client: JobClientRef;
+  assignee: JobStaffRef;
+  problem: string | null;
+  createdAt: string | null;
+  /** 旧库没有 updated_at；暂用 create_time */
+  updatedAt: string | null;
+  expectedArriveAt: string | null;
+  bookingStartInMin: number | null;
+  distanceHintM: number | null;
+  maintenanceType: string | null;
+  maintenanceNote: string | null;
+  maintenanceAt: string | null;
   /** 建单人（li_job_order.create_staff） */
   createdById: string | null;
   createdByName: string | null;
-  /** 门店：job 的 client_code 是 S 开头时才有 */
-  shopCode: string | null;
-  shopName: string | null;
-  clientCode: string | null;
-  clientName: string | null;
-  problem: string | null;
-  urgent: boolean;
-  expectedArriveAt: string | null;
-  callTime: string | null;
-  createdAt: string | null;
-  category: JobCategory;
 }
 
 export interface ListJobsQuery {
-  staffId?: string;
   status?: string;
   limit?: number;
 }
@@ -70,6 +93,8 @@ interface JobRow {
   create_time: Date | null;
   client_name1: string | null;
   client_name2: string | null;
+  shop_address: string | null;
+  shop_tel: string | null;
   client_type: string | null;
   office_code: string | null;
   office_name1: string | null;
@@ -88,6 +113,19 @@ function hktDateKey(date: Date): string {
 
 function toIso(value: Date | null): string | null {
   return value ? value.toISOString() : null;
+}
+
+function deriveInitials(name: string | null, nameEn: string | null): string {
+  const en = nameEn?.trim();
+
+  if (en) {
+    const parts = en.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+  }
+
+  return name?.trim()[0] ?? '';
 }
 
 function toCategory(row: JobRow, now: Date): JobCategory {
@@ -110,16 +148,19 @@ export class JobsService {
 
   /**
    * 工单列表（只读）。
-   * - 默认只返回开放单（`status='O'`）
-   * - `staffId` 过滤 `act_staff`，不传则返回全部
-   * - 「今日 Call」不按日期过滤（用户确认：status=O + 当前工号）
+   * - 只返回当前登录工号的单（`act_staff` = token 里的 staffId）
+   * - 默认开放单（`status='O'`），不按日期过滤
    * - `li_client.status` 含义未知（N/C/U），暂不过滤，全部门店都返回
    */
   async list(
     query: ListJobsQuery,
     currentStaffId?: string,
-  ): Promise<{ jobs: JobListItem[] }> {
-    const staffId = query.staffId?.trim() || currentStaffId || null;
+  ): Promise<{ jobs: JobListItem[]; total: number }> {
+    const staffId = currentStaffId?.trim();
+
+    if (!staffId) {
+      throw new SessionInvalidException();
+    }
     const apiStatus = query.status?.trim().toUpperCase() || 'OPEN';
     const legacyStatus = LEGACY_STATUS[apiStatus] ?? 'O';
     const limit = Math.min(Math.max(query.limit ?? 100, 1), 200);
@@ -128,17 +169,16 @@ export class JobsService {
     const conditions: Prisma.Sql[] = [
       Prisma.sql`j.status = ${legacyStatus}`,
       Prisma.sql`j.job_type = 'SC'`,
+      Prisma.sql`btrim(j.act_staff) = ${staffId}`,
     ];
 
-    if (staffId) {
-      conditions.push(Prisma.sql`btrim(j.act_staff) = ${staffId}`);
-    }
-
-    const rows = await this.prisma.$queryRaw<JobRow[]>(Prisma.sql`
+    const [rows, totals] = await Promise.all([
+      this.prisma.$queryRaw<JobRow[]>(Prisma.sql`
       SELECT
         j.job_number, j.job_type, j.status, j.act_staff, j.create_staff, j.client_code,
         j.problem, j.urgent, j.arr_est_time, j.call_time, j.create_time,
         c.name1 AS client_name1, c.name2 AS client_name2,
+        c.address1 AS shop_address, c.tel AS shop_tel,
         c.type AS client_type, c.office_code,
         oc.name1 AS office_name1, oc.name2 AS office_name2,
         s.name1 AS staff_name1, s.name2 AS staff_name2,
@@ -151,24 +191,22 @@ export class JobsService {
       WHERE ${Prisma.join(conditions, ' AND ')}
       ORDER BY j.create_time DESC NULLS LAST
       LIMIT ${limit}
-    `);
+    `),
+      this.prisma.$queryRaw<{ count: number }[]>(Prisma.sql`
+        SELECT count(*)::int AS count
+        FROM li_job_order j
+        WHERE ${Prisma.join(conditions, ' AND ')}
+      `),
+    ]);
 
     const now = new Date();
 
-    return { jobs: rows.map((row) => this.toListItem(row, now)) };
+    return {
+      jobs: rows.map((row) => this.toListItem(row, now)),
+      total: totals[0]?.count ?? 0,
+    };
   }
 
-  /** 今日 Call：status=O + act_staff=当前工号（用户确认的口径） */
-  async today(
-    staffId: string | undefined,
-    currentStaffId: string | undefined,
-    limit?: number,
-  ): Promise<{ jobs: JobListItem[] }> {
-    return this.list(
-      { staffId: staffId ?? currentStaffId, status: 'OPEN', limit },
-      currentStaffId,
-    );
-  }
 
   private toListItem(row: JobRow, now: Date): JobListItem {
     const jobNo = row.job_number.trim();
@@ -179,27 +217,45 @@ export class JobsService {
       jobNo,
       jobType: row.job_type?.trim() ?? null,
       status: API_STATUS[row.status?.trim() ?? ''] ?? 'UNKNOWN',
-      legacyStatus: row.status?.trim() ?? null,
-      assigneeId: row.act_staff?.trim() || null,
-      assigneeName: row.staff_name1?.trim() ?? null,
+      myStatus: row.status?.trim() === 'O' ? 'pending' : 'completed',
+      priority: row.urgent ? 'URGENT' : 'NORMAL',
+      category: toCategory(row, now),
+      shop: {
+        shopCode: isShop ? (row.client_code?.trim() ?? '') : '',
+        name: isShop
+          ? (row.client_name1?.trim() ?? '')
+          : (row.office_name1?.trim() ?? row.client_name1?.trim() ?? ''),
+        address: row.shop_address?.trim() || null,
+        contact: null,
+        tel: row.shop_tel?.trim() || null,
+      },
+      client: {
+        clientCode: isShop
+          ? (row.office_code?.trim() ?? '')
+          : (row.client_code?.trim() ?? ''),
+        name: isShop
+          ? (row.office_name1?.trim() ?? '')
+          : (row.client_name1?.trim() ?? ''),
+      },
+      assignee: {
+        staffId: row.act_staff?.trim() ?? '',
+        name: row.staff_name1?.trim() ?? '',
+        nameEn: row.staff_name2?.trim() || null,
+        position: null,
+        initials: deriveInitials(row.staff_name1, row.staff_name2),
+      },
+      // 旧库没有 updated_at；先用 create_time 兜底
+      updatedAt: toIso(row.create_time),
+      bookingStartInMin: null,
+      distanceHintM: null,
+      maintenanceType: null,
+      maintenanceNote: null,
+      maintenanceAt: null,
+      problem: row.problem?.trim() ?? null,
+      createdAt: toIso(row.create_time),
+      expectedArriveAt: toIso(row.arr_est_time),
       createdById: row.create_staff?.trim() || null,
       createdByName: row.creator_name1?.trim() ?? null,
-      shopCode: isShop ? (row.client_code?.trim() ?? null) : null,
-      shopName: isShop
-        ? (row.client_name1?.trim() ?? null)
-        : (row.office_name1?.trim() ?? null),
-      clientCode: isShop
-        ? (row.office_code?.trim() ?? null)
-        : (row.client_code?.trim() ?? null),
-      clientName: isShop
-        ? (row.office_name1?.trim() ?? null)
-        : (row.client_name1?.trim() ?? null),
-      problem: row.problem?.trim() ?? null,
-      urgent: row.urgent === true,
-      expectedArriveAt: toIso(row.arr_est_time),
-      callTime: toIso(row.call_time),
-      createdAt: toIso(row.create_time),
-      category: toCategory(row, now),
     };
   }
 }
