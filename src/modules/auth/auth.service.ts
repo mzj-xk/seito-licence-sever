@@ -16,6 +16,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { MailService } from './mail.service.js';
 import { generateOtp, hashOtp, maskEmail } from './otp.js';
+import { resolveMailLanguage } from './otp-mail.js';
 
 interface StaffRow {
   code: string;
@@ -69,7 +70,7 @@ export class AuthService {
     );
   }
 
-  async sendOtp(staffIdRaw: string): Promise<SendOtpResult> {
+  async sendOtp(staffIdRaw: string, language?: string): Promise<SendOtpResult> {
     const staffId = staffIdRaw.trim();
     const staff = await this.findStaff(staffId);
 
@@ -127,7 +128,12 @@ export class AuthService {
     });
 
     try {
-      await this.mail.sendOtp(email, code, this.otpTtlMinutes);
+      await this.mail.sendOtp(
+        email,
+        code,
+        this.otpTtlMinutes,
+        resolveMailLanguage(language),
+      );
     } catch (error) {
       await this.prisma.appOtp.deleteMany({ where: { staffCode: staff.code } });
       throw new MailSendFailedException(error);

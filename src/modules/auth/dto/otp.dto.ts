@@ -5,6 +5,12 @@ export class SendOtpDto {
   @IsString()
   @Length(1, 32)
   readonly staffId!: string;
+
+  /** 客户端语言（Web 会带），用于以后邮件本地化；当前忽略 */
+  @IsOptional()
+  @IsString()
+  @Length(1, 16)
+  readonly language?: string;
 }
 
 export class VerifyOtpDto {

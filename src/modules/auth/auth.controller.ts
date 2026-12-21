@@ -27,7 +27,7 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   sendOtp(@Body() dto: SendOtpDto): Promise<SendOtpResult> {
-    return this.auth.sendOtp(dto.staffId);
+    return this.auth.sendOtp(dto.staffId, dto.language);
   }
 
   @Public()
