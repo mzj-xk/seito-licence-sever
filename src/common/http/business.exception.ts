@@ -85,6 +85,17 @@ export class ModelNotFoundException extends BusinessException {
   }
 }
 
+export class StaffInactiveException extends BusinessException {
+  constructor(staffId: string, status: string | null) {
+    super(
+      HttpStatus.FORBIDDEN,
+      ErrorCode.STAFF_INACTIVE,
+      `Staff ${staffId} is not active`,
+      { staffId, status },
+    );
+  }
+}
+
 export class StaffEmailMissingException extends BusinessException {
   constructor(staffId: string) {
     super(

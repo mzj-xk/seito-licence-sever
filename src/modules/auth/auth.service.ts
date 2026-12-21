@@ -1,0 +1,276 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { randomBytes } from 'node:crypto';
+import {
+  MailSendFailedException,
+  OtpAttemptsExceededException,
+  OtpExpiredException,
+  OtpInvalidException,
+  OtpSendCooldownException,
+  SessionActiveException,
+  SessionInvalidException,
+  StaffEmailMissingException,
+  StaffInactiveException,
+  StaffNotFoundException,
+} from '../../common/http/business.exception.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { MailService } from './mail.service.js';
+import { generateOtp, hashOtp, maskEmail } from './otp.js';
+
+interface StaffRow {
+  code: string;
+  name1: string | null;
+  name2: string | null;
+  email: string | null;
+  status: string | null;
+}
+
+export interface LoginStaff {
+  staffId: string;
+  name: string;
+  nameEn: string | null;
+  position: string | null;
+  initials: string;
+}
+
+export interface LoginResult {
+  token: string;
+  expiresAt: string;
+  staff: LoginStaff;
+}
+
+export interface SendOtpResult {
+  emailMasked: string;
+  expiresAt: string;
+}
+
+@Injectable()
+export class AuthService {
+  private readonly otpTtlMinutes: number;
+  private readonly maxAttempts: number;
+  private readonly cooldownSec: number;
+  private readonly sessionTtlHours: number;
+  private readonly activeStatuses: Set<string>;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+    config: ConfigService,
+  ) {
+    this.otpTtlMinutes = config.get<number>('OTP_TTL_MINUTES') ?? 10;
+    this.maxAttempts = config.get<number>('OTP_MAX_ATTEMPTS') ?? 5;
+    this.cooldownSec = config.get<number>('OTP_RESEND_COOLDOWN_SEC') ?? 60;
+    this.sessionTtlHours = config.get<number>('SESSION_TTL_HOURS') ?? 24;
+    this.activeStatuses = new Set(
+      (config.get<string>('AUTH_ACTIVE_STAFF_STATUSES') ?? 'R,N')
+        .split(',')
+        .map((value) => value.trim().toUpperCase())
+        .filter(Boolean),
+    );
+  }
+
+  async sendOtp(staffIdRaw: string): Promise<SendOtpResult> {
+    const staffId = staffIdRaw.trim();
+    const staff = await this.findStaff(staffId);
+
+    if (!staff) {
+      throw new StaffNotFoundException(staffId);
+    }
+
+    this.assertActive(staff);
+
+    const email = staff.email?.trim();
+
+    if (!email) {
+      throw new StaffEmailMissingException(staffId);
+    }
+
+    const now = new Date();
+    const existing = await this.prisma.appOtp.findUnique({
+      where: { staffCode: staff.code },
+    });
+
+    if (existing) {
+      const elapsedMs = now.getTime() - existing.sentAt.getTime();
+      const cooldownMs = this.cooldownSec * 1000;
+
+      if (elapsedMs < cooldownMs) {
+        const retryAfterSec = Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000));
+        throw new OtpSendCooldownException(
+          retryAfterSec,
+          new Date(existing.sentAt.getTime() + cooldownMs),
+        );
+      }
+    }
+
+    const code = generateOtp();
+    const expiresAt = new Date(now.getTime() + this.otpTtlMinutes * 60_000);
+    const codeHash = hashOtp(code);
+
+    await this.prisma.appOtp.upsert({
+      where: { staffCode: staff.code },
+      create: {
+        staffCode: staff.code,
+        codeHash,
+        expiresAt,
+        attempts: 0,
+        usedAt: null,
+        sentAt: now,
+      },
+      update: {
+        codeHash,
+        expiresAt,
+        attempts: 0,
+        usedAt: null,
+        sentAt: now,
+      },
+    });
+
+    try {
+      await this.mail.sendOtp(email, code, this.otpTtlMinutes);
+    } catch (error) {
+      await this.prisma.appOtp.deleteMany({ where: { staffCode: staff.code } });
+      throw new MailSendFailedException(error);
+    }
+
+    return { emailMasked: maskEmail(email), expiresAt: expiresAt.toISOString() };
+  }
+
+  async verifyOtp(
+    staffIdRaw: string,
+    code: string,
+    force = false,
+    meta: { userAgent?: string; ip?: string } = {},
+  ): Promise<LoginResult> {
+    const staffId = staffIdRaw.trim();
+    const staff = await this.findStaff(staffId);
+
+    if (!staff) {
+      throw new StaffNotFoundException(staffId);
+    }
+
+    this.assertActive(staff);
+
+    const now = new Date();
+    const otp = await this.prisma.appOtp.findUnique({
+      where: { staffCode: staff.code },
+    });
+
+    if (!otp || otp.usedAt !== null || otp.expiresAt.getTime() <= now.getTime()) {
+      throw new OtpExpiredException();
+    }
+
+    if (otp.attempts >= this.maxAttempts) {
+      throw new OtpAttemptsExceededException();
+    }
+
+    if (otp.codeHash !== hashOtp(code)) {
+      const attempts = otp.attempts + 1;
+
+      await this.prisma.appOtp.update({
+        where: { staffCode: staff.code },
+        data: { attempts },
+      });
+
+      throw new OtpInvalidException(this.maxAttempts - attempts);
+    }
+
+    if (!force) {
+      const active = await this.prisma.appSession.count({
+        where: {
+          staffCode: staff.code,
+          revokedAt: null,
+          expiresAt: { gt: now },
+        },
+      });
+
+      if (active > 0) {
+        throw new SessionActiveException(staffId);
+      }
+    }
+
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(
+      now.getTime() + this.sessionTtlHours * 3_600_000,
+    );
+
+    await this.prisma.$transaction([
+      this.prisma.appSession.updateMany({
+        where: { staffCode: staff.code, revokedAt: null },
+        data: { revokedAt: now },
+      }),
+      this.prisma.appSession.create({
+        data: {
+          token,
+          staffCode: staff.code,
+          expiresAt,
+          userAgent: meta.userAgent?.slice(0, 255),
+          ip: meta.ip?.slice(0, 64),
+        },
+      }),
+      this.prisma.appOtp.update({
+        where: { staffCode: staff.code },
+        data: { usedAt: now },
+      }),
+    ]);
+
+    return {
+      token,
+      expiresAt: expiresAt.toISOString(),
+      staff: this.toLoginStaff(staff),
+    };
+  }
+
+  async logout(token: string | null): Promise<void> {
+    if (!token) {
+      throw new SessionInvalidException();
+    }
+
+    await this.prisma.appSession.deleteMany({ where: { token } });
+  }
+
+  private async findStaff(staffId: string): Promise<StaffRow | null> {
+    const rows = await this.prisma.$queryRaw<StaffRow[]>`
+      SELECT btrim(code) AS code, name1, name2, email, status
+      FROM mn_staff
+      WHERE btrim(code) = ${staffId}
+      LIMIT 1
+    `;
+
+    return rows[0] ?? null;
+  }
+
+  private assertActive(staff: StaffRow): void {
+    const status = staff.status?.trim().toUpperCase() ?? '';
+
+    if (!this.activeStatuses.has(status)) {
+      throw new StaffInactiveException(staff.code, staff.status);
+    }
+  }
+
+  private toLoginStaff(staff: StaffRow): LoginStaff {
+    const name = staff.name1?.trim() ?? '';
+    const nameEn = staff.name2?.trim() || null;
+
+    return {
+      staffId: staff.code.trim(),
+      name,
+      nameEn,
+      position: null,
+      initials: deriveInitials(name, nameEn),
+    };
+  }
+}
+
+/** 旧表没有 initials：英文名取首字母，中文名取首字 */
+function deriveInitials(name: string, nameEn: string | null): string {
+  if (nameEn) {
+    const parts = nameEn.split(/\s+/).filter(Boolean);
+
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+  }
+
+  return name[0] ?? '';
+}

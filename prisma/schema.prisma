@@ -11,3 +11,31 @@ datasource db {
 
 // 旧库（seitoLicence）的表由旧软件/供应商拥有，不纳入 Prisma。
 // 新功能表统一 li_app_ 前缀，后续在这里追加 model。
+
+/// 登录验证码（新表，只引用 mn_staff.code，不改旧表）
+model AppOtp {
+  staffCode String    @id @db.Char(7)
+  codeHash  String    @db.Char(64)
+  expiresAt DateTime  @db.Timestamptz(6)
+  attempts  Int       @default(0) @db.SmallInt
+  usedAt    DateTime? @db.Timestamptz(6)
+  sentAt    DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@map("li_app_otp")
+}
+
+/// 登录会话（新表，只引用 mn_staff.code，不改旧表）
+model AppSession {
+  token      String    @id @db.VarChar(64)
+  staffCode  String    @db.Char(7)
+  expiresAt  DateTime  @db.Timestamptz(6)
+  revokedAt  DateTime? @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+  lastSeenAt DateTime? @db.Timestamptz(6)
+  userAgent  String?   @db.VarChar(255)
+  ip         String?   @db.VarChar(64)
+
+  @@index([staffCode, revokedAt])
+  @@index([expiresAt])
+  @@map("li_app_session")
+}

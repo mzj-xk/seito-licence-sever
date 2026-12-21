@@ -15,6 +15,8 @@ export const ErrorCode = {
   FORBIDDEN: 403100,
   GEOFENCE_REJECT: 403101,
   JOB_STATE_INVALID: 403102,
+  /** 员工状态不允许登录（离职/停职/黑名单） */
+  STAFF_INACTIVE: 403103,
 
   NOT_FOUND: 404000,
   JOB_NOT_FOUND: 404100,

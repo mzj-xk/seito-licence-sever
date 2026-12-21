@@ -4,7 +4,12 @@ import { ErrorCode } from './error-codes.js';
 import type { RequestWithTrace } from './request-with-trace.js';
 
 /** 旧库迁移期间唯一放行的接口：健康检查 */
-const ENABLED_PATHS = new Set(['/api/health']);
+const ENABLED_PATHS = new Set([
+  '/api/health',
+  '/api/auth/otp/send',
+  '/api/auth/otp/verify',
+  '/api/auth/logout',
+]);
 
 /** 静态资源不是业务接口，调试时继续放行 */
 const STATIC_PREFIXES = ['/uploads/', '/static/'];

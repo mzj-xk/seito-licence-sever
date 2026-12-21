@@ -55,15 +55,15 @@ describe('Legacy mode (e2e)', () => {
     expect(res.body.traceId).toBeTruthy();
   });
 
-  it('登录/登出也返回 501', async () => {
-    await request(app.getHttpServer())
+  it('登录/登出已放行，不再 501', async () => {
+    const send = await request(app.getHttpServer())
       .post('/api/auth/otp/send')
-      .send({ staffId: '0001018' })
-      .expect(501);
+      .send({ staffId: '0001018' });
 
-    await request(app.getHttpServer())
-      .post('/api/auth/logout')
-      .expect(501);
+    expect(send.status).not.toBe(501);
+
+    const logout = await request(app.getHttpServer()).post('/api/auth/logout');
+    expect(logout.status).toBe(401);
   });
 
   it('未知路由同样 501', async () => {

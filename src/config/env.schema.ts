@@ -16,6 +16,11 @@ export const EnvSchema = z.object({
   RATE_LIMIT_TTL_MS: z.coerce.number().int().positive().default(60_000),
   RATE_LIMIT_LIMIT: z.coerce.number().int().positive().default(120),
   /** 邮件发送（AWS SES SMTP）；不配则 MailService 处于禁用态 */
+  /** false 时只把验证码打到日志，不真的发邮件（本地开发用） */
+  MAIL_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
   MAIL_HOST: z.string().min(1).optional(),
   MAIL_PORT: z.coerce.number().int().positive().max(65535).default(587),
   /** 465 用 true（TLS 包装），587/25/2587 用 false（STARTTLS） */
@@ -36,6 +41,8 @@ export const EnvSchema = z.object({
    * 是否强制校验登录 token。默认 false：只记录日志、不拦截，
    * 等 App 端带上 token 后再切 true（灰度顺序见 docs/HANDOFF.md）。
    */
+  /** 允许登录的员工状态，逗号分隔；旧库 mn_staff.status 的取值 */
+  AUTH_ACTIVE_STAFF_STATUSES: z.string().default('R,N'),
   AUTH_ENFORCE: z
     .enum(['true', 'false'])
     .default('false')
