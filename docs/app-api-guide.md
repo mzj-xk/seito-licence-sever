@@ -1,24 +1,8 @@
 # App 端 API 交接文档
 
-> 面向 App（Flutter）开发同事。本文只列**当前后端真实可用**的接口，所有示例都是本机实测返回。
-> 后端正在从新库迁回旧 POS 库，**未恢复的接口统一返回 `501` + `501000`**，不要依赖。
+> 面向 App（Flutter）开发的接口说明。本文是 App 的唯一接口依据，所有示例均为真实返回。
+> 尚未实现的接口统一返回 `501` + `501000`（见 §11），不要依赖。
 > 最后更新：2026-12-21。
-
-## 0. 先看这里：和旧文档的差异
-
-| 旧文档 | 现在 | 说明 |
-| --- | --- | --- |
-| `GET /api/jobs/today?staffId=xxx` | `GET /api/jobs` | 路径改了；`staffId` **不再从 query 传**，服务端用 token 里的工号；传 `staffId` 会报 `400100` |
-| `PATCH /api/jobs/{id}/staff-status` | 已恢复：`PATCH /api/jobs/{jobNumber}/staff-status` | App P05「我現在過去 / 到場確認」，见 §6.4；**仅 App，Web 调用 403** |
-| `PATCH /api/jobs/{id}/status` | 未开放 | 完工暂无写接口 |
-| `GET /api/hardware/by-sn/{sn}` | `GET /api/hardware/{sn}` | 路径改了；默认返回最近 **5** 条维修记录，`limit=all` 返回全部 |
-| `GET /api/models/{modelCode}/parts` | 已删除 | 用 `GET /api/parts?modelCode=xxx` 代替（旧路径现在返回 `501`） |
-| `POST /api/uploads` | 未开放 | 照片上传返回 `501` |
-| WS `job.created` / `job.updated` / … | 不再推送 | 目前只推 `session.revoked` |
-| `GET /api/staff` | 已开放（只读） | 员工目录，`kw` / `limit` 可选 |
-| `POST /api/jobs`、`PATCH /api/jobs/{jobNumber}`、`PATCH /api/jobs/{jobNumber}/assignee`、`PATCH /api/jobs/{jobNumber}/status` | 已实现，但**仅 Web 调试端** | **App 不得调用**；也不推送任何 WebSocket 事件 |
-
-错误码沿用原来的编号（`401100` / `404101` / `409200` …），新增 `501000`（迁移期未实现）。
 
 ## 1. 接口总览
 
@@ -30,6 +14,7 @@
 | POST | `/api/auth/logout` | 主动登出 | 需要 |
 | GET | `/api/jobs` | 我的开放工单列表 | 需要 |
 | GET | `/api/jobs/{jobNumber}` | 工单详情 | 需要 |
+| PATCH | `/api/jobs/{jobNumber}/staff-status` | 更新负责人进度（我現在過去 / 到場確認） | 需要（仅 App） |
 | GET | `/api/shops` | 门店列表（建单/选择用） | 需要 |
 | GET | `/api/shops/{shopCode}` | 门店资料 | 需要 |
 | GET | `/api/shops/{shopCode}/hardware` | 门店已登记设备（P07） | 需要 |
@@ -139,7 +124,7 @@ Authorization: Bearer <token>
 | `429200` | 429 | 验证码重发冷却中（60s） | `data` 带 `retryAfterSec` / `cooldownEndsAt`，按钮倒计时 |
 | `500100` | 500 / 503 | 服务端错误 / 数据库不可用 | 稍后重试 |
 | `500101` | 500 | 验证码邮件发送失败 | 稍后重试 |
-| `501000` | 501 | 迁移期未实现的接口 | 不要调用 |
+| `501000` | 501 | 尚未实现的接口 | 不要调用 |
 
 > 验证码相关错误（`401103`–`401105`）HTTP 是 **400**，不是 401 —— 不要当成掉线去清会话。
 
@@ -159,7 +144,7 @@ Authorization: Bearer <token>
 { "code": 401100, "message": "Missing or invalid session token", "data": null,
   "traceId": "ee17e8f5-…", "timestamp": "2026-12-21T06:43:44.214Z" }
 
-// 迁移期未实现
+// 尚未实现的接口
 { "code": 501000, "message": "Not implemented during legacy DB migration", "data": null,
   "traceId": "0f6ff6bf-…", "timestamp": "2026-12-21T06:43:44.253Z" }
 ```
@@ -252,7 +237,7 @@ Content-Type: application/json
 
 - token 有效期 **24 小时**，存在数据库（`li_app_session`），服务端重启不会掉线
 - `initials`：英文名取首字母缩写，中文名取首字
-- `position` 旧库无对应字段，固定 `null`
+- `position` 暂无数据源，固定 `null`
 
 ### 4.3 单设备登录（互踢）
 
@@ -343,13 +328,12 @@ socket.emit('ping', (ack) => { /* ack = { event: 'pong', data: { pong: true, tim
 - **不需要**靠它保活：Socket.IO / engine.io 自带 `pingInterval` / `pingTimeout` 心跳，断线检测与重连由客户端库处理
 - 不实现也不影响任何功能
 
-### 5.3 当前**不再推送**的事件
+### 5.3 不会推送的事件
 
 `job.created` / `job.updated` / `job.cancelled` / `job.completed` / `job.reopened` / `job.reassigned` / `job.deleted`
-迁移期间工单只读，没有写接口，也就没有这些事件。App 现在**只能靠下拉刷新 / 定时轮询** `GET /api/jobs`。
-后续恢复写接口时会重新接上，届时事件结构仍按 CloudEvents 1.0（只有结构化数据，无文案、无客户 PII）。
+这些工单事件**当前不会推送**。工单变更请用下拉刷新或定时轮询 `GET /api/jobs`。
 
-## 6. 工单（只读）
+## 6. 工单
 
 ### 6.1 我的工单列表
 
@@ -359,7 +343,7 @@ GET /api/jobs?status=OPEN&limit=100
 
 | 参数 | 可选值 | 默认 | 说明 |
 | --- | --- | --- | --- |
-| `status` | `OPEN` / `CLOSED` / `FINISHED` | `OPEN` | 对应旧库 `O` / `C` / `F` |
+| `status` | `OPEN` / `CLOSED` / `FINISHED` | `OPEN` | 工单业务状态 |
 | `limit` | 1–200 | 100 | 返回条数上限 |
 
 筛选口径：`status` 匹配 ∧ `job_type='SC'`（现场支援）∧ `act_staff = token 里的工号`。
@@ -404,7 +388,11 @@ GET /api/jobs?status=OPEN&limit=100
         "maintenanceNote": null,
         "maintenanceAt": null,
         "createdById": "0001018",
-        "createdByName": "Mike"
+        "createdByName": "Mike",
+        "departedAt": null,
+        "arrivedAt": null,
+        "arrivedLat": null,
+        "arrivedLng": null
       }
     ],
     "total": 1
@@ -418,23 +406,23 @@ GET /api/jobs?status=OPEN&limit=100
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `jobId` / `jobNo` | string | 旧库只有 `job_number`，两者**相同**，用 `jobNo` 展示即可 |
-| `jobType` | string \| null | 旧库 `job_type`，现场单目前是 `SC` |
+| `jobId` / `jobNo` | string | 两者**相同**，展示与传参统一用 `jobNo` |
+| `jobType` | string \| null | 现场单目前是 `SC` |
 | `status` | `OPEN` \| `CLOSED` \| `FINISHED` \| `UNKNOWN` | 工单业务状态 |
-| `myStatus` | `pending` \| `enRoute` \| `onSite` \| `repairing` \| `awaitingSign` \| `completed` | 负责人进度（§6.4 写入）；工单已结束一律 `completed` |
+| `myStatus` | `pending` \| `enRoute` \| `onSite` \| `repairing` \| `awaitingSign` \| `completed` | 负责人进度（§6.3 写入）；工单已结束一律 `completed` |
 | `priority` | `NORMAL` \| `URGENT` | 来自 `li_job_order.urgent` |
 | `category` | `urgent` \| `booked_today` \| `normal` | 服务端算好，可直接映射颜色 |
-| `shop.shopCode` | string | 当工单挂在**客户**而非门店时为空字符串（旧库 `li_client.type != 'S'`），此时 `shop.name` 回退为客户名 |
+| `shop.shopCode` | string | 当工单挂在**客户**而非门店时为空字符串，此时 `shop.name` 回退为客户名 |
 | `shop.contact` / `tel` | string \| null | 取工单 `contact`、`tel`，`tel` 缺失时回退门店电话 |
-| `assignee.position` | null | 旧库无职位字段 |
+| `assignee.position` | null | 暂无职位数据 |
 | `createdAt` | ISO \| null | `li_job_order.create_time` |
-| `updatedAt` | ISO \| null | 旧库无 `updated_at`，**暂时等于 `create_time`** |
+| `updatedAt` | ISO \| null | 暂无独立更新时间，**暂时等于 `createdAt`** |
 | `expectedArriveAt` | ISO \| null | 预约到场时间 `arr_est_time` |
 | `bookingStartInMin` | int \| null | 距预约时间 **1–60 分钟**时才给值，其余 `null` |
-| `distanceHintM` / `maintenance*` | null | 预留字段，旧库未映射 |
+| `distanceHintM` / `maintenance*` | null | 预留字段，暂未映射 |
 | `createdById` / `createdByName` | string \| null | 建单人 |
-| `departedAt` | ISO \| null | 出发时间（§6.4 写入） |
-| `arrivedAt` | ISO \| null | 到场时间（§6.4 写入） |
+| `departedAt` | ISO \| null | 出发时间（§6.3 写入） |
+| `arrivedAt` | ISO \| null | 到场时间（§6.3 写入） |
 | `arrivedLat` / `arrivedLng` | number \| null | 到场坐标（App 传了才有） |
 
 `category` 规则：
@@ -445,7 +433,7 @@ booked_today → arr_est_time 落在今天（HKT）
 normal       → 其他
 ```
 
-> `no_ma` / `booked_future` 目前**不会出现**（旧库保养状态尚未映射），App 按「未知分类」兜底即可。
+> `no_ma` / `booked_future` 目前**不会出现**（保养状态尚未映射），App 按「未知分类」兜底即可。
 
 ### 6.2 工单详情
 
@@ -480,7 +468,11 @@ GET /api/jobs/2505-01017
     "maintenanceNote": null,
     "maintenanceAt": null,
     "createdById": "0001018",
-    "createdByName": "Mike"
+    "createdByName": "Mike",
+    "departedAt": null,
+    "arrivedAt": null,
+    "arrivedLat": null,
+    "arrivedLng": null
   },
   "traceId": "e033cadf-…",
   "timestamp": "2026-12-21T06:43:26.713Z"
@@ -493,29 +485,7 @@ GET /api/jobs/2505-01017
 { "code": 404100, "message": "Job NOPE-000 not found", "data": null, … }
 ```
 
-> 注意：`GET /api/jobs/today` 已不存在，会被当成 `jobNumber=today` 返回 `404100`。
-
-### 6.3 Web 调试专用写接口（App 禁止调用）
-
-下面三个接口已经实现，但**只允许 Web 调试端调用，App 端不得调用**：
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| POST | `/api/jobs` | 新建工单（HTTP **201**） |
-| PATCH | `/api/jobs/{jobNumber}` | 修改工单内容（问题、联系人、预约时间等） |
-| PATCH | `/api/jobs/{jobNumber}/assignee` | 改派负责人 |
-| PATCH | `/api/jobs/{jobNumber}/status` | 修改状态（`OPEN` / `CLOSED` / `FINISHED`） |
-
-共同约束：
-
-- **不会推送任何 WebSocket 事件**（`job.created` / `job.updated` / `job.reassigned` 都不发）
-- 直接写旧库 `li_job_order`，旧桌面系统会看到这些改动
-- 工单号沿用旧系统格式 `YYMM-#####`（当月最大序号 +1）
-- App 端调用属于越权行为：工单的新建/改派/状态变更由旧桌面系统负责，后端后续会从数据库层面感知改动
-
-请求/响应字段见 `docs/api-reference.md` §3；App 端只需要 §6.1 / §6.2 两个只读接口。
-
-### 6.4 更新负责人进度（App P05）
+### 6.3 更新负责人进度（App P05）
 
 ```
 PATCH /api/jobs/{jobNumber}/staff-status
@@ -535,7 +505,7 @@ PATCH /api/jobs/{jobNumber}/staff-status
 { "status": "EN_ROUTE" }
 ```
 
-迁移规则（与旧版 backup 一致）：
+状态迁移规则：
 
 | 当前 → 目标 | 含义 | 副作用 |
 | --- | --- | --- |
@@ -544,16 +514,16 @@ PATCH /api/jobs/{jobNumber}/staff-status
 | `ON_SITE → EN_ROUTE` | 取消到场 | 清空到达字段 |
 | `EN_ROUTE → PENDING` | 取消出发 | 清空 `departedAt` |
 
-- **只有 open（旧库 `O`）的工单可以改**；已关闭 / 完成 → `403` + `403102`，`data` 带 `{ jobNumber, status }`
+- **只有 `OPEN` 的工单可以改**；已关闭 / 完成 → `403` + `403102`，`data` 带 `{ jobNumber, status }`
 - **幂等**：目标与当前相同 → 200，不写库（仅限 open 工单）
 - 非法组合 → `403` + `403102`（`data` 带 `{ from, to }`）
 - 工单不存在 → `404` + `404100`
 - 返回更新后的 `JobListItem`，`myStatus` 同步变化
-- 状态存在新表 `li_app_job_staff_status`，**不改旧表**
+- 状态存在独立表 `li_app_job_staff_status`，不改动工单主表
 - **不推送 WebSocket 事件**，App 以接口返回为准
 - **仅 App 可调用**：Web 端（浏览器请求带 `Origin`）会被拒绝，返回 `403` + `403100`
 - `clientTs`（ISO-8601）为兼容字段，可传但当前忽略
-- TODO：地理围栏（100m）未实现 —— 旧库门店没有经纬度，`lat/lng` 只记录、不校验
+- TODO：地理围栏（100m）未实现 —— 门店暂无经纬度数据，`lat/lng` 只记录、不校验
 
 ## 7. 门店与硬件（P07 / P08 / P09）
 
@@ -593,7 +563,7 @@ GET /api/shops?kw=S20479
 ```
 
 - 只返回 `li_client.type='S'`（门店）；客户用 §8 的接口
-- `contact` 旧库无字段，固定 `null`
+- `contact` 暂无数据源，固定 `null`
 - `maActive` = `stop_service` 为假
 - `region`：`HK` / `MO` / `CN` / `OTHER`（由 `country` 映射）
 - 最多返回 200 条，**没有分页参数**，用 `kw` 收窄
@@ -645,10 +615,10 @@ GET /api/shops/S20479
 
 | 字段 | 说明 |
 | --- | --- |
-| `lat` / `lng` | 旧库无坐标，固定 `null`（围栏/地图功能暂无数据） |
+| `lat` / `lng` | 固定 `null`（暂无门店坐标） |
 | `broadband*` / `method*` / `port*` / `remote*` / `currentIp` | 远程支援信息，来自 `li_client` 及其关联表 |
 | `fixedIp` | `li_client.fix_ip` |
-| `createdAt` / `updatedAt` | 旧库无创建/更新时间，用 `install_date` / `contact_date` 兜底，缺失时是空字符串 `""` |
+| `createdAt` / `updatedAt` | 无值时是空字符串 `""` |
 
 不存在 → `404` + `404107`。
 
@@ -711,12 +681,12 @@ GET /api/shops/S20479/hardware
 
 字段枚举：
 
-| 字段 | 值 | 旧库来源 |
+| 字段 | 可能值 | 说明 |
 | --- | --- | --- |
-| `equipmentStatus` | `SEITO_EQUIPMENT`（公司设备）/ `CUSTOMER`（客户设备） | `provided_by`：`SE` / `CL`，其他值按 `CUSTOMER` |
-| `status` | `IN_USE` / `WRITTEN_OFF` / `ON_LOAN` / `UNDER_REPAIR` / `IDLE` | `li_item.status`：`IU` / `WO` / `OL` / `IH`，**其他值（`DE`/`IN`/`UD`/`IP`…）暂归 `IDLE`** |
-| `warrantyScope` | `PARTS_AND_LABOUR` / `LABOUR_ONLY` / `NONE` | `warranty_type`：`LP` / `LO` / `NO`，未知值按 `NONE` |
-| `currentWarrantyScope` | 同上，或 `null` | `current_warranty_type`（续保后的现时值） |
+| `equipmentStatus` | `SEITO_EQUIPMENT` / `CUSTOMER` | 公司借机 / 客户设备 |
+| `status` | `IN_USE` / `WRITTEN_OFF` / `ON_LOAN` / `UNDER_REPAIR` / `IDLE` | 使用中 / 已报废 / 借出 / 维修中 / 其它（服务端归为 `IDLE`） |
+| `warrantyScope` | `PARTS_AND_LABOUR` / `LABOUR_ONLY` / `NONE` | 人工及零件 / 只包人工 / 无保养；未知值按 `NONE` |
+| `currentWarrantyScope` | 同上，或 `null` | 续保后的现时值，没有则为 `null` |
 
 ### 7.4 扫 SN：设备 + 维修记录（P08 / P09）
 
@@ -733,8 +703,6 @@ GET /api/hardware/{sn}?limit=all&includeParts=true
 | `includeParts` | `true` / `false` | `false` | `true` 时额外返回该设备型号的合用零件 |
 
 > 一条接口同时给出设备、门店/客户、维修记录、合用零件，P08 → P09 不需要二次请求。
-> 旧路径 `/api/hardware/by-sn/{sn}` 已删除，会返回 `404` + `404000`。
-
 ```jsonc
 {
   "code": 200000,
@@ -805,7 +773,7 @@ GET /api/hardware/{sn}?limit=all&includeParts=true
 | `problem` | string \| null | 问题名称（查不到字典时回退代码，如 `PS000042`） |
 | `problemSet` | string \| null | 问题分类名称 |
 | `problemCause` | string \| null | 问题原因名称 |
-| `solution` | null | 旧库无对应字段，固定 `null` |
+| `solution` | null | 固定 `null` |
 | `remark` | string \| null | 备注原文 |
 
 P08 卡片用 `repairedAt`（左上日期时间）+ `srNo`（右上单号）+ `problem`（左下摘要）。
@@ -833,7 +801,7 @@ P08 卡片用 `repairedAt`（左上日期时间）+ `srNo`（右上单号）+ `p
 ```
 
 - 按 `minStock desc, code asc` 排序，最多 500 条
-- 这里的 `modelCodes` **固定是空数组**（只按型号反查，不再回查每个零件的适用型号）；需要型号列表请调 `GET /api/parts/{code}/models`
+- 这里的 `modelCodes` **固定是空数组**（只按型号反查，不回查每个零件的适用型号）；需要型号列表请调 `GET /api/parts/{code}/models`
 - `parts` 只在 `includeParts=true` 时出现；默认不返回该字段
 
 实测：
@@ -887,7 +855,7 @@ GET /api/shops/S20479/records?type=SR&limit=10
 }
 ```
 
-- 按 `repairedAt` 倒序（旧库 `create_datetime`）
+- 按 `repairedAt` 倒序
 - `srNo` 以 `RM` 开头 → `type=RM`，否则 `SR`
 - `deviceCount` = 这张维修单涉及的设备数
 - 门店不存在 → `404` + `404107`
@@ -935,7 +903,7 @@ GET /api/records/SR240622
 ```
 
 - `devices[]` 就是 P09 的 5 个只读字段（`problem` / `problemSet` / `problemCause` / `solution` / `remark`）
-- `solution` 旧库没有对应字段，固定 `null`
+- `solution` 固定 `null`
 - 维修单不存在 → `404` + `404102`
 - 只读，没有修改/重签接口
 
@@ -1080,7 +1048,7 @@ GET /api/staff?kw=Mike&limit=50
 }
 ```
 
-- `status` 是旧库 `mn_staff.status`，`R` / `N` 为在职
+- `status`：`R` / `N` 为在职
 - 工号保留前导零
 - 只读，App 可用于展示负责人，不要用它做权限判断
 
@@ -1168,11 +1136,11 @@ GET /api/parts?kw=IBM&modelCode=I1115&sort=min_stock_desc&status=ACTIVE&limit=50
 
 | 字段 | 说明 |
 | --- | --- |
-| `nameZh` / `nameEn` | 旧库 `desc2` 是中文名、`desc1` 是英文名；中文缺失时回退英文；名称会去掉 `**` 前缀 |
+| `nameZh` / `nameEn` | 中文名缺失时回退英文；名称会去掉 `**` 前缀 |
 | `price` | `standard_selling_price` |
 | `cost` | 成本，可能为 `null` |
 | `currency` | 目前固定 `HKD` |
-| `iconUrl` | 旧库只有文件名/二进制，暂不暴露，固定 `null` |
+| `iconUrl` | 暂不暴露，固定 `null` |
 | `status` | `discontinue_date` 为空 → `ACTIVE`，否则 `DISCONTINUED` |
 | `modelCodes` | 该零件适用的型号 code 列表（**列表接口已带，不用再逐个查**） |
 | `total` | 符合筛选条件的总数（与 `limit` 无关） |
@@ -1270,23 +1238,41 @@ GET /api/health
 
 启动时建议先打一次，`status=ok` 且 `db=up` 再进入登录流程。
 
-## 11. 当前未实现（不要依赖）
+## 11. 未实现 / App 不使用
 
 | 项 | 现状 |
 | --- | --- |
-| 出发 / 到场（`staff-status`） | 已实现，见 §6.4（App 可用） |
-| 建单 / 改单 / 改派 / 改状态 | 已实现，但**仅 Web 调试端**，App 不得调用（见 §6.3） |
+| 建单 / 改单 / 改派 / 改状态 | 已实现，但**仅 Web 调试端**，App 不得调用（见 §11.1） |
 | 删除工单 | 未实现 |
 | 维修单提交（`record.submit`） | 未实现（维修记录只读，见 §7.5 / §7.6） |
 | 照片上传 `POST /api/uploads` | 返回 `501` + `501000` |
-| 员工列表 `GET /api/staff` | 已开放（只读，见 §8.4） |
 | 离线快照 / 批量同步（`/sync/*`） | 未实现（旧 `/sync/batch` 已停用） |
-| WS 工单事件（`job.*`） | 不再推送，只有 `session.revoked` 与 `ping/pong` |
+| WS 工单事件（`job.*`） | 不会推送，只有 `session.revoked` 与 `ping/pong` |
 | FCM 推送 / `POST /devices/push-token` | 未实现 |
 | 02:00 强制登出 | 未实现（token 24h 自然过期） |
 | 远程工单（`type=REMOTE`） | 只有枚举，无流程 |
 
-`/api/db/*` 是 Web 调试用的只读数据库浏览器，迁移期也被熔断（`501`），App 不要用。
+`/api/db/*` 是 Web 调试用的只读数据库浏览器（当前返回 `501`），App 不要用。
+
+### 11.1 App 禁止调用的接口（Web 调试端专用）
+
+下面四个接口已经实现，但**只允许 Web 调试端调用，App 端不得调用**：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/jobs` | 新建工单（HTTP **201**） |
+| PATCH | `/api/jobs/{jobNumber}` | 修改工单内容（问题、联系人、预约时间等） |
+| PATCH | `/api/jobs/{jobNumber}/assignee` | 改派负责人 |
+| PATCH | `/api/jobs/{jobNumber}/status` | 修改状态（`OPEN` / `CLOSED` / `FINISHED`） |
+
+共同约束：
+
+- **不会推送任何 WebSocket 事件**
+- 直接写旧库 `li_job_order`，旧桌面系统会看到这些改动
+- 工单号沿用旧系统格式 `YYMM-#####`（当月最大序号 +1）
+- App 端调用属于越权行为：建单 / 改派 / 改状态由旧桌面系统负责
+
+App 只需要 §6.1 / §6.2 / §6.3 三个工单接口。
 
 ## 12. 联调 checklist
 
@@ -1296,13 +1282,14 @@ GET /api/health
 4. 之后所有请求带 `Authorization: Bearer <token>`；WS 握手带 `auth.token`
 5. `GET /api/jobs` → 返回该工号的开放单；`total` 与 `jobs.length` 可能不同（受 `limit` 影响）
 6. `GET /api/jobs/{jobNo}` → 单条详情；乱填单号应得 `404` + `404100`
-7. `GET /api/shops?kw=` → 门店列表；`GET /api/shops/{code}` → 门店资料；乱填应得 `404` + `404107`
-8. `GET /api/shops/{code}/hardware` → 设备卡片数据（P07）
-9. `GET /api/hardware/{sn}` → 默认 5 条记录；`?limit=2` → 2 条；`?limit=all&includeParts=true` → 全部记录 + 合用零件
-10. 乱填 SN → `404` + `404101`；旧路径 `/api/hardware/by-sn/{sn}` → `404` + `404000`
-11. `GET /api/parts?kw=IBM` → 列表带 `modelCodes`；`GET /api/parts/{code}/models` → 适用型号
-12. 同一工号在第二台设备登录 → 第二次 `verify` 返回 `409` + `409200`；确认后带 `force:true` 成功；第一台设备收到 WS `session.revoked`，随后请求得 `401` + `401101`
-13. 主动 `POST /api/auth/logout` → 同一 token 再请求应得 `401` + `401100`
+7. `PATCH /api/jobs/{jobNo}/staff-status {status:"EN_ROUTE"}` → `myStatus` 变 `enRoute`；再 `{status:"ON_SITE",lat,lng}` → `onSite`；已关闭工单应得 `403` + `403102`
+8. `GET /api/shops?kw=` → 门店列表；`GET /api/shops/{code}` → 门店资料；乱填应得 `404` + `404107`
+9. `GET /api/shops/{code}/hardware` → 设备卡片数据（P07）
+10. `GET /api/hardware/{sn}` → 默认 5 条记录；`?limit=2` → 2 条；`?limit=all&includeParts=true` → 全部记录 + 合用零件
+11. 乱填 SN → `404` + `404101`
+12. `GET /api/parts?kw=IBM` → 列表带 `modelCodes`；`GET /api/parts/{code}/models` → 适用型号
+13. 同一工号在第二台设备登录 → 第二次 `verify` 返回 `409` + `409200`；确认后带 `force:true` 成功；第一台设备收到 WS `session.revoked`，随后请求得 `401` + `401101`
+14. 主动 `POST /api/auth/logout` → 同一 token 再请求应得 `401` + `401100`
 
 ### 常见问题
 
@@ -1313,10 +1300,10 @@ GET /api/health
 | `401` + `401100` | 没带 `Authorization` 或 token 已失效 → 重新登录 |
 | `401` + `401101` | 账号在别处登录过 → 提示后回登录页 |
 | `403` + `403103` | 工号状态不允许登录（离职/停职） |
-| `404` + `404000` | 路径/方法不存在：调了未恢复的写接口，或用了旧路径 |
+| `404` + `404000` | 路径/方法不存在：调了 App 不应使用的写接口，或路径写错 |
 | `409` + `409200` | 需要二次确认，带 `force: true` 重试 |
 | `429` + `429200` | 验证码 60s 冷却，按 `retryAfterSec` 倒计时 |
-| `501` + `501000` | 接口迁移期未恢复，先别接 |
+| `501` + `501000` | 接口尚未实现，先别接 |
 | WS `connect_error: unauthorized` | 握手没带 `auth.token`，或 token 已被顶掉/过期 |
 | iOS 真机请求被拒 | ATS 限制明文 HTTP（开发期在 `Info.plist` 放开） |
 | Android 9+ 明文被拒 | `usesCleartextTraffic="true"` |
