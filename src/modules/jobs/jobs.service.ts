@@ -1,8 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import {
+  ClientNotFoundException,
   JobNotFoundException,
   SessionInvalidException,
+  StaffNotFoundException,
 } from '../../common/http/business.exception.js';
+import {
+  HKT_OFFSET,
+  hktTodayKey,
+  hktWallClock,
+  legacyDate,
+  legacyDateKey,
+  legacyIso,
+} from '../../common/legacy-time.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
@@ -11,7 +21,6 @@ import { PrismaService } from '../../prisma/prisma.service.js';
  * - `O` = open
  * - `C` = closed
  * - `F` = finish（用户确认）
- * 旧库没有「取消」的独立状态，C/F 与 COMPLETED/CANCELLED 的最终映射待业务确认。
  */
 const LEGACY_STATUS: Record<string, string> = {
   OPEN: 'O',
@@ -82,6 +91,23 @@ export interface ListJobsQuery {
   limit?: number;
 }
 
+/** 新建工单入参（Web 调试端专用） */
+export interface CreateJobInput {
+  /** 门店编号（`type='S'`）或客户编号（`type='C'`） */
+  clientCode: string;
+  problem: string;
+  /** 旧库 job_type，默认 `SC`（现场支援） */
+  jobType?: string;
+  /** 旧库 action_type，默认 `ON`（上门） */
+  actionType?: string;
+  urgent?: boolean;
+  expectedArriveAt?: string | null;
+  /** 负责人；不传则默认当前登录工号 */
+  assigneeId?: string;
+  contact?: string | null;
+  tel?: string | null;
+}
+
 interface JobRow {
   job_number: string;
   job_type: string | null;
@@ -109,15 +135,25 @@ interface JobRow {
   creator_name2: string | null;
 }
 
-const HKT_OFFSET_MS = 8 * 60 * 60 * 1000;
+const JOB_SELECT = Prisma.sql`
+  j.job_number, j.job_type, j.status, j.act_staff, j.create_staff, j.client_code,
+  j.problem, j.urgent, j.arr_est_time, j.call_time, j.create_time,
+  c.name1 AS client_name1, c.name2 AS client_name2,
+  c.address1 AS shop_address, j.contact AS shop_contact,
+  COALESCE(j.tel, c.tel) AS shop_tel,
+  c.type AS client_type, c.office_code,
+  oc.name1 AS office_name1, oc.name2 AS office_name2,
+  s.name1 AS staff_name1, s.name2 AS staff_name2,
+  cs.name1 AS creator_name1, cs.name2 AS creator_name2
+`;
 
-function hktDateKey(date: Date): string {
-  return new Date(date.getTime() + HKT_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-function toIso(value: Date | null): string | null {
-  return value ? value.toISOString() : null;
-}
+const JOB_JOINS = Prisma.sql`
+  FROM li_job_order j
+  LEFT JOIN li_client c ON c.code = j.client_code
+  LEFT JOIN li_client oc ON oc.code = c.office_code
+  LEFT JOIN mn_staff s ON s.code = j.act_staff
+  LEFT JOIN mn_staff cs ON cs.code = j.create_staff
+`;
 
 function deriveInitials(name: string | null, nameEn: string | null): string {
   const en = nameEn?.trim();
@@ -141,7 +177,7 @@ function bookingStartInMin(
   }
 
   const minutes = Math.ceil(
-    (expectedArriveAt.getTime() - now.getTime()) / 60_000,
+    (legacyDate(expectedArriveAt).getTime() - now.getTime()) / 60_000,
   );
 
   return minutes > 0 && minutes <= 60 ? minutes : null;
@@ -152,7 +188,7 @@ function toCategory(row: JobRow, now: Date): JobCategory {
     return 'urgent';
   }
 
-  if (row.arr_est_time && hktDateKey(row.arr_est_time) === hktDateKey(now)) {
+  if (row.arr_est_time && legacyDateKey(row.arr_est_time) === hktTodayKey(now)) {
     return 'booked_today';
   }
 
@@ -193,21 +229,8 @@ export class JobsService {
 
     const [rows, totals] = await Promise.all([
       this.prisma.$queryRaw<JobRow[]>(Prisma.sql`
-      SELECT
-        j.job_number, j.job_type, j.status, j.act_staff, j.create_staff, j.client_code,
-        j.problem, j.urgent, j.arr_est_time, j.call_time, j.create_time,
-        c.name1 AS client_name1, c.name2 AS client_name2,
-        c.address1 AS shop_address, j.contact AS shop_contact,
-        COALESCE(j.tel, c.tel) AS shop_tel,
-        c.type AS client_type, c.office_code,
-        oc.name1 AS office_name1, oc.name2 AS office_name2,
-        s.name1 AS staff_name1, s.name2 AS staff_name2,
-        cs.name1 AS creator_name1, cs.name2 AS creator_name2
-      FROM li_job_order j
-      LEFT JOIN li_client c ON c.code = j.client_code
-      LEFT JOIN li_client oc ON oc.code = c.office_code
-      LEFT JOIN mn_staff s ON s.code = j.act_staff
-      LEFT JOIN mn_staff cs ON cs.code = j.create_staff
+      SELECT ${JOB_SELECT}
+      ${JOB_JOINS}
       WHERE ${Prisma.join(conditions, ' AND ')}
       ORDER BY j.create_time DESC NULLS LAST
       LIMIT ${limit}
@@ -227,26 +250,11 @@ export class JobsService {
     };
   }
 
-
   /** 工单详情（只读）：按 job_number 查一条 */
   async detail(jobNumber: string): Promise<JobListItem> {
     const rows = await this.prisma.$queryRaw<JobRow[]>(Prisma.sql`
-      SELECT
-        j.job_number, j.job_type, j.status, j.act_staff, j.create_staff,
-        j.client_code, j.problem, j.urgent, j.arr_est_time, j.call_time,
-        j.create_time, j.contact, j.tel,
-        c.name1 AS client_name1, c.name2 AS client_name2,
-        c.address1 AS shop_address, j.contact AS shop_contact,
-        COALESCE(j.tel, c.tel) AS shop_tel,
-        c.type AS client_type, c.office_code,
-        oc.name1 AS office_name1, oc.name2 AS office_name2,
-        s.name1 AS staff_name1, s.name2 AS staff_name2,
-        cs.name1 AS creator_name1, cs.name2 AS creator_name2
-      FROM li_job_order j
-      LEFT JOIN li_client c ON c.code = j.client_code
-      LEFT JOIN li_client oc ON oc.code = c.office_code
-      LEFT JOIN mn_staff s ON s.code = j.act_staff
-      LEFT JOIN mn_staff cs ON cs.code = j.create_staff
+      SELECT ${JOB_SELECT}
+      ${JOB_JOINS}
       WHERE btrim(j.job_number) = ${jobNumber.trim()}
       LIMIT 1
     `);
@@ -258,6 +266,182 @@ export class JobsService {
     }
 
     return this.toListItem(row, new Date());
+  }
+
+  /**
+   * 新建工单（**仅 Web 调试端调用**，App 不得调用）。
+   * 直接写旧库 `li_job_order`，不新增表、不改旧表结构。
+   * 工单号沿用旧系统格式 `YYMM-#####`（当月最大序号 +1），用 advisory lock 串行化。
+   */
+  async create(
+    input: CreateJobInput,
+    currentStaffId?: string,
+  ): Promise<JobListItem> {
+    const staffId = currentStaffId?.trim();
+
+    if (!staffId) {
+      throw new SessionInvalidException();
+    }
+
+    const clientCode = input.clientCode.trim();
+    const clients = await this.prisma.$queryRaw<
+      { code: string; type: string | null }[]
+    >(Prisma.sql`
+      SELECT btrim(code) AS code, type FROM li_client
+      WHERE btrim(code) = ${clientCode}
+      LIMIT 1
+    `);
+
+    if (!clients[0]) {
+      throw new ClientNotFoundException(clientCode);
+    }
+
+    const assigneeId = input.assigneeId?.trim() || staffId;
+    await this.assertStaff(assigneeId);
+
+    const expectedArriveAt = input.expectedArriveAt
+      ? hktWallClock(new Date(input.expectedArriveAt))
+      : null;
+
+    const jobNumber = await this.prisma.$transaction(async (tx) => {
+      const prefix = this.jobNumberPrefix();
+      const lockKey = `li_job_order:${prefix}`;
+
+      // 旧系统没有工单号序列表，用当月最大号 +1；锁只在本后端进程间生效
+      await tx.$executeRaw(Prisma.sql`
+        SELECT pg_advisory_xact_lock(hashtext(${lockKey}))
+      `);
+
+      const next = await tx.$queryRaw<{ next: number }[]>(Prisma.sql`
+        SELECT COALESCE(max(right(btrim(job_number), 5)::int), 0) + 1 AS next
+        FROM li_job_order
+        WHERE job_number LIKE ${`${prefix}-%`}
+      `);
+      const seq = String(next[0]?.next ?? 1).padStart(5, '0');
+      const number = `${prefix}-${seq}`;
+
+      await tx.$executeRaw(Prisma.sql`
+        INSERT INTO li_job_order (
+          job_number, create_staff, create_time, last_modify_by, job_type,
+          client_code, contact, tel, problem, action_type, act_staff,
+          arr_est_time, status, urgent, call_time
+        ) VALUES (
+          ${number}, ${staffId}, timezone('Asia/Hong_Kong', now()),
+          ${staffId}, ${input.jobType?.trim() || 'SC'},
+          ${clientCode}, ${input.contact?.trim() || null},
+          ${input.tel?.trim() || null}, ${input.problem.trim()},
+          ${input.actionType?.trim() || 'ON'}, ${assigneeId},
+          ${expectedArriveAt}, 'O', ${input.urgent === true},
+          timezone('Asia/Hong_Kong', now())
+        )
+      `);
+
+      return number;
+    });
+
+    return this.detail(jobNumber);
+  }
+
+  /**
+   * 改派负责人（**仅 Web 调试端调用**，App 不得调用）。
+   * 只更新 `act_staff` / `last_modify_by`，不写历史表。
+   */
+  async reassign(
+    jobNumber: string,
+    assigneeId: string,
+    currentStaffId?: string,
+  ): Promise<JobListItem> {
+    const staffId = currentStaffId?.trim();
+    const number = jobNumber.trim();
+    const target = assigneeId.trim();
+
+    if (!staffId) {
+      throw new SessionInvalidException();
+    }
+
+    await this.assertJob(number);
+    await this.assertStaff(target);
+
+    await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE li_job_order
+      SET act_staff = ${target},
+          last_modify_by = ${staffId}
+      WHERE btrim(job_number) = ${number}
+    `);
+
+    return this.detail(number);
+  }
+
+  /**
+   * 修改工单状态（**仅 Web 调试端调用**，App 不得调用）。
+   * `OPEN` → `O`、`CLOSED` → `C`、`FINISHED` → `F`；关闭/完成时写 `closed_by` / `closed_on`。
+   */
+  async changeStatus(
+    jobNumber: string,
+    status: 'OPEN' | 'CLOSED' | 'FINISHED',
+    currentStaffId?: string,
+  ): Promise<JobListItem> {
+    const staffId = currentStaffId?.trim();
+    const number = jobNumber.trim();
+
+    if (!staffId) {
+      throw new SessionInvalidException();
+    }
+
+    await this.assertJob(number);
+
+    const legacyStatus = LEGACY_STATUS[status];
+
+    if (legacyStatus === 'O') {
+      await this.prisma.$executeRaw(Prisma.sql`
+        UPDATE li_job_order
+        SET status = 'O',
+            closed_by = NULL,
+            closed_on = NULL,
+            last_modify_by = ${staffId}
+        WHERE btrim(job_number) = ${number}
+      `);
+    } else {
+      await this.prisma.$executeRaw(Prisma.sql`
+        UPDATE li_job_order
+        SET status = ${legacyStatus},
+            closed_by = ${staffId},
+            closed_on = timezone('Asia/Hong_Kong', now()),
+            last_modify_by = ${staffId}
+        WHERE btrim(job_number) = ${number}
+      `);
+    }
+
+    return this.detail(number);
+  }
+
+  private jobNumberPrefix(now: Date = new Date()): string {
+    const hkt = new Date(now.getTime() + HKT_OFFSET);
+    return `${String(hkt.getUTCFullYear()).slice(2)}${String(hkt.getUTCMonth() + 1).padStart(2, '0')}`;
+  }
+
+  private async assertJob(jobNumber: string): Promise<void> {
+    const rows = await this.prisma.$queryRaw<{ job_number: string }[]>(Prisma.sql`
+      SELECT btrim(job_number) AS job_number FROM li_job_order
+      WHERE btrim(job_number) = ${jobNumber}
+      LIMIT 1
+    `);
+
+    if (!rows[0]) {
+      throw new JobNotFoundException(jobNumber);
+    }
+  }
+
+  private async assertStaff(staffId: string): Promise<void> {
+    const rows = await this.prisma.$queryRaw<{ code: string }[]>(Prisma.sql`
+      SELECT btrim(code) AS code FROM mn_staff
+      WHERE btrim(code) = ${staffId}
+      LIMIT 1
+    `);
+
+    if (!rows[0]) {
+      throw new StaffNotFoundException(staffId);
+    }
   }
 
   private toListItem(row: JobRow, now: Date): JobListItem {
@@ -297,15 +481,15 @@ export class JobsService {
         initials: deriveInitials(row.staff_name1, row.staff_name2),
       },
       // 旧库没有 updated_at；先用 create_time 兜底
-      updatedAt: toIso(row.create_time),
+      updatedAt: legacyIso(row.create_time),
       bookingStartInMin: bookingStartInMin(row.arr_est_time, now),
       distanceHintM: null,
       maintenanceType: null,
       maintenanceNote: null,
       maintenanceAt: null,
       problem: row.problem?.trim() ?? null,
-      createdAt: toIso(row.create_time),
-      expectedArriveAt: toIso(row.arr_est_time),
+      createdAt: legacyIso(row.create_time),
+      expectedArriveAt: legacyIso(row.arr_est_time),
       createdById: row.create_staff?.trim() || null,
       createdByName: row.creator_name1?.trim() ?? null,
     };

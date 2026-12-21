@@ -13,6 +13,7 @@ const ENABLED_PATHS = new Set([
   '/api/models',
   '/api/clients',
   '/api/shops',
+  '/api/staff',
 ]);
 
 /** 工单详情 /api/jobs/{jobNumber} */

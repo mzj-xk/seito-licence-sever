@@ -173,7 +173,7 @@ describe('HardwareService', () => {
       srNo: 'SR300001',
       sn: 'TESTSN001',
       type: 'SR',
-      repairedAt: '2026-12-10T03:20:00.000Z',
+      repairedAt: '2026-12-09T19:20:00.000Z',
       jobId: '2505-01017',
       jobNo: '2505-01017',
       staffId: '0021322',

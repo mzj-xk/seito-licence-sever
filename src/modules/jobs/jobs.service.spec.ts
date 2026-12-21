@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { JobNotFoundException } from '../../common/http/business.exception.js';
+import {
+  ClientNotFoundException,
+  JobNotFoundException,
+  StaffNotFoundException,
+} from '../../common/http/business.exception.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { JobsService } from './jobs.service.js';
 
@@ -58,7 +62,7 @@ describe('JobsService', () => {
         status: 'OPEN',
         problem: '收銀機無法開機',
         expectedArriveAt: null,
-        createdAt: '2025-05-18T01:28:47.411Z',
+        createdAt: '2025-05-17T17:28:47.411Z',
         category: 'normal',
         shop: {
           shopCode: 'S00982',
@@ -77,7 +81,7 @@ describe('JobsService', () => {
         },
         myStatus: 'pending',
         priority: 'NORMAL',
-        updatedAt: '2025-05-18T01:28:47.411Z',
+        updatedAt: '2025-05-17T17:28:47.411Z',
         bookingStartInMin: null,
         distanceHintM: null,
         maintenanceType: null,
@@ -144,5 +148,96 @@ describe('JobsService', () => {
     await expect(service.detail('NOPE')).rejects.toBeInstanceOf(
       JobNotFoundException,
     );
+  });
+
+  describe('写接口（Web 调试端专用）', () => {
+    function createWriteService(queryResults: unknown[][]) {
+      const prisma = {
+        $queryRaw: vi.fn(),
+        $executeRaw: vi.fn().mockResolvedValue(1),
+        $transaction: vi.fn(),
+      };
+
+      for (const rows of queryResults) {
+        prisma.$queryRaw.mockResolvedValueOnce(rows);
+      }
+
+      prisma.$transaction.mockImplementation(
+        async (callback: (tx: typeof prisma) => Promise<unknown>) =>
+          callback(prisma),
+      );
+
+      return {
+        service: new JobsService(prisma as unknown as PrismaService),
+        prisma,
+      };
+    }
+
+    it('新建工单写旧表并返回详情', async () => {
+      const { service, prisma } = createWriteService([
+        [{ code: 'S00982', type: 'S' }],
+        [{ code: '0021322' }],
+        [{ next: 1018 }],
+        [baseRow],
+      ]);
+
+      const result = await service.create(
+        { clientCode: 'S00982', problem: '收銀機無法開機' },
+        '0021322',
+      );
+
+      expect(result.jobNo).toBe('2505-01017');
+      // advisory lock + INSERT
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('客户不存在时抛 ClientNotFoundException', async () => {
+      const { service } = createWriteService([[]]);
+
+      await expect(
+        service.create({ clientCode: 'NOPE', problem: 'x' }, '0021322'),
+      ).rejects.toBeInstanceOf(ClientNotFoundException);
+    });
+
+    it('改派只更新 act_staff 并返回详情', async () => {
+      const { service, prisma } = createWriteService([
+        [{ job_number: '2505-01017' }],
+        [{ code: '0021999' }],
+        [baseRow],
+      ]);
+
+      const result = await service.reassign('2505-01017', '0021999', '0021322');
+
+      expect(result.jobNo).toBe('2505-01017');
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('改派时工号不存在抛 StaffNotFoundException', async () => {
+      const { service } = createWriteService([
+        [{ job_number: '2505-01017' }],
+        [],
+      ]);
+
+      await expect(
+        service.reassign('2505-01017', 'NOPE', '0021322'),
+      ).rejects.toBeInstanceOf(StaffNotFoundException);
+    });
+
+    it('关闭工单写 closed_by / closed_on', async () => {
+      const { service, prisma } = createWriteService([
+        [{ job_number: '2505-01017' }],
+        [{ ...baseRow, status: 'C' }],
+      ]);
+
+      const result = await service.changeStatus(
+        '2505-01017',
+        'CLOSED',
+        '0021322',
+      );
+
+      expect(result.status).toBe('CLOSED');
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -15,7 +15,8 @@
 | `GET /api/models/{modelCode}/parts` | 已删除 | 用 `GET /api/parts?modelCode=xxx` 代替（旧路径现在返回 `501`） |
 | `POST /api/uploads` | 未开放 | 照片上传返回 `501` |
 | WS `job.created` / `job.updated` / … | 不再推送 | 目前只推 `session.revoked` |
-| `GET /api/staff` | 未开放 | 返回 `501` |
+| `GET /api/staff` | 已开放（只读） | 员工目录，`kw` / `limit` 可选 |
+| `POST /api/jobs`、`PATCH /api/jobs/{jobNumber}/assignee`、`PATCH /api/jobs/{jobNumber}/status` | 已实现，但**仅 Web 调试端** | **App 不得调用**；也不推送任何 WebSocket 事件 |
 
 错误码沿用原来的编号（`401100` / `404101` / `409200` …），新增 `501000`（迁移期未实现）。
 
@@ -36,6 +37,7 @@
 | GET | `/api/clients` | 客户列表 | 需要 |
 | GET | `/api/clients/{clientCode}` | 客户资料 | 需要 |
 | GET | `/api/clients/{clientCode}/shops` | 客户名下门店 | 需要 |
+| GET | `/api/staff` | 员工目录（建单/改派下拉） | 需要 |
 | GET | `/api/models` | 设备型号目录（零件筛选下拉） | 需要 |
 | GET | `/api/parts` | 零件搜索 | 需要 |
 | GET | `/api/parts/{code}` | 零件详情 | 需要 |
@@ -486,6 +488,25 @@ GET /api/jobs/2505-01017
 
 > 注意：`GET /api/jobs/today` 已不存在，会被当成 `jobNumber=today` 返回 `404100`。
 
+### 6.3 Web 调试专用写接口（App 禁止调用）
+
+下面三个接口已经实现，但**只允许 Web 调试端调用，App 端不得调用**：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/jobs` | 新建工单（HTTP **201**） |
+| PATCH | `/api/jobs/{jobNumber}/assignee` | 改派负责人 |
+| PATCH | `/api/jobs/{jobNumber}/status` | 修改状态（`OPEN` / `CLOSED` / `FINISHED`） |
+
+共同约束：
+
+- **不会推送任何 WebSocket 事件**（`job.created` / `job.updated` / `job.reassigned` 都不发）
+- 直接写旧库 `li_job_order`，旧桌面系统会看到这些改动
+- 工单号沿用旧系统格式 `YYMM-#####`（当月最大序号 +1）
+- App 端调用属于越权行为：工单的新建/改派/状态变更由旧桌面系统负责，后端后续会从数据库层面感知改动
+
+请求/响应字段见 `docs/api-reference.md` §3；App 端只需要 §6.1 / §6.2 两个只读接口。
+
 ## 7. 门店与硬件（P07 / P08 / P09）
 
 ### 7.1 门店列表
@@ -889,6 +910,42 @@ GET /api/clients/C92002/shops
 - 元素结构与 `GET /api/shops` 一致
 - 客户不存在时返回**空数组**（不报 404）
 
+### 8.4 员工目录
+
+```
+GET /api/staff?kw=Mike&limit=50
+```
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `kw` | — | 匹配工号 / 中文名 / 英文名 / 简称 |
+| `limit` | 500 | 1..2000 |
+
+```jsonc
+{
+  "code": 200000,
+  "message": "OK",
+  "data": {
+    "staff": [
+      {
+        "staffId": "0001018",
+        "name": "Mike",
+        "nameEn": null,
+        "shortName": "Mike",
+        "initials": "M",
+        "status": "R"
+      }
+    ]
+  },
+  "traceId": "…",
+  "timestamp": "…"
+}
+```
+
+- `status` 是旧库 `mn_staff.status`，`R` / `N` 为在职
+- 工号保留前导零
+- 只读，App 可用于展示负责人，不要用它做权限判断
+
 ## 9. 零件与型号
 
 ### 9.1 关系说明
@@ -1080,11 +1137,11 @@ GET /api/health
 | 项 | 现状 |
 | --- | --- |
 | 出发 / 到场（`staff-status`） | 无接口，`PATCH` 返回 `404` + `404000` |
-| 完工 / 重开（`PATCH /jobs/{id}/status`） | 无接口，同上 |
-| 建单 / 改派 / 删除工单 | 未实现 |
+| 建单 / 改派 / 改状态 | 已实现，但**仅 Web 调试端**，App 不得调用（见 §6.3） |
+| 删除工单 | 未实现 |
 | 维修单提交（`record.submit`） | 未实现 |
 | 照片上传 `POST /api/uploads` | 返回 `501` + `501000` |
-| 员工列表 `GET /api/staff` | 返回 `501` + `501000` |
+| 员工列表 `GET /api/staff` | 已开放（只读，见 §8.4） |
 | 离线快照 / 批量同步（`/sync/*`） | 未实现（旧 `/sync/batch` 已停用） |
 | WS 工单事件（`job.*`） | 不再推送，只有 `session.revoked` 与 `ping/pong` |
 | FCM 推送 / `POST /devices/push-token` | 未实现 |

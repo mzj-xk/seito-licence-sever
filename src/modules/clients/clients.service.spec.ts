@@ -64,7 +64,7 @@ describe('ClientsService', () => {
       billName: 'C92002',
       maName: 'C92002',
       address: '香港',
-      warrantyStart: '2026-01-01T00:00:00.000Z',
+      warrantyStart: '2025-12-31T16:00:00.000Z',
     });
   });
 

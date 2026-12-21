@@ -18,6 +18,7 @@ import { HealthModule } from './modules/health/health.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { PartsModule } from './modules/parts/parts.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { StaffModule } from './modules/staff/staff.module.js';
 
 /**
  * 旧库迁移阶段：业务模块已全部移除，只保留健康检查与只读数据库浏览器。
@@ -48,6 +49,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     HardwareModule,
     JobsModule,
     PartsModule,
+    StaffModule,
     DbBrowserModule,
   ],
   controllers: [AppController],

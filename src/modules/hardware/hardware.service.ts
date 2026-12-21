@@ -11,6 +11,7 @@ import {
   type PartSummary,
 } from '../parts/parts.service.js';
 import { mapRegion } from '../../common/region.js';
+import { legacyIso } from '../../common/legacy-time.js';
 
 export type WarrantyScope = 'PARTS_AND_LABOUR' | 'LABOUR_ONLY' | 'NONE';
 export type EquipmentStatus = 'CUSTOMER' | 'SEITO_EQUIPMENT';
@@ -243,10 +244,6 @@ const EQUIPMENT_STATUS: Record<string, EquipmentStatus> = {
   CL: 'CUSTOMER',
 };
 
-function iso(value: Date | null): string | null {
-  return value ? value.toISOString() : null;
-}
-
 function clean(value: string | null | undefined): string | null {
   const trimmed = value?.replace(/^\*+\s*/, '').trim();
   return trimmed || null;
@@ -280,15 +277,15 @@ function toHardwareItem(row: HardwareRow): HardwareItem {
       EQUIPMENT_STATUS[row.provided_by?.trim() ?? ''] ?? 'CUSTOMER',
     status: DEVICE_STATUS[row.item_status?.trim() ?? ''] ?? 'IDLE',
     warrantyScope: toWarrantyScope(row.warranty_type),
-    warrantyStart: iso(row.warranty_start),
-    warrantyEnd: iso(row.warranty_end),
+    warrantyStart: legacyIso(row.warranty_start),
+    warrantyEnd: legacyIso(row.warranty_end),
     currentWarrantyScope: row.current_warranty_type
       ? toWarrantyScope(row.current_warranty_type)
       : null,
-    currentWarrantyStart: iso(row.current_warranty_start),
-    currentWarrantyEnd: iso(row.current_warranty_end),
-    deliveredAt: iso(row.delivery_date),
-    startUseDate: iso(row.start_use_date),
+    currentWarrantyStart: legacyIso(row.current_warranty_start),
+    currentWarrantyEnd: legacyIso(row.current_warranty_end),
+    deliveredAt: legacyIso(row.delivery_date),
+    startUseDate: legacyIso(row.start_use_date),
     location: clean(row.location),
     locationAdditional: clean(row.location_additional),
     remark: clean(row.remark),
@@ -372,7 +369,7 @@ export class HardwareService {
       lat: null,
       lng: null,
       broadbandCompany: clean(row.broadband_name),
-      broadbandExpiry: iso(row.broadband_expiry),
+      broadbandExpiry: legacyIso(row.broadband_expiry),
       fixedIp: row.fix_ip === true,
       currentIp: clean(row.current_ip),
       method1: clean(row.method1_name),
@@ -381,9 +378,9 @@ export class HardwareService {
       port2: row.port2,
       remoteContact: clean(row.remote_contact),
       remoteRemark: clean(row.remote_remark),
-      remoteUpdatedAt: iso(row.remote_updated_at),
-      createdAt: iso(row.install_date) ?? '',
-      updatedAt: iso(row.contact_date) ?? '',
+      remoteUpdatedAt: legacyIso(row.remote_updated_at),
+      createdAt: legacyIso(row.install_date) ?? '',
+      updatedAt: legacyIso(row.contact_date) ?? '',
     };
   }
 
@@ -522,7 +519,7 @@ export class HardwareService {
       sn: row.serial_num?.trim() || fallbackSn,
       type: srNo.startsWith('RM') ? 'RM' : 'SR',
       // 用户确认：维修记录时间取 create_datetime
-      repairedAt: iso(row.create_datetime),
+      repairedAt: legacyIso(row.create_datetime),
       jobId: row.job_number?.trim() || null,
       jobNo: row.job_number?.trim() || null,
       staffId: row.handle_staff?.trim() || null,

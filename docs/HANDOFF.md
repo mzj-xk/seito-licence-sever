@@ -80,20 +80,20 @@ npm run start:dev
 | 模块 | 接口 |
 |---|---|
 | 探活 | `GET /api/health`（含 `SELECT 1` 数据库检查，503 表示库不可用） |
-| 工单 | `POST /api/jobs`、`GET /api/jobs`（管理端通用列表：状态/类型/仅今日/关键词/分页）、`GET /api/jobs/today?staffId=`、`GET /api/jobs/history`、`GET /api/jobs/{jobId}`、`PATCH /api/jobs/{jobId}`（编辑）、`PATCH /api/jobs/{jobId}/status`、`PATCH /api/jobs/{jobId}/staff-status` |
-| 客户/员工 | `GET /api/clients?kw=`（含连锁名与门店数）、`GET /api/clients/{clientCode}`（合约/账单名）、`GET /api/clients/{clientCode}/shops`、`GET /api/staff` |
+| 工单 | 只读：`GET /api/jobs`（当前工号 + `job_type='SC'`，状态 OPEN/CLOSED/FINISHED）、`GET /api/jobs/{jobNumber}`；写：`POST /api/jobs`、`PATCH /api/jobs/{jobNumber}/assignee`、`PATCH /api/jobs/{jobNumber}/status` —— **写接口仅 Web 调试端，App 不得调用，且不推任何 WS 事件** |
+| 客户/员工 | `GET /api/clients?kw=`（含连锁名与门店数）、`GET /api/clients/{clientCode}`（合约/账单名）、`GET /api/clients/{clientCode}/shops`、`GET /api/staff?kw=&limit=` |
 | 门店 | `GET /api/shops?kw=`（新建工单下拉）、`GET /api/shops/{shopCode}`（地址/联系人/保养状态/远程支援） |
-| 硬件（P07/P08） | `GET /api/shops/{shopCode}/hardware?limit=100`、`GET /api/hardware/by-sn/{sn}` |
+| 硬件（P07/P08） | `GET /api/shops/{shopCode}/hardware`、`GET /api/hardware/{sn}`（默认最近 5 条记录，`limit=all` 全部，`includeParts=true` 带合用零件） |
 | 维修单（表结构） | 目录 `li_service_record`（单号/类型/门店/客户/call/工程师）+ `li_sr`（纸质单字段、签署、意见调查、办公室）+ 机器行 `li_service_record_device` + `_loan` / `_part` / `_photo` / `_fee`；接口目前只有 `by-sn` 内联最近 5 条 |
 | 零件 | `GET /api/parts?kw=&modelCode=&sort=&status=`、`GET/POST/PATCH/DELETE /api/parts[/{code}]`、`GET /api/parts/{code}/models` |
 | 型号 | `GET /api/models`、`GET /api/models/{modelCode}/parts` |
 | 离线同步 | `POST /api/sync/batch`（`job.depart/cancel_depart/arrive/cancel_arrive`，opId 幂等，`li_sync_op`） |
 | 上传 | `POST /api/uploads`（≤5MB，png/jpeg/webp/gif）→ `/uploads/<uuid>` |
-| 实时 | Socket.IO `/ws`（`RealtimeGateway`，握手鉴权 + `staff:<staffId>` 房间）；CloudEvents 1.0：`job.created/updated/cancelled/completed/reopened/reassigned`，`session.revoked` 只推给对应工号 |
+| 实时 | Socket.IO `/ws`（`RealtimeGateway`，握手鉴权 + `staff:<staffId>` 房间）；当前只推 `session.revoked`（CloudEvents 1.0）。工单写接口**不推事件**，后续由数据库改动驱动 |
 | 基础设施 | 统一信封 + 业务码 + `X-Trace-Id`、全局异常过滤器（含 Prisma 映射）、按 IP 限流、静态资源 |
 | 调试 | `GET /api/db/tables`、`GET /api/db/tables/{table}/rows`（Web「数据库」页用的只读浏览；非 production 默认开启，`DB_BROWSER_ENABLED` 可强制开关） |
 
-状态机：`OPEN → COMPLETED|CANCELLED`、`COMPLETED|CANCELLED → OPEN`（`src/modules/jobs/job-status.ts`）。
+状态：旧库 `O`（open）/ `C`（closed）/ `F`（finish），API 暴露 `OPEN` / `CLOSED` / `FINISHED`；Web 写接口直接改 `status`，不校验迁移。
 
 ## 4. 未实现 / 预留（别当成 bug）
 
@@ -101,7 +101,7 @@ npm run start:dev
 |---|---|
 | 登录与会话 | 登录已实现（OTP，工号来自 `mn_staff`，验证码发到 `mn_staff.email`）；`SessionGuard` 强制校验 token（无灰度开关）；验证码/会话在 `li_app_otp` / `li_app_session`；单设备登录已实现；02:00 强制过期、WS 未恢复 |
 | 删单/转派 | 未实现；编辑已实现并发 `job.updated`，`deleted/reassigned` 仍是预留类型 |
-| 维修单/维修记录 | **只读部分已实现**：`li_service_record`（目录）+ `li_sr`（SR 明细）+ 机器/零件/相片/借机/费用子表；`GET /hardware/by-sn/{sn}` 内联最近 5 条。`li_rm` 待样单；`record.submit`、SR 详情/发送/JPG 未做（`404102` 已留） |
+| 维修单/维修记录 | **只读已实现**：`GET /api/hardware/{sn}` 内联维修记录（默认 5 条，`limit=all` 全部），来自 `li_service_record` + `li_service_record_problem` + `li_problem_set` / `li_problem_cause`；`record.submit`、SR 详情/发送/JPG 未做（`404102` 已留） |
 | JPG/QR/邮件交付 | 未实现 |
 | FCM 推送 | 未实现（App 侧 `NoopPushGateway`） |
 | 限流 Redis 存储 | 现在内存，**多实例会各自计数** |

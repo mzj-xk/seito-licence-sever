@@ -4,6 +4,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { ShopSummary } from '../hardware/hardware.service.js';
 import { mapRegion } from '../../common/region.js';
+import { legacyIso } from '../../common/legacy-time.js';
 
 export interface ClientSummary {
   clientCode: string;
@@ -51,10 +52,6 @@ interface ClientRow {
   remark: string | null;
   install_date: Date | null;
   contact_date: Date | null;
-}
-
-function iso(value: Date | null): string | null {
-  return value ? value.toISOString() : null;
 }
 
 function clean(value: string | null | undefined): string | null {
@@ -144,11 +141,11 @@ export class ClientsService {
       maName: clean(row.ma_name),
       fax: clean(row.fax),
       address: clean(row.address1),
-      warrantyStart: iso(row.warranty_start_date),
-      warrantyEnd: iso(row.warranty_end_date),
+      warrantyStart: legacyIso(row.warranty_start_date),
+      warrantyEnd: legacyIso(row.warranty_end_date),
       remark: clean(row.remark),
-      createdAt: iso(row.install_date) ?? '',
-      updatedAt: iso(row.contact_date) ?? '',
+      createdAt: legacyIso(row.install_date) ?? '',
+      updatedAt: legacyIso(row.contact_date) ?? '',
     };
   }
 

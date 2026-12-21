@@ -42,7 +42,7 @@ describe('Legacy mode (e2e)', () => {
 
   it('业务接口返回 501 + 501000', async () => {
     const res = await request(app.getHttpServer())
-      .get('/api/staff')
+      .get('/api/sync/snapshot')
       .expect(501);
 
     expect(res.body).toMatchObject({
@@ -62,6 +62,14 @@ describe('Legacy mode (e2e)', () => {
 
     const logout = await request(app.getHttpServer()).post('/api/auth/logout');
     expect(logout.status).toBe(401);
+  });
+
+  it('员工目录已放行（无 token 走鉴权，不再 501）', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/staff')
+      .expect(401);
+
+    expect(res.body.code).toBe(401100);
   });
 
   it('未知路由同样 501', async () => {

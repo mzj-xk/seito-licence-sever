@@ -13,7 +13,7 @@
 | 探活 | `GET /api/health` |
 | 鉴权 | `SessionGuard`：除 `GET /api`、`GET /api/health`、`POST /api/auth/otp/send|verify` 外，都要求 `Authorization: Bearer <token>`；没有灰度开关 |
 | 限流 | 读 120/min、写 30/min、上传 10/min、发验证码 5/min、校验验证码 10/min、`GET /api` 与 `GET /api/health` 豁免 |
-| 时间 | 全部 ISO-8601 UTC；「今天 / 02:00」等业务判定按 UTC+8 |
+| 时间 | 旧库时间列是香港 wall clock（`timestamp without time zone`），API 统一转成 UTC ISO 输出；「今天」等业务判定按 UTC+8 |
 
 ### 1.1 统一信封
 
@@ -84,140 +84,120 @@
 
 ## 3. 工单 `/jobs`
 
-### POST /api/jobs — 新建（201）
+> ⚠️ `POST /api/jobs`、`PATCH /api/jobs/{jobNumber}/assignee`、`PATCH /api/jobs/{jobNumber}/status`
+> 只给 **Web 调试端** 使用，**App 端不允许调用**。
+> 这三个写接口**不推送任何 WebSocket 事件**：工单变更由旧桌面系统的数据库改动驱动，后端后续从数据库层面感知。
 
-```jsonc
-{
-  "shopCode": "SH001",             // 必填，1..32
-  "assigneeId": "1000001",         // 必填，1..32
-  "problem": "收銀機無法開機",       // 必填，1..1000
-  "expectedArriveAt": "2026-12-16T08:00:00.000Z", // 可选，ISO-8601
-  "maintenanceType": "MA",         // 可选，≤64
-  "maintenanceNote": "…",          // 可选，≤2000
-  "maintenanceAt": "2026-12-16T07:00:00.000Z",    // 可选
-  "priority": "NORMAL",            // 可选，NORMAL | URGENT
-  "type": "FIELD_SUPPORT"          // 可选，FIELD_SUPPORT | …
-}
-```
-
-- `jobId` / `jobNo` 由 PostgreSQL 序列生成（`J<年>-<4位>` / `<YYMM>-<5位>`，HKT）
-- 成功后推送 WebSocket `job.created`
-- 错误：`404103` 客户不存在、`404104` 员工不存在
-
-### GET /api/jobs — 管理端通用列表
-
-默认返回所有 `status=OPEN` 的工单（重新打开的单状态也是 `OPEN`，自然包含在内），可按类型、仅今日、关键词筛选并分页。与 `/jobs/today` 的区别：**不限制 `type`**、支持「仅今日」和分页，供 Web 管理端使用。
+### GET /api/jobs — 我的工单列表
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `status` | `OPEN` | `OPEN` / `COMPLETED` / `CANCELLED` |
-| `type` | 不限 | `FIELD_SUPPORT` / `REMOTE` |
-| `today` | `false` | `true` 只返回 HKT 当天创建的工单 |
-| `kw` | — | 工单号 / 报修问题 / 店铺名，模糊匹配 |
+| `status` | `OPEN` | `OPEN` / `CLOSED` / `FINISHED`，映射旧库 `O` / `C` / `F` |
 | `limit` | `100` | 1..200 |
-| `offset` | `0` | 分页偏移 |
+
+筛选口径：`status` 匹配 ∧ `job_type='SC'` ∧ `act_staff = token 里的工号`；**不按日期过滤**。
 
 ```jsonc
-{ "code": 200000, "data": { "jobs": [ /* JobDetail[] */ ], "total": 42 } }
+{ "code": 200000, "data": { "jobs": [ /* JobListItem[] */ ], "total": 42 } }
 ```
 
-排序：`expectedArriveAt asc, createdAt asc`（与 `/jobs/today` 一致）。
-
-### GET /api/jobs/today?staffId=1000001
-
-今日 Call 列表：`status=OPEN` ∧ `type=FIELD_SUPPORT` ∧ `assigneeId = staffId`。
-
-- `staffId` 必填语义：**不传、传空串或只有空白 → 返回空列表**（不报 400，也不会返回全员工单）
-- 员工不存在或该员工没有符合条件的工单 → 同样返回空列表
-
-```jsonc
-{ "code": 200000, "data": { "jobs": [ /* JobDetail[] */ ] } }
-```
-
-`JobDetail` 主要字段：
+`JobListItem`：
 
 ```jsonc
 {
-  "jobId": "J2026-1007",
-  "jobNo": "2612-01007",
-  "category": "urgent",            // urgent | booked_today | no_ma | booked_future | normal
-  "myStatus": "pending",           // pending | enRoute | onSite | repairing | awaitingSign | completed
-  "status": "OPEN",                // OPEN | COMPLETED | CANCELLED
-  "priority": "NORMAL",
-  "problem": "…",
-  "createdAt": "…",
-  "expectedArriveAt": null,
-  "bookingStartInMin": null,
-  "departedAt": null,              // /sync/batch 写入
-  "arrivedAt": null,
-  "arrivedLat": null,
-  "arrivedLng": null,
-  "offlineReported": false,
-  "shop": { "shopCode": "SH001", "clientCode": "C001", "name": "…", "address": "…", "contact": "…", "tel": "…", "region": "HK", "lat": 22.2988, "lng": 114.1722 },
+  "jobId": "2505-01017",
+  "jobNo": "2505-01017",           // 旧库只有 job_number，两者相同
+  "jobType": "SC",
+  "status": "OPEN",                // OPEN | CLOSED | FINISHED | UNKNOWN
+  "myStatus": "pending",           // pending | completed
+  "priority": "NORMAL",            // NORMAL | URGENT
+  "category": "normal",            // urgent | booked_today | normal
+  "shop": { "shopCode": "S00982", "name": "稻香-尖沙咀店", "address": null, "contact": null, "tel": null },
   "client": { "clientCode": "C001", "name": "稻香集團" },
-  "assignee": { "staffId": "1000001", "name": "陳大文", "nameEn": "Frankie Chan", "position": "…", "initials": "FC" }
+  "assignee": { "staffId": "0001018", "name": "Mike", "nameEn": null, "position": null, "initials": "M" },
+  "problem": "收銀機無法開機",
+  "createdAt": "2025-05-18T01:28:47.411Z",
+  "updatedAt": "2025-05-18T01:28:47.411Z",   // 旧库无 updated_at，暂用 create_time
+  "expectedArriveAt": null,
+  "bookingStartInMin": null,       // 距预约 1..60 分钟时才给值
+  "distanceHintM": null,
+  "maintenanceType": null,
+  "maintenanceNote": null,
+  "maintenanceAt": null,
+  "createdById": "0021000",
+  "createdByName": "李小明"
 }
 ```
 
-### GET /api/jobs/history — 历史工单
+### GET /api/jobs/{jobNumber} — 详情
 
-| 参数 | 说明 |
-| --- | --- |
-| `status?` | `CANCELLED`（默认）或 `COMPLETED` |
-| `kw?` | 工单号 / 报修问题 / 店铺名 模糊匹配 |
-| `limit?` | 1..200，默认 100 |
+返回单个 `JobListItem`；不存在 → `404` + `404100`。
+`GET /api/jobs/today` 已移除（会被当成 `jobNumber=today` → `404100`）。
 
-返回 `{ jobs: JobDetail[] }`，按 `updatedAt` 倒序。工单「取消」是状态变更（`status=CANCELLED`），
-数据不删除，可 `PATCH /jobs/{id}/status {status:OPEN}` 重开。
+### POST /api/jobs — 新建（201，**仅 Web 调试端**）
 
-### GET /api/jobs/{jobId} — 详情
+```jsonc
+{
+  "clientCode": "S20479",                    // 必填，门店（type='S'）或客户（type='C'）编号
+  "problem": "收銀機無法開機",                 // 必填，1..2000
+  "jobType": "SC",                           // 可选，两位大写，默认 SC
+  "actionType": "ON",                        // 可选，两位大写，默认 ON
+  "urgent": false,                           // 可选，默认 false
+  "expectedArriveAt": "2026-12-22T02:00:00.000Z", // 可选，ISO-8601
+  "assigneeId": "0001018",                   // 可选，默认当前登录工号
+  "contact": "陳生",                          // 可选，≤200
+  "tel": "+852 2123 4567"                    // 可选，≤20
+}
+```
 
-返回单个 `JobDetail`；不存在 → `404100`。
+- 直接写 `li_job_order`，不改旧表结构
+- 工单号沿用旧系统格式 `YYMM-#####`（当月最大序号 +1，`pg_advisory_xact_lock` 串行化）
+- `create_time` / `call_time` 写香港 wall clock；`status='O'`
+- 错误：`404` + `404103`（客户/门店不存在）、`404` + `404104`（工号不存在）
+- **不发 WebSocket 事件**
 
-### PATCH /api/jobs/{jobId} — 编辑（200）
-
-所有字段可选：`shopCode`、`assigneeId`、`problem`、`expectedArriveAt`、`maintenanceType`、`maintenanceNote`、`maintenanceAt`、`priority`。
-成功后推送 `job.updated`。
-
-### PATCH /api/jobs/{jobId}/status — 改状态（200）
+### PATCH /api/jobs/{jobNumber}/assignee — 改派（**仅 Web 调试端**）
 
 ```json
-{ "status": "COMPLETED" }
+{ "assigneeId": "0001234" }
 ```
 
-| 当前 | 可改为 | 副作用 |
+只更新 `act_staff` / `last_modify_by`，返回更新后的 `JobListItem`。
+错误：`404100` 工单不存在、`404104` 工号不存在。**不发 WebSocket 事件。**
+
+### PATCH /api/jobs/{jobNumber}/status — 改状态（**仅 Web 调试端**）
+
+```json
+{ "status": "CLOSED" }
+```
+
+| 入参 | 旧库值 | 副作用 |
 | --- | --- | --- |
-| `OPEN` | `COMPLETED` / `CANCELLED` | 完成时 `staffJobStatus → COMPLETED`；分别推送 `job.completed` / `job.cancelled` |
-| `COMPLETED` | `OPEN` | `staffJobStatus → PENDING`；推送 `job.reopened` |
-| `CANCELLED` | `OPEN` | 推送 `job.reopened` |
+| `OPEN` | `O` | 清空 `closed_by` / `closed_on` |
+| `CLOSED` | `C` | 写 `closed_by` / `closed_on`（HKT） |
+| `FINISHED` | `F` | 写 `closed_by` / `closed_on`（HKT） |
 
-非法迁移（含改成当前状态）→ `403102`；成功后推送 `job.updated`。
+返回更新后的 `JobListItem`；工单不存在 → `404100`。**不发 WebSocket 事件。**
 
-### 3.1 PATCH /api/jobs/{jobId}/staff-status
+## 3.1 员工 `/staff`
 
-App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代已停用的 `/sync/batch`）。
+### GET /api/staff — 员工目录（只读）
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `kw` | — | 匹配工号 / 中文名 / 英文名 / 简称 |
+| `limit` | `500` | 1..2000 |
 
 ```jsonc
 {
-  "status": "ON_SITE",       // PENDING | EN_ROUTE | ON_SITE
-  "lat": 22.2989,            // 到场坐标（围栏校验开启时必填）
-  "lng": 114.1723,
-  "clientTs": "2026-12-16T02:09:06Z"  // 可选，仅记录
+  "code": 200000,
+  "data": {
+    "staff": [
+      { "staffId": "0001018", "name": "Mike", "nameEn": null, "shortName": "Mike", "initials": "M", "status": "R" }
+    ]
+  }
 }
 ```
-
-迁移由「当前状态 + 目标状态」共同决定（同一目标在不同来源下副作用不同）：
-
-| from → to | 副作用 |
-| --- | --- |
-| `PENDING → EN_ROUTE` | 写 `departedAt`（出发） |
-| `EN_ROUTE → ON_SITE` | 写 `arrivedAt/arrivedLat/arrivedLng`（到场，围栏开启时校验 100m → `403101`） |
-| `ON_SITE → EN_ROUTE` | 清到达字段（取消到场） |
-| `EN_ROUTE → PENDING` | 清 `departedAt`（取消出发） |
-
-- 目标与当前相同 → **幂等成功**（不写库、不发事件）
-- 其它组合 → `403102`；工单不存在 → `404100`
-- 成功后推送 `job.updated`
 
 ## 4. 客户与门店
 
@@ -229,12 +209,12 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 | GET | `/api/shops` | `kw?`（≤64） | 全部门店（建单下拉用） |
 | GET | `/api/shops/{shopCode}` | — | 门店资料（地址、联系人、保养状态、远程支援） |
 | GET | `/api/shops/{shopCode}/hardware` | `limit?`（1..200，默认 100） | 门店已登记硬件（PRD §4.1：分类、保养范围、型号、SN） |
-| GET | `/api/hardware/by-sn/{sn}` | — | 按 SN 查硬件，**同时返回最近 5 次维修记录**（不存在 → `404101`） |
-| GET | `/api/staff` | — | 在职员工列表（建单下拉用） |
+| GET | `/api/hardware/{sn}` | `limit?`（`all` 或 1..999，默认 5）、`includeParts?` | 按 SN 查硬件 + 维修记录；`limit=all` 返回全部，`includeParts=true` 附带合用零件（不存在 → `404101`） |
+| GET | `/api/staff` | `kw?`、`limit?`（默认 500） | 员工目录（建单/改派下拉用），见 §3.1 |
 
 > `/api/shops` 与 `/api/clients` **并存**：`shops` 是门店维度（旧接口，Web/App 在用），`clients` 是客户维度（新增，含连锁与设备数）。
 
-`/api/hardware/by-sn/{sn}` 的 `data` 在设备字段之外额外带：
+`/api/hardware/{sn}` 的 `data` 在设备字段之外额外带：
 
 ```jsonc
 {
