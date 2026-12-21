@@ -11,6 +11,8 @@ const ENABLED_PATHS = new Set([
   '/api/auth/logout',
   '/api/jobs',
   '/api/models',
+  '/api/clients',
+  '/api/shops',
 ]);
 
 /** 工单详情 /api/jobs/{jobNumber} */
@@ -19,6 +21,7 @@ const ENABLED_PREFIXES = [
   '/api/parts',
   '/api/shops/',
   '/api/hardware/',
+  '/api/clients/',
 ];
 
 /** 静态资源不是业务接口，调试时继续放行 */

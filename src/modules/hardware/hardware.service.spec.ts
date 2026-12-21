@@ -108,6 +108,34 @@ describe('HardwareService', () => {
     });
   });
 
+  it('门店列表映射客户名与保养状态', async () => {
+    const { service } = createService([
+      [
+        {
+          code: 'S20479',
+          office_code: 'C92002',
+          name1: 'S20479',
+          name2: null,
+          address1: null,
+          tel: null,
+          region: 'HKG',
+          country: 'HKG',
+          stop_service: false,
+          client_name: 'C92002',
+        },
+      ],
+    ]);
+
+    const result = await service.listShops();
+
+    expect(result.shops[0]).toMatchObject({
+      shopCode: 'S20479',
+      clientCode: 'C92002',
+      clientName: 'C92002',
+      maActive: true,
+    });
+  });
+
   it('门店不存在返回 ShopNotFoundException', async () => {
     const { service } = createService([[]]);
 

@@ -5,6 +5,7 @@ import {
 } from '../../common/http/business.exception.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { mapRegion } from '../../common/region.js';
 
 export type WarrantyScope = 'PARTS_AND_LABOUR' | 'LABOUR_ONLY' | 'NONE';
 export type EquipmentStatus = 'CUSTOMER' | 'SEITO_EQUIPMENT';
@@ -47,6 +48,19 @@ export interface ShopDetail {
   remoteUpdatedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ShopSummary {
+  shopCode: string;
+  clientCode: string;
+  clientName: string;
+  name: string;
+  nameEn: string | null;
+  address: string | null;
+  contact: string | null;
+  tel: string | null;
+  region: string;
+  maActive: boolean;
 }
 
 export interface EquipmentTypeSummary {
@@ -110,6 +124,19 @@ export interface HardwareDetail extends HardwareItem {
   shop: { shopCode: string; name: string };
   client: ClientRef;
   records: ServiceRecordItem[];
+}
+
+interface ShopListRow {
+  code: string;
+  office_code: string | null;
+  name1: string | null;
+  name2: string | null;
+  address1: string | null;
+  tel: string | null;
+  region: string | null;
+  country: string | null;
+  stop_service: boolean | null;
+  client_name: string | null;
 }
 
 interface ShopRow {
@@ -326,7 +353,7 @@ export class HardwareService {
       address: clean(row.address1),
       contact: null,
       tel: clean(row.tel),
-      region: row.region?.trim() || row.country?.trim() || 'HK',
+      region: mapRegion(row.country, row.region),
       maActive: row.stop_service !== true,
       client: { clientCode, name: clientName },
       lat: null,
@@ -344,6 +371,43 @@ export class HardwareService {
       remoteUpdatedAt: iso(row.remote_updated_at),
       createdAt: iso(row.install_date) ?? '',
       updatedAt: iso(row.contact_date) ?? '',
+    };
+  }
+
+  async listShops(kw?: string, limit = 200): Promise<{ shops: ShopSummary[] }> {
+    const keyword = kw?.trim();
+    const conditions: Prisma.Sql[] = [Prisma.sql`s.type = 'S'`];
+
+    if (keyword) {
+      const like = `%${keyword}%`;
+      conditions.push(
+        Prisma.sql`(s.code ILIKE ${like} OR s.name1 ILIKE ${like} OR s.name2 ILIKE ${like})`,
+      );
+    }
+
+    const rows = await this.prisma.$queryRaw<ShopListRow[]>(Prisma.sql`
+      SELECT s.code, s.office_code, s.name1, s.name2, s.address1, s.tel,
+             s.region, s.country, s.stop_service, oc.name1 AS client_name
+      FROM li_client s
+      LEFT JOIN li_client oc ON oc.code = s.office_code
+      WHERE ${Prisma.join(conditions, ' AND ')}
+      ORDER BY s.code
+      LIMIT ${Math.min(Math.max(limit, 1), 500)}
+    `);
+
+    return {
+      shops: rows.map((row) => ({
+        shopCode: row.code.trim(),
+        clientCode: row.office_code?.trim() ?? '',
+        clientName: clean(row.client_name) ?? row.office_code?.trim() ?? '',
+        name: clean(row.name1) ?? row.code.trim(),
+        nameEn: clean(row.name2),
+        address: clean(row.address1),
+        contact: null,
+        tel: clean(row.tel),
+        region: mapRegion(row.country, row.region),
+        maActive: row.stop_service !== true,
+      })),
     };
   }
 

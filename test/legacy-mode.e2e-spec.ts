@@ -42,7 +42,7 @@ describe('Legacy mode (e2e)', () => {
 
   it('业务接口返回 501 + 501000', async () => {
     const res = await request(app.getHttpServer())
-      .get('/api/clients')
+      .get('/api/staff')
       .expect(501);
 
     expect(res.body).toMatchObject({

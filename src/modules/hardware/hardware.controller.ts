@@ -1,14 +1,21 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
 import { HardwareService } from './hardware.service.js';
 import type {
   HardwareDetail,
   ShopDetail,
   ShopHardware,
+  ShopSummary,
 } from './hardware.service.js';
 
 @Controller('shops')
 export class ShopsController {
   constructor(private readonly hardware: HardwareService) {}
+
+  /** 门店列表（建单/选择用） */
+  @Get()
+  list(@Query('kw') kw?: string): Promise<{ shops: ShopSummary[] }> {
+    return this.hardware.listShops(kw);
+  }
 
   /** 门店已登记设备 */
   @Get(':shopCode/hardware')
