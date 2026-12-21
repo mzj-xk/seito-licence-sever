@@ -758,7 +758,14 @@ GET /api/hardware/{sn}?limit=all&includeParts=true
 }
 ```
 
-设备字段与 §7.3 的 `hardware[]` 完全一致，另外多了 `shop` / `client` / `records`。
+`data` 的结构：
+
+| 部分 | 字段 |
+| --- | --- |
+| 与 `GET /api/shops/{shopCode}/hardware` 的 `hardware[]` 每一项相同 | `id`、`sn`、`model`、`equipmentType`、`equipmentStatus`、`status`、`warrantyScope`、`warrantyStart` / `warrantyEnd`、`currentWarranty*`、`deliveredAt`、`startUseDate`、`location`、`locationAdditional`、`remark` |
+| 本接口额外返回 | `shop`、`client`、`records`；`includeParts=true` 时还有 `parts` |
+
+> 列表接口的 `shop` 在 `data.shop`（外层），详情接口的 `shop` 在设备对象里。
 
 `records[]`（按 `repairedAt` **倒序**）：
 
@@ -767,7 +774,7 @@ GET /api/hardware/{sn}?limit=all&includeParts=true
 | `srNo` | string | 维修单号，如 `SR187789` / `RM300001` |
 | `sn` | string | 维修记录上的 SN（缺失时回退为查询的 SN） |
 | `type` | `SR` \| `RM` | `srNo` 以 `RM` 开头 → `RM`（遥控），否则 `SR`（现场） |
-| `repairedAt` | ISO \| null | **维修时间**，取 `li_service_record.create_datetime` |
+| `repairedAt` | ISO \| null | **维修时间** |
 | `jobId` / `jobNo` | string \| null | 关联工单号，历史数据可能为 `null`；两者相同 |
 | `staffId` | string \| null | 处理人工号 |
 | `problem` | string \| null | 问题名称（查不到字典时回退代码，如 `PS000042`） |
