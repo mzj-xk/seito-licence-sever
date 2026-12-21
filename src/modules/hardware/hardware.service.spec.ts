@@ -1,0 +1,167 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  HardwareNotFoundException,
+  ShopNotFoundException,
+} from '../../common/http/business.exception.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { HardwareService } from './hardware.service.js';
+
+const shopRow = {
+  code: 'S00982',
+  office_code: 'C001',
+  name1: '稻香-尖沙咀店',
+  name2: null,
+  address1: '尖沙咀彌敦道63號',
+  tel: '+852 2123 4567',
+  region: 'HKG',
+  country: 'HKG',
+  stop_service: false,
+  install_date: new Date('2026-01-10T00:00:00.000Z'),
+  contact_date: null,
+  broadband_name: 'PCCW',
+  broadband_expiry: new Date('2027-01-01T00:00:00.000Z'),
+  fix_ip: true,
+  method1_name: 'VNC',
+  port1: 5900,
+  method2_name: null,
+  port2: null,
+  remote_contact: '陳生',
+  remote_remark: null,
+  current_ip: '10.0.0.5',
+  remote_updated_at: new Date('2026-12-01T00:00:00.000Z'),
+  client_name1: '稻香集團',
+};
+
+const hardwareRow = {
+  client_code: 'S00982',
+  item_key_code: 'TESTITEM01',
+  delivery_date: new Date('2026-01-10T00:00:00.000Z'),
+  start_use_date: new Date('2026-01-15T00:00:00.000Z'),
+  location: '前台',
+  location_additional: null,
+  warranty_start: new Date('2026-01-01T00:00:00.000Z'),
+  warranty_end: new Date('2027-12-31T00:00:00.000Z'),
+  warranty_type: 'LP',
+  current_warranty_start: null,
+  current_warranty_end: null,
+  current_warranty_type: 'NO',
+  provided_by: 'SE',
+  remark: null,
+  serial_num: 'TESTSN001',
+  model_code: 'E0001',
+  item_status: 'IU',
+  model_desc1: 'ASUS 21.5" Monitor',
+  model_desc2: 'ASUS 21.5" 顯示器',
+  brand_name: 'ASUS',
+  type_code: '0000000021',
+  type_desc1: 'Monitor',
+  type_desc2: '顯示器',
+  shop_name: '稻香-尖沙咀店',
+  office_code: 'C001',
+  client_name1: '稻香集團',
+};
+
+const recordRow = {
+  sr_number: 'SR300001',
+  job_number: '2505-01017',
+  handle_staff: '0021322',
+  create_datetime: new Date('2026-12-10T03:20:00.000Z'),
+  serial_num: 'TESTSN001',
+  problem_item: 'PI000001',
+  problem_set: 'PS000002',
+  problem_cause: 'PC000011',
+  remark: '已恢復正常',
+  problem_item_name: '無法開機',
+  problem_set_name: 'UPS Problem',
+  problem_cause_name: 'Software Re-install',
+};
+
+function createService(responses: unknown[][]) {
+  const queryRaw = vi.fn();
+  for (const response of responses) queryRaw.mockResolvedValueOnce(response);
+
+  return {
+    service: new HardwareService({
+      $queryRaw: queryRaw,
+    } as unknown as PrismaService),
+    queryRaw,
+  };
+}
+
+describe('HardwareService', () => {
+  it('门店详情映射远程资料与客户', async () => {
+    const { service } = createService([[shopRow]]);
+
+    const shop = await service.getShop('S00982');
+
+    expect(shop).toMatchObject({
+      shopCode: 'S00982',
+      clientCode: 'C001',
+      clientName: '稻香集團',
+      name: '稻香-尖沙咀店',
+      maActive: true,
+      broadbandCompany: 'PCCW',
+      currentIp: '10.0.0.5',
+      method1: 'VNC',
+      port1: 5900,
+      client: { clientCode: 'C001', name: '稻香集團' },
+    });
+  });
+
+  it('门店不存在返回 ShopNotFoundException', async () => {
+    const { service } = createService([[]]);
+
+    await expect(service.getShop('NOPE')).rejects.toBeInstanceOf(
+      ShopNotFoundException,
+    );
+  });
+
+  it('门店硬件映射型号、归属、状态与保养', async () => {
+    const { service } = createService([[shopRow], [hardwareRow]]);
+
+    const result = await service.listShopHardware('S00982');
+
+    expect(result.shop.shopCode).toBe('S00982');
+    expect(result.hardware[0]).toMatchObject({
+      id: 'TESTITEM01',
+      sn: 'TESTSN001',
+      model: { code: 'E0001', nameZh: 'ASUS 21.5" 顯示器', brand: 'ASUS' },
+      equipmentType: { code: '0000000021', nameZh: '顯示器' },
+      equipmentStatus: 'SEITO_EQUIPMENT',
+      status: 'IN_USE',
+      warrantyScope: 'PARTS_AND_LABOUR',
+      currentWarrantyScope: 'NONE',
+    });
+  });
+
+  it('扫 SN 返回设备 + 最近维修记录', async () => {
+    const { service } = createService([[hardwareRow], [recordRow]]);
+
+    const result = await service.getBySn('TESTSN001');
+
+    expect(result.shop.shopCode).toBe('S00982');
+    expect(result.client.clientCode).toBe('C001');
+    expect(result.records[0]).toEqual({
+      srNo: 'SR300001',
+      sn: 'TESTSN001',
+      type: 'SR',
+      repairedAt: '2026-12-10T03:20:00.000Z',
+      jobId: '2505-01017',
+      jobNo: '2505-01017',
+      staffId: '0021322',
+      problem: '無法開機',
+      problemSet: 'UPS Problem',
+      problemCause: 'Software Re-install',
+      solution: null,
+      remark: '已恢復正常',
+    });
+  });
+
+  it('SN 不存在返回 HardwareNotFoundException', async () => {
+    const { service } = createService([[]]);
+
+    await expect(service.getBySn('NOPE')).rejects.toBeInstanceOf(
+      HardwareNotFoundException,
+    );
+  });
+});
