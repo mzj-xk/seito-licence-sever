@@ -62,6 +62,19 @@ export const EnvSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   DB_EVENTS_SLOT: z.string().min(1).default('li_app_slot'),
+  /** FCM 推送（后台唤醒）：默认关闭，凭据通过环境变量提供 */
+  FCM_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /** true 时只打日志不真正发送（没有凭据时联调） */
+  FCM_DRY_RUN: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  FCM_PROJECT_ID: z.string().min(1).optional(),
+  FCM_CLIENT_EMAIL: z.string().min(1).optional(),
+  FCM_PRIVATE_KEY: z.string().min(1).optional(),
   DB_EVENTS_PUBLICATION: z.string().min(1).default('li_app_pub'),
   /**
    * 调试用的只读数据库浏览器（`GET /api/db/*`）。

@@ -10,6 +10,7 @@ process.env.LEGACY_MODE = 'false';
 // ConfigModule.forRoot 在导入时读取 env，必须先设置再动态导入 AppModule
 process.env.RATE_LIMIT_ENABLED = 'false';
 process.env.DB_EVENTS_ENABLED = 'false';
+process.env.FCM_ENABLED = 'false';
 
 const { AppModule } = await import('./../src/app.module.js');
 const { configureApp } = await import('./../src/app.setup.js');

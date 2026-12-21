@@ -12,11 +12,13 @@ import { TransformInterceptor } from './common/http/transform.interceptor.js';
 import { validateEnv } from './config/env.schema.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ClientsModule } from './modules/clients/clients.module.js';
+import { DevicesModule } from './modules/devices/devices.module.js';
 import { DbBrowserModule } from './modules/db-browser/db-browser.module.js';
 import { HardwareModule } from './modules/hardware/hardware.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { PartsModule } from './modules/parts/parts.module.js';
+import { PushModule } from './modules/push/push.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
 
@@ -48,6 +50,8 @@ import { StaffModule } from './modules/staff/staff.module.js';
     HealthModule,
     HardwareModule,
     JobsModule,
+    DevicesModule,
+    PushModule,
     PartsModule,
     StaffModule,
     DbBrowserModule,

@@ -48,6 +48,10 @@ function createService(overrides: { staff?: StaffFixture | null } = {}) {
       count: vi.fn().mockResolvedValue(0),
       updateMany: vi.fn(),
       create: vi.fn(),
+      findUnique: vi.fn().mockResolvedValue({ staffCode: '0001018' }),
+      deleteMany: vi.fn(),
+    },
+    appDeviceToken: {
       deleteMany: vi.fn(),
     },
     $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),

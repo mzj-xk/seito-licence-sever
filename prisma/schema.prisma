@@ -55,3 +55,14 @@ model AppJobStaffStatus {
   @@index([staffCode, status])
   @@map("li_app_job_staff_status")
 }
+
+/// App 推送 token（新表，只关联 mn_staff.code；一个工号只保留一个有效 token）
+model AppDeviceToken {
+  token     String   @id @db.Text
+  staffCode String   @db.Char(7)
+  platform  String   @default("android") @db.VarChar(10)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([staffCode])
+  @@map("li_app_device_token")
+}

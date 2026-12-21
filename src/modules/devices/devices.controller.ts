@@ -1,0 +1,53 @@
+import { Body, Controller, Delete, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
+import { IsIn, IsOptional, IsString, Length } from 'class-validator';
+import { SessionInvalidException } from '../../common/http/business.exception.js';
+import type { RequestWithTrace } from '../../common/http/request-with-trace.js';
+import { DevicesService } from './devices.service.js';
+import type { DevicePlatform } from './devices.service.js';
+
+class RegisterDeviceDto {
+  @IsString()
+  @Length(1, 4096)
+  readonly token!: string;
+
+  @IsOptional()
+  @IsIn(['android', 'ios', 'web'])
+  readonly platform?: DevicePlatform;
+}
+
+class RemoveDeviceDto {
+  @IsString()
+  @Length(1, 4096)
+  readonly token!: string;
+}
+
+/** App 推送 token（FCM）：登录后上报，登出/换设备删除 */
+@Controller('devices')
+export class DevicesController {
+  constructor(private readonly devices: DevicesService) {}
+
+  @Post('push-token')
+  @HttpCode(HttpStatus.OK)
+  async register(
+    @Body() dto: RegisterDeviceDto,
+    @Req() req: RequestWithTrace,
+  ): Promise<{ registered: boolean }> {
+    if (!req.staffId) {
+      throw new SessionInvalidException();
+    }
+
+    await this.devices.register(
+      dto.token,
+      req.staffId,
+      dto.platform ?? 'android',
+    );
+    return { registered: true };
+  }
+
+  @Delete('push-token')
+  @HttpCode(HttpStatus.OK)
+  async remove(@Body() dto: RemoveDeviceDto): Promise<{ removed: boolean }> {
+    await this.devices.remove(dto.token);
+    return { removed: true };
+  }
+}

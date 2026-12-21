@@ -25,6 +25,8 @@
 | GET | `/api/clients/{clientCode}` | 客户资料 | 需要 |
 | GET | `/api/clients/{clientCode}/shops` | 客户名下门店 | 需要 |
 | GET | `/api/staff` | 员工目录（建单/改派下拉） | 需要 |
+| POST | `/api/devices/push-token` | 上报 FCM 推送 token | 需要 |
+| DELETE | `/api/devices/push-token` | 删除 FCM 推送 token | 需要 |
 | GET | `/api/models` | 设备型号目录（零件筛选下拉） | 需要 |
 | GET | `/api/parts` | 零件搜索 | 需要 |
 | GET | `/api/parts/{code}` | 零件详情 | 需要 |
@@ -1130,6 +1132,36 @@ GET /api/staff?kw=Mike&limit=50
 - `status`：`R` / `N` 为在职
 - 工号保留前导零
 - 只读，App 可用于展示负责人，不要用它做权限判断
+
+### 8.5 推送 token（FCM）
+
+登录成功后把设备的 FCM token 上报给后端，用于 App 在后台/关闭时接收工单变更。
+
+```
+POST /api/devices/push-token
+{ "token": "fcm-device-token", "platform": "android" }
+→ { "code": 200000, "data": { "registered": true } }
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `token` | FCM 注册 token（`firebase_messaging` 获取），1..4096 |
+| `platform` | `android` / `ios` / `web`，默认 `android` |
+
+登出或换设备时删除：
+
+```
+DELETE /api/devices/push-token
+{ "token": "fcm-device-token" }
+→ { "code": 200000, "data": { "removed": true } }
+```
+
+规则：
+
+- **一个工号只保留一个 token**：上报新 token 会删除该工号其它 token（配合单设备登录）
+- 登录成功、登出时服务端也会清理该工号的旧 token
+- 推送消息是 **data-only**，字段与 WS 事件一致（`eventId` / `type` / `jobNo` / `fromAssigneeId` / `toAssigneeId` …），文案由 App 本地化
+- 收到推送后请调 `GET /api/jobs` 取最新数据
 
 ## 9. 零件与型号
 

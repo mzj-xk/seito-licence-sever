@@ -8,6 +8,7 @@ import {
 } from 'pg-logical-replication';
 import type { Message } from 'pg-logical-replication/dist/output-plugins/pgoutput/pgoutput.types.js';
 import { RealtimeGateway } from '../../common/realtime/realtime.gateway.js';
+import { PushService } from '../push/push.service.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { mapJobChange } from './job-db-events.js';
@@ -31,6 +32,7 @@ export class JobsDbEventsService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeGateway,
     private readonly jobs: JobsService,
+    private readonly push: PushService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -149,6 +151,14 @@ export class JobsDbEventsService implements OnModuleInit, OnModuleDestroy {
     ) {
       this.realtime.emitToStaff(change.fromAssigneeId, event);
     }
+
+    // 后台唤醒：按工号查设备 token，和 WS 用同一个事件 id 便于客户端去重
+    void this.push.sendJobEvent(
+      event,
+      [change.assigneeId, change.fromAssigneeId].filter(
+        (id): id is string => Boolean(id),
+      ),
+    );
 
     this.logger.log(
       `${change.type} ${change.jobNo} → staff:${change.assigneeId ?? '-'}`,

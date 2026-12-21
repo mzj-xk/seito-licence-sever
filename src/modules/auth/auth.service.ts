@@ -223,6 +223,10 @@ export class AuthService {
         where: { staffCode: staff.code },
         data: { usedAt: now },
       }),
+      // 单设备登录：新设备登录时清掉旧设备的推送 token
+      this.prisma.appDeviceToken.deleteMany({
+        where: { staffCode: staff.code },
+      }),
     ]);
 
     // 通知该工号的旧连接：会话已被新登录顶掉
@@ -240,7 +244,22 @@ export class AuthService {
       throw new SessionInvalidException();
     }
 
-    await this.prisma.appSession.deleteMany({ where: { token } });
+    const session = await this.prisma.appSession.findUnique({
+      where: { token },
+      select: { staffCode: true },
+    });
+
+    await this.prisma.$transaction([
+      this.prisma.appSession.deleteMany({ where: { token } }),
+      // 登出后不再给该工号推送
+      ...(session
+        ? [
+            this.prisma.appDeviceToken.deleteMany({
+              where: { staffCode: session.staffCode },
+            }),
+          ]
+        : []),
+    ]);
   }
 
   private async findStaff(staffId: string): Promise<StaffRow | null> {
