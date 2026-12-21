@@ -11,7 +11,7 @@
 | Base URL（Android 模拟器） | `http://10.0.2.2:3000/api` |
 | Base URL（真机/局域网） | `http://<你的电脑IP>:3000/api` |
 | WebSocket | `ws://<host>:3000/ws`（Socket.IO，namespace `/ws`） |
-| 鉴权 | 登录已实现（OTP）。`AUTH_ENFORCE=true` 时除公开接口外都要带 `Authorization: Bearer <token>`；当前默认 `false`，不带也能访问（只记日志），见 §1.3 |
+| 鉴权 | 登录已实现（OTP，工号来自 `mn_staff`）。除公开接口外都要带 `Authorization: Bearer <token>`；没有灰度开关，见 §1.3 |
 | 限流 | 读 120/min、写 30/min、上传 10/min（超限 `429` + `429100`） |
 
 启动时建议先打 `GET /api/health`，返回 `"status":"ok","db":"up"` 说明服务和库都正常。
@@ -116,8 +116,7 @@ Authorization: Bearer <token>
 | `GET /api/health` |
 | `POST /api/auth/otp/send`、`POST /api/auth/otp/verify` |
 
-- 服务端开关 `AUTH_ENFORCE`：schema 默认 `false`，**当前本地环境已设为 `true`**。切 `true` 后：
-  缺少/无效 token → **401 + `401100`**；被新登录顶掉 → **401101**；自然过期 → **401102**
+- 服务端强制校验：除公开接口外，缺少/无效 token → **401 + `401100`**；被新登录顶掉 → **401101**；自然过期 → **401102**。没有 `AUTH_ENFORCE` 开关
 - 收到 `401100` / `401101` / `401102` → 清本地 token，回登录页；不要把后端 `message` 直接展示给用户
 - token 存平台安全存储（Keychain / EncryptedSharedPreferences），不要放普通 SharedPreferences 或日志里
 
@@ -373,7 +372,7 @@ IO.io('ws://<host>:3000/ws', <String, dynamic>{
 });
 ```
 
-- 服务端 `AUTH_ENFORCE=true` 时，无效/缺失 token 会收到 `connect_error: unauthorized`，需重新登录后再连
+- 无效/缺失 token 会收到 `connect_error: unauthorized`，需重新登录后再连
 - 当前默认 `false`：不带也能连，只在服务端记日志
 - 连上后断线重连由 Socket.IO 自动处理；重连成功建议重新拉一次 `GET /jobs/today`
 

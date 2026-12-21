@@ -7,8 +7,6 @@ import type { App } from 'supertest/types.js';
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
 process.env.RATE_LIMIT_ENABLED = 'false';
 process.env.LEGACY_MODE = 'true';
-// 即使强制鉴权，也应该是 501 而不是 401：熔断中间件在 Guard 之前
-process.env.AUTH_ENFORCE = 'true';
 
 const { AppModule } = await import('./../src/app.module.js');
 const { configureApp } = await import('./../src/app.setup.js');

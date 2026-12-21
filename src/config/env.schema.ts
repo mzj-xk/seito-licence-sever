@@ -41,16 +41,6 @@ export const EnvSchema = z.object({
    * 是否强制校验登录 token。默认 false：只记录日志、不拦截，
    * 等 App 端带上 token 后再切 true（灰度顺序见 docs/HANDOFF.md）。
    */
-  /** 允许登录的员工状态，逗号分隔；旧库 mn_staff.status 的取值 */
-  AUTH_ACTIVE_STAFF_STATUSES: z.string().default('R,N'),
-  AUTH_ENFORCE: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((value) => value === 'true'),
-  /**
-   * 围栏校验开关：默认 false（客户要求先打通「到場確認」）。
-   * true 时 `job.arrive` 强制要求 lat/lng，并与店铺坐标做 100m 判定。
-   */
   GEOFENCE_ENABLED: z
     .enum(['true', 'false'])
     .default('false')

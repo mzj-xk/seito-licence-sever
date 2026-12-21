@@ -11,7 +11,7 @@
 | Base URL（本机） | `http://localhost:3000/api` |
 | Base URL（局域网） | `http://<你的IP>:3000/api` |
 | 探活 | `GET /api/health` |
-| 鉴权 | `SessionGuard`：除 `GET /api`、`GET /api/health`、`POST /api/auth/otp/*` 外，都要求 `Authorization: Bearer <token>`；`AUTH_ENFORCE=false` 时只记录日志、不拦截（灰度用） |
+| 鉴权 | `SessionGuard`：除 `GET /api`、`GET /api/health`、`POST /api/auth/otp/send|verify` 外，都要求 `Authorization: Bearer <token>`；没有灰度开关 |
 | 限流 | 读 120/min、写 30/min、上传 10/min、发验证码 5/min、校验验证码 10/min、`GET /api` 与 `GET /api/health` 豁免 |
 | 时间 | 全部 ISO-8601 UTC；「今天 / 02:00」等业务判定按 UTC+8 |
 
@@ -382,7 +382,7 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 
 > **工单事件仍全量广播**（不按 `assigneeId` 过滤），任何连接都会收到；以后可以改成按 staffId 分房间，但那是破坏性变更，需和 App 对齐。
 > **会话事件定向推送**：连接鉴权通过后加入 `staff:<staffId>` 房间，`session.revoked` 只发给该工号的连接。
-> 握手鉴权：连接时在 `auth.token`（或 `Authorization: Bearer` 头）带登录 token；`AUTH_ENFORCE=true` 时无效 token 会收到 `connect_error: unauthorized`。
+> 握手鉴权：连接时在 `auth.token`（或 `Authorization: Bearer` 头）带登录 token；无效 token 会收到 `connect_error: unauthorized`。
 > `job.deleted` 是预留类型，服务端暂无删除接口，实际不会发出。
 > `job.reassigned` 在 `PATCH /jobs/{jobId}` 修改 `assigneeId` 时发出，`data` 额外带 `fromAssigneeId`；同时改了其他字段也只发这一个事件，客户端重拉即可。
 
@@ -406,13 +406,12 @@ App 侧「我現在過去 / 到場確認 / 取消」都走这个接口（取代�
 
 员工用工号登录，验证码发到 `li_staff.email` 绑定的邮箱，验证通过签发 24h token。
 登录后的请求在 `Authorization: Bearer <token>` 里带上它；`SessionGuard` 会校验并注入 `staffId`。
-`AUTH_ENFORCE=false`（默认）时 Guard 只记录日志、不拦截，用于等 App 端跟进；切 `true` 后：
 缺少/无效 token → `401100`，被新登录顶掉 → `401101`，自然过期 → `401102`。
 
 **单设备登录**：同一工号同一时间只允许一个有效会话。新登录会顶掉旧会话，但需要客户端先确认
 （见下方 `force`）；旧设备下一次请求收到 `401101`。
 
-> 验证码与会话持久化在 `li_staff_otp` / `li_session`：服务重启不再失效，多实例共用同一个库即可。
+> 验证码与会话持久化在 `li_app_otp` / `li_app_session`：服务重启不再失效，多实例共用同一个库即可。
 > 过期行由服务端定时清理。接口形状不因此变化。
 
 ### `POST /api/auth/otp/send`
@@ -479,7 +478,7 @@ Authorization: Bearer <token>
 { "loggedOut": true }
 ```
 
-- 需要有效 token（`AUTH_ENFORCE=true` 时无效 token 会先被 `SessionGuard` 拒绝为 401）
+- 需要有效 token（无效 token 会先被 `SessionGuard` 拒绝为 401）
 - 删除后该 token 立即失效，同一 token 的所有标签页/连接一起掉线
 - 被顶掉（401101）或过期（401102）时不需要调用，直接清本地即可
 
@@ -487,8 +486,8 @@ Authorization: Bearer <token>
 
 > **仅调试用**：只读，代码里只有 `SELECT`；表名必须来自 `information_schema` 的白名单。
 > 默认只在 `NODE_ENV != production` 时开启，可用 `DB_BROWSER_ENABLED=true|false` 强制开关，
-> 关闭时返回 `403` + `403100`。仍走 `SessionGuard`，`AUTH_ENFORCE=true` 时需要 Bearer token。
-> 它会原样返回库内数据（含 `li_session` 的 token），**不要在生产库开启**。
+> 关闭时返回 `403` + `403100`。仍走 `SessionGuard`，需要 Bearer token。
+> 它会原样返回库内数据（含 `li_app_session` 的 token），**不要在生产库开启**。
 
 ### `GET /api/db/tables`
 

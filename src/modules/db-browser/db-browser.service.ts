@@ -128,7 +128,7 @@ function serializeRow(
  * - 表名只能取自 `information_schema` 的当前结果（白名单），标识符统一双引号转义；
  * - 只发 `SELECT`，没有任何写入路径；
  * - 默认只在非 production 开启，可用 `DB_BROWSER_ENABLED` 强制开关；
- * - 仍需通过 `SessionGuard`（除 `AUTH_ENFORCE=false` 的灰度期外）。
+ * - 仍需通过 `SessionGuard`。
  */
 @Injectable()
 export class DbBrowserService {
