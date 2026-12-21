@@ -67,6 +67,52 @@ export class ReassignJobDto {
   readonly assigneeId!: string;
 }
 
+/**
+ * 修改工单内容（**仅 Web 调试端**，App 不得调用）。
+ * 只传需要改的字段；`null` 表示清空（仅 `contact` / `tel` / `expectedArriveAt` 支持）。
+ */
+export class UpdateJobDto {
+  /** 门店编号（`type='S'`）或客户编号（`type='C'`） */
+  @IsOptional()
+  @IsString()
+  @Length(1, 32)
+  readonly clientCode?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z]{2}$/)
+  readonly jobType?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z]{2}$/)
+  readonly actionType?: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 200)
+  readonly contact?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 20)
+  readonly tel?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 2000)
+  readonly problem?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  readonly urgent?: boolean;
+
+  /** ISO-8601；传 `null` 清空预约时间 */
+  @IsOptional()
+  @IsISO8601()
+  readonly expectedArriveAt?: string | null;
+}
+
 /** 修改工单状态（**仅 Web 调试端**） */
 export class ChangeJobStatusDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.toUpperCase() : value))

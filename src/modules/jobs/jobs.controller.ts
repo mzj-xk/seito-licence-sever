@@ -15,6 +15,7 @@ import {
   ChangeJobStatusDto,
   CreateJobDto,
   ReassignJobDto,
+  UpdateJobDto,
 } from './dto/create-job.dto.js';
 import { ListJobsQueryDto } from './dto/list-jobs-query.dto.js';
 import { JobsService } from './jobs.service.js';
@@ -23,9 +24,10 @@ import type { JobListItem } from './jobs.service.js';
 /**
  * 工单接口。
  *
- * ⚠️ `POST /jobs`、`PATCH /jobs/{jobNumber}/assignee`、`PATCH /jobs/{jobNumber}/status`
- * 只给 **Web 调试端** 使用，App 端不允许调用。这三个写接口也**不推送任何 WebSocket 事件**：
- * 工单变更由旧桌面系统的数据库改动驱动，后端后续直接从数据库层面感知。
+ * ⚠️ `POST /jobs`、`PATCH /jobs/{jobNumber}`、`PATCH /jobs/{jobNumber}/assignee`、
+ * `PATCH /jobs/{jobNumber}/status` 只给 **Web 调试端** 使用，App 端不允许调用。
+ * 这些写接口也**不推送任何 WebSocket 事件**：工单变更由旧桌面系统的数据库改动驱动，
+ * 后端后续直接从数据库层面感知。
  */
 @Controller('jobs')
 export class JobsController {
@@ -54,6 +56,16 @@ export class JobsController {
     @Req() req: RequestWithTrace,
   ): Promise<JobListItem> {
     return this.jobs.create(dto, req.staffId);
+  }
+
+  /** 修改工单内容（**Web 调试端专用**，App 不得调用；不发 WS 事件） */
+  @Patch(':jobNumber')
+  update(
+    @Param('jobNumber') jobNumber: string,
+    @Body() dto: UpdateJobDto,
+    @Req() req: RequestWithTrace,
+  ): Promise<JobListItem> {
+    return this.jobs.update(jobNumber, dto, req.staffId);
   }
 
   /** 改派负责人（**Web 调试端专用**，App 不得调用；不发 WS 事件） */

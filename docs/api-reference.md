@@ -84,9 +84,9 @@
 
 ## 3. 工单 `/jobs`
 
-> ⚠️ `POST /api/jobs`、`PATCH /api/jobs/{jobNumber}/assignee`、`PATCH /api/jobs/{jobNumber}/status`
-> 只给 **Web 调试端** 使用，**App 端不允许调用**。
-> 这三个写接口**不推送任何 WebSocket 事件**：工单变更由旧桌面系统的数据库改动驱动，后端后续从数据库层面感知。
+> ⚠️ `POST /api/jobs`、`PATCH /api/jobs/{jobNumber}`、`PATCH /api/jobs/{jobNumber}/assignee`、
+> `PATCH /api/jobs/{jobNumber}/status` 只给 **Web 调试端** 使用，**App 端不允许调用**。
+> 这些写接口**不推送任何 WebSocket 事件**：工单变更由旧桌面系统的数据库改动驱动，后端后续从数据库层面感知。
 
 ### GET /api/jobs — 我的工单列表
 
@@ -154,6 +154,28 @@
 - 工单号沿用旧系统格式 `YYMM-#####`（当月最大序号 +1，`pg_advisory_xact_lock` 串行化）
 - `create_time` / `call_time` 写香港 wall clock；`status='O'`
 - 错误：`404` + `404103`（客户/门店不存在）、`404` + `404104`（工号不存在）
+- **不发 WebSocket 事件**
+
+### PATCH /api/jobs/{jobNumber} — 修改工单内容（**仅 Web 调试端**）
+
+模仿桌面端编辑：**只传需要修改的字段**，`null` 表示清空。
+
+```jsonc
+{
+  "clientCode": "S20479",            // 可选，门店 S / 客户 C
+  "jobType": "SC",                   // 可选，两位大写
+  "actionType": "ON",                // 可选，两位大写
+  "contact": "陳生",                  // 可选，传 null 清空
+  "tel": "+852 2123 4567",           // 可选，传 null 清空
+  "problem": "新的報修內容",           // 可选，1..2000
+  "urgent": true,                    // 可选
+  "expectedArriveAt": "2026-12-23T02:00:00.000Z"  // 可选，传 null 清空
+}
+```
+
+- 更新 `li_job_order` 对应列 + `last_modify_by`，返回更新后的 `JobListItem`
+- 负责人请用 `/assignee`，状态请用 `/status`
+- 错误：`404100` 工单不存在、`404103` 客户/门店不存在
 - **不发 WebSocket 事件**
 
 ### PATCH /api/jobs/{jobNumber}/assignee — 改派（**仅 Web 调试端**）

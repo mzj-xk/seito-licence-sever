@@ -239,5 +239,47 @@ describe('JobsService', () => {
       expect(result.status).toBe('CLOSED');
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
     });
+
+    it('修改工单内容只更新传入字段', async () => {
+      const { service, prisma } = createWriteService([
+        [{ job_number: '2505-01017' }],
+        [{ ...baseRow, problem: '新的報修問題' }],
+      ]);
+
+      const result = await service.update(
+        '2505-01017',
+        { problem: '新的報修問題' },
+        '0021322',
+      );
+
+      expect(result.problem).toBe('新的報修問題');
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('修改工单支持清空联系方式与预约时间', async () => {
+      const { service, prisma } = createWriteService([
+        [{ job_number: '2505-01017' }],
+        [baseRow],
+      ]);
+
+      await service.update(
+        '2505-01017',
+        { contact: null, tel: null, expectedArriveAt: null },
+        '0021322',
+      );
+
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('修改工单时门店不存在抛 ClientNotFoundException', async () => {
+      const { service } = createWriteService([
+        [{ job_number: '2505-01017' }],
+        [],
+      ]);
+
+      await expect(
+        service.update('2505-01017', { clientCode: 'NOPE' }, '0021322'),
+      ).rejects.toBeInstanceOf(ClientNotFoundException);
+    });
   });
 });

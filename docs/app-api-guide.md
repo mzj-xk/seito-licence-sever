@@ -16,7 +16,7 @@
 | `POST /api/uploads` | 未开放 | 照片上传返回 `501` |
 | WS `job.created` / `job.updated` / … | 不再推送 | 目前只推 `session.revoked` |
 | `GET /api/staff` | 已开放（只读） | 员工目录，`kw` / `limit` 可选 |
-| `POST /api/jobs`、`PATCH /api/jobs/{jobNumber}/assignee`、`PATCH /api/jobs/{jobNumber}/status` | 已实现，但**仅 Web 调试端** | **App 不得调用**；也不推送任何 WebSocket 事件 |
+| `POST /api/jobs`、`PATCH /api/jobs/{jobNumber}`、`PATCH /api/jobs/{jobNumber}/assignee`、`PATCH /api/jobs/{jobNumber}/status` | 已实现，但**仅 Web 调试端** | **App 不得调用**；也不推送任何 WebSocket 事件 |
 
 错误码沿用原来的编号（`401100` / `404101` / `409200` …），新增 `501000`（迁移期未实现）。
 
@@ -495,6 +495,7 @@ GET /api/jobs/2505-01017
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | POST | `/api/jobs` | 新建工单（HTTP **201**） |
+| PATCH | `/api/jobs/{jobNumber}` | 修改工单内容（问题、联系人、预约时间等） |
 | PATCH | `/api/jobs/{jobNumber}/assignee` | 改派负责人 |
 | PATCH | `/api/jobs/{jobNumber}/status` | 修改状态（`OPEN` / `CLOSED` / `FINISHED`） |
 
@@ -1137,7 +1138,7 @@ GET /api/health
 | 项 | 现状 |
 | --- | --- |
 | 出发 / 到场（`staff-status`） | 无接口，`PATCH` 返回 `404` + `404000` |
-| 建单 / 改派 / 改状态 | 已实现，但**仅 Web 调试端**，App 不得调用（见 §6.3） |
+| 建单 / 改单 / 改派 / 改状态 | 已实现，但**仅 Web 调试端**，App 不得调用（见 §6.3） |
 | 删除工单 | 未实现 |
 | 维修单提交（`record.submit`） | 未实现 |
 | 照片上传 `POST /api/uploads` | 返回 `501` + `501000` |

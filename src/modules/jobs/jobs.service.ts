@@ -108,6 +108,18 @@ export interface CreateJobInput {
   tel?: string | null;
 }
 
+/** 修改工单内容入参（Web 调试端专用）：只传要改的字段，`null` 表示清空 */
+export interface UpdateJobInput {
+  clientCode?: string;
+  jobType?: string;
+  actionType?: string;
+  contact?: string | null;
+  tel?: string | null;
+  problem?: string;
+  urgent?: boolean;
+  expectedArriveAt?: string | null;
+}
+
 interface JobRow {
   job_number: string;
   job_type: string | null;
@@ -366,6 +378,95 @@ export class JobsService {
       UPDATE li_job_order
       SET act_staff = ${target},
           last_modify_by = ${staffId}
+      WHERE btrim(job_number) = ${number}
+    `);
+
+    return this.detail(number);
+  }
+
+  /**
+   * 修改工单内容（**仅 Web 调试端调用**，App 不得调用）。
+   * 模仿桌面端编辑：只更新传入的字段，`null` 表示清空联系方式 / 预约时间。
+   * 负责人请用 `reassign`，状态请用 `changeStatus`。
+   */
+  async update(
+    jobNumber: string,
+    input: UpdateJobInput,
+    currentStaffId?: string,
+  ): Promise<JobListItem> {
+    const staffId = currentStaffId?.trim();
+    const number = jobNumber.trim();
+
+    if (!staffId) {
+      throw new SessionInvalidException();
+    }
+
+    await this.assertJob(number);
+
+    if (input.clientCode !== undefined) {
+      const clientCode = input.clientCode.trim();
+      const clients = await this.prisma.$queryRaw<{ code: string }[]>(Prisma.sql`
+        SELECT btrim(code) AS code FROM li_client
+        WHERE btrim(code) = ${clientCode}
+        LIMIT 1
+      `);
+
+      if (!clients[0]) {
+        throw new ClientNotFoundException(clientCode);
+      }
+    }
+
+    const sets: Prisma.Sql[] = [];
+
+    if (input.clientCode !== undefined) {
+      sets.push(Prisma.sql`client_code = ${input.clientCode.trim()}`);
+    }
+
+    if (input.jobType !== undefined) {
+      sets.push(Prisma.sql`job_type = ${input.jobType.trim()}`);
+    }
+
+    if (input.actionType !== undefined) {
+      sets.push(Prisma.sql`action_type = ${input.actionType.trim()}`);
+    }
+
+    if (input.contact !== undefined) {
+      sets.push(
+        input.contact === null
+          ? Prisma.sql`contact = NULL`
+          : Prisma.sql`contact = ${input.contact.trim()}`,
+      );
+    }
+
+    if (input.tel !== undefined) {
+      sets.push(
+        input.tel === null
+          ? Prisma.sql`tel = NULL`
+          : Prisma.sql`tel = ${input.tel.trim()}`,
+      );
+    }
+
+    if (input.problem !== undefined) {
+      sets.push(Prisma.sql`problem = ${input.problem.trim()}`);
+    }
+
+    if (input.urgent !== undefined) {
+      sets.push(Prisma.sql`urgent = ${input.urgent}`);
+    }
+
+    if (input.expectedArriveAt !== undefined) {
+      sets.push(
+        input.expectedArriveAt === null
+          ? Prisma.sql`arr_est_time = NULL`
+          : Prisma.sql`arr_est_time = ${hktWallClock(new Date(input.expectedArriveAt))}`,
+      );
+    }
+
+    sets.push(Prisma.sql`last_modify_by = ${staffId}`);
+
+    await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE li_job_order
+      SET ${Prisma.join(sets, ', ')}
       WHERE btrim(job_number) = ${number}
     `);
 
