@@ -54,6 +54,16 @@ export const EnvSchema = z.object({
     .default('true')
     .transform((value) => value === 'true'),
   /**
+   * 数据库变更监听（PostgreSQL 逻辑复制）：
+   * 桌面端直连数据库写工单，后端通过 pgoutput 感知变更并推送 WS 事件。
+   */
+  DB_EVENTS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  DB_EVENTS_SLOT: z.string().min(1).default('li_app_slot'),
+  DB_EVENTS_PUBLICATION: z.string().min(1).default('li_app_pub'),
+  /**
    * 调试用的只读数据库浏览器（`GET /api/db/*`）。
    * 不设置时仅非 production 开启；显式 true / false 可强制打开或关闭。
    */

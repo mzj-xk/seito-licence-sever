@@ -90,7 +90,7 @@ npm run start:dev
 | 型号 | `GET /api/models`、`GET /api/models/{modelCode}/parts` |
 | 离线同步 | `POST /api/sync/batch`（`job.depart/cancel_depart/arrive/cancel_arrive`，opId 幂等，`li_sync_op`） |
 | 上传 | `POST /api/uploads`（≤5MB，png/jpeg/webp/gif）→ `/uploads/<uuid>` |
-| 实时 | Socket.IO `/ws`（`RealtimeGateway`，握手鉴权 + `staff:<staffId>` 房间）；当前只推 `session.revoked`（CloudEvents 1.0）。工单写接口**不推事件**，后续由数据库改动驱动 |
+| 实时 | Socket.IO `/ws`（`RealtimeGateway`，握手鉴权 + `staff:<staffId>` 房间）；推 `session.revoked` 与数据库变更驱动的 `job.created/updated/reassigned/deleted`（逻辑复制，见 `docs/db-events.md`） |
 | 基础设施 | 统一信封 + 业务码 + `X-Trace-Id`、全局异常过滤器（含 Prisma 映射）、按 IP 限流、静态资源 |
 | 调试 | `GET /api/db/tables`、`GET /api/db/tables/{table}/rows`（Web「数据库」页用的只读浏览；非 production 默认开启，`DB_BROWSER_ENABLED` 可强制开关） |
 

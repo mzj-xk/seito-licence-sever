@@ -330,10 +330,44 @@ socket.emit('ping', (ack) => { /* ack = { event: 'pong', data: { pong: true, tim
 - **不需要**靠它保活：Socket.IO / engine.io 自带 `pingInterval` / `pingTimeout` 心跳，断线检测与重连由客户端库处理
 - 不实现也不影响任何功能
 
-### 5.3 不会推送的事件
+### 5.3 工单事件（数据库变更驱动）
 
-`job.created` / `job.updated` / `job.cancelled` / `job.completed` / `job.reopened` / `job.reassigned` / `job.deleted`
-这些工单事件**当前不会推送**。工单变更请用下拉刷新或定时轮询 `GET /api/jobs`。
+桌面端直接写数据库，后端监听数据库变更后推送以下事件：
+
+| 事件 | 触发 |
+| --- | --- |
+| `job.created` | 新建工单 |
+| `job.updated` | 工单内容被修改 |
+| `job.reassigned` | 负责人被改派 |
+| `job.deleted` | 工单被删除 |
+
+载荷（CloudEvents 1.0，只有结构化字段）：
+
+```jsonc
+{
+  "specversion": "1.0",
+  "id": "…",
+  "source": "seito-licence-server",
+  "type": "job.reassigned",
+  "subject": "2505-01017",
+  "time": "2026-12-21T08:21:19.000Z",
+  "data": {
+    "jobId": "2505-01017",
+    "jobNo": "2505-01017",
+    "assigneeId": "0001234",
+    "category": "normal",
+    "fromAssigneeId": "0001018",
+    "toAssigneeId": "0001234"
+  }
+}
+```
+
+处理建议：
+
+- `job.created` / `job.updated` → 重拉 `GET /api/jobs`
+- `job.reassigned`：`toAssigneeId` 是我 → 重拉；`fromAssigneeId` 是我 → 从列表移除
+- `job.deleted` → 从列表移除
+- 事件不落库，**重拉接口才是真相**；断线重连后也建议重拉一次
 
 ## 6. 工单
 

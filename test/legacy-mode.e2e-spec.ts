@@ -6,6 +6,7 @@ import type { App } from 'supertest/types.js';
 
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
 process.env.RATE_LIMIT_ENABLED = 'false';
+process.env.DB_EVENTS_ENABLED = 'false';
 process.env.LEGACY_MODE = 'true';
 
 const { AppModule } = await import('./../src/app.module.js');
