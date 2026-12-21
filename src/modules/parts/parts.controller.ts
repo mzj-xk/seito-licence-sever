@@ -1,5 +1,5 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
-import { ListModelPartsQueryDto, ListPartsQueryDto } from './dto/parts-query.dto.js';
+import { ListPartsQueryDto } from './dto/parts-query.dto.js';
 import { PartsService } from './parts.service.js';
 import type { ModelSummary, PartSummary } from './parts.service.js';
 
@@ -36,18 +36,5 @@ export class ModelsController {
   @Get()
   list(): Promise<{ models: ModelSummary[] }> {
     return this.parts.listModels();
-  }
-
-  /** 某型号的合用零件 */
-  @Get(':modelCode/parts')
-  partsOfModel(
-    @Param('modelCode') modelCode: string,
-    @Query() query: ListModelPartsQueryDto,
-  ): Promise<{ parts: PartSummary[]; total: number }> {
-    return this.parts.list({
-      kw: query.kw,
-      sort: query.sort,
-      modelCode,
-    });
   }
 }

@@ -49,6 +49,7 @@ interface PartRow {
   cost: number | null;
   max_discount: number | null;
   discontinue_date: Date | null;
+  model_codes?: string[] | string | null;
 }
 
 interface ModelRow {
@@ -73,7 +74,17 @@ function toNames(row: { code: string; desc1: string | null; desc2: string | null
   return { nameZh: zh ?? row.code.trim(), nameEn: en };
 }
 
-function toPart(row: PartRow, modelCodes: string[] = []): PartSummary {
+function toArray(value: string[] | string | null | undefined): string[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string') return [];
+  return value
+    .replace(/^\{|\}$/g, '')
+    .split(',')
+    .map((part) => part.replace(/^"|"$/g, '').trim())
+    .filter(Boolean);
+}
+
+function toPart(row: PartRow, modelCodes?: string[]): PartSummary {
   const names = toNames(row);
 
   return {
@@ -89,7 +100,7 @@ function toPart(row: PartRow, modelCodes: string[] = []): PartSummary {
     currency: 'HKD',
     iconUrl: null,
     status: row.discontinue_date ? 'DISCONTINUED' : 'ACTIVE',
-    modelCodes,
+    modelCodes: modelCodes ?? toArray(row.model_codes),
   };
 }
 
@@ -144,7 +155,12 @@ export class PartsService {
     const [rows, totals] = await Promise.all([
       this.prisma.$queryRaw<PartRow[]>(Prisma.sql`
         SELECT p.code, p.desc1, p.desc2, p.stock, p.min_stock, p.max_stock,
-               p.standard_selling_price, p.cost, p.max_discount, p.discontinue_date
+               p.standard_selling_price, p.cost, p.max_discount, p.discontinue_date,
+               (
+                 SELECT array_agg(pi.model_code ORDER BY pi.model_code)
+                 FROM li_part_item pi
+                 WHERE pi.part_code = p.code
+               ) AS model_codes
         FROM li_part p
         WHERE ${where}
         ORDER BY ${order}

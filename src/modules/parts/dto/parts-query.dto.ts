@@ -36,14 +36,3 @@ export class ListPartsQueryDto {
   @Max(500)
   readonly limit?: number;
 }
-
-export class ListModelPartsQueryDto {
-  @IsOptional()
-  @IsString()
-  @Length(1, 64)
-  readonly kw?: string;
-
-  @IsOptional()
-  @IsIn(['code_asc', 'min_stock_desc'])
-  readonly sort?: 'code_asc' | 'min_stock_desc';
-}

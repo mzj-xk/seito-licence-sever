@@ -10,10 +10,11 @@ const ENABLED_PATHS = new Set([
   '/api/auth/otp/verify',
   '/api/auth/logout',
   '/api/jobs',
+  '/api/models',
 ]);
 
 /** 工单详情 /api/jobs/{jobNumber} */
-const ENABLED_PREFIXES = ['/api/jobs/', '/api/parts', '/api/models'];
+const ENABLED_PREFIXES = ['/api/jobs/', '/api/parts'];
 
 /** 静态资源不是业务接口，调试时继续放行 */
 const STATIC_PREFIXES = ['/uploads/', '/static/'];

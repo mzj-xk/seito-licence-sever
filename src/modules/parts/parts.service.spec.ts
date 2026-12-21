@@ -14,6 +14,7 @@ const partRow = {
   cost: 900,
   max_discount: 5,
   discontinue_date: null,
+  model_codes: ['I1115', 'I1473'],
 };
 
 function createService(responses: unknown[][]) {
@@ -49,7 +50,7 @@ describe('PartsService', () => {
       currency: 'HKD',
       iconUrl: null,
       status: 'ACTIVE',
-      modelCodes: [],
+      modelCodes: ['I1115', 'I1473'],
     });
   });
 
