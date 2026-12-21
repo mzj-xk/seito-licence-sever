@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { SessionInvalidException } from '../../common/http/business.exception.js';
+import {
+  JobNotFoundException,
+  SessionInvalidException,
+} from '../../common/http/business.exception.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
@@ -94,6 +97,7 @@ interface JobRow {
   client_name1: string | null;
   client_name2: string | null;
   shop_address: string | null;
+  shop_contact: string | null;
   shop_tel: string | null;
   client_type: string | null;
   office_code: string | null;
@@ -126,6 +130,21 @@ function deriveInitials(name: string | null, nameEn: string | null): string {
   }
 
   return name?.trim()[0] ?? '';
+}
+
+function bookingStartInMin(
+  expectedArriveAt: Date | null,
+  now: Date,
+): number | null {
+  if (!expectedArriveAt) {
+    return null;
+  }
+
+  const minutes = Math.ceil(
+    (expectedArriveAt.getTime() - now.getTime()) / 60_000,
+  );
+
+  return minutes > 0 && minutes <= 60 ? minutes : null;
 }
 
 function toCategory(row: JobRow, now: Date): JobCategory {
@@ -178,7 +197,8 @@ export class JobsService {
         j.job_number, j.job_type, j.status, j.act_staff, j.create_staff, j.client_code,
         j.problem, j.urgent, j.arr_est_time, j.call_time, j.create_time,
         c.name1 AS client_name1, c.name2 AS client_name2,
-        c.address1 AS shop_address, c.tel AS shop_tel,
+        c.address1 AS shop_address, j.contact AS shop_contact,
+        COALESCE(j.tel, c.tel) AS shop_tel,
         c.type AS client_type, c.office_code,
         oc.name1 AS office_name1, oc.name2 AS office_name2,
         s.name1 AS staff_name1, s.name2 AS staff_name2,
@@ -208,6 +228,38 @@ export class JobsService {
   }
 
 
+  /** 工单详情（只读）：按 job_number 查一条 */
+  async detail(jobNumber: string): Promise<JobListItem> {
+    const rows = await this.prisma.$queryRaw<JobRow[]>(Prisma.sql`
+      SELECT
+        j.job_number, j.job_type, j.status, j.act_staff, j.create_staff,
+        j.client_code, j.problem, j.urgent, j.arr_est_time, j.call_time,
+        j.create_time, j.contact, j.tel,
+        c.name1 AS client_name1, c.name2 AS client_name2,
+        c.address1 AS shop_address, j.contact AS shop_contact,
+        COALESCE(j.tel, c.tel) AS shop_tel,
+        c.type AS client_type, c.office_code,
+        oc.name1 AS office_name1, oc.name2 AS office_name2,
+        s.name1 AS staff_name1, s.name2 AS staff_name2,
+        cs.name1 AS creator_name1, cs.name2 AS creator_name2
+      FROM li_job_order j
+      LEFT JOIN li_client c ON c.code = j.client_code
+      LEFT JOIN li_client oc ON oc.code = c.office_code
+      LEFT JOIN mn_staff s ON s.code = j.act_staff
+      LEFT JOIN mn_staff cs ON cs.code = j.create_staff
+      WHERE btrim(j.job_number) = ${jobNumber.trim()}
+      LIMIT 1
+    `);
+
+    const row = rows[0];
+
+    if (!row) {
+      throw new JobNotFoundException(jobNumber);
+    }
+
+    return this.toListItem(row, new Date());
+  }
+
   private toListItem(row: JobRow, now: Date): JobListItem {
     const jobNo = row.job_number.trim();
     const isShop = row.client_type?.trim() === 'S';
@@ -226,7 +278,7 @@ export class JobsService {
           ? (row.client_name1?.trim() ?? '')
           : (row.office_name1?.trim() ?? row.client_name1?.trim() ?? ''),
         address: row.shop_address?.trim() || null,
-        contact: null,
+        contact: row.shop_contact?.trim() || null,
         tel: row.shop_tel?.trim() || null,
       },
       client: {
@@ -246,7 +298,7 @@ export class JobsService {
       },
       // 旧库没有 updated_at；先用 create_time 兜底
       updatedAt: toIso(row.create_time),
-      bookingStartInMin: null,
+      bookingStartInMin: bookingStartInMin(row.arr_est_time, now),
       distanceHintM: null,
       maintenanceType: null,
       maintenanceNote: null,

@@ -12,6 +12,9 @@ const ENABLED_PATHS = new Set([
   '/api/jobs',
 ]);
 
+/** 工单详情 /api/jobs/{jobNumber} */
+const ENABLED_PREFIXES = ['/api/jobs/'];
+
 /** 静态资源不是业务接口，调试时继续放行 */
 const STATIC_PREFIXES = ['/uploads/', '/static/'];
 
@@ -38,7 +41,10 @@ export function legacyModeMiddleware(config: ConfigService) {
 
     const path = req.path.replace(/\/+$/, '') || '/';
 
-    if (ENABLED_PATHS.has(path)) {
+    if (
+      ENABLED_PATHS.has(path) ||
+      ENABLED_PREFIXES.some((prefix) => path.startsWith(prefix))
+    ) {
       next();
       return;
     }

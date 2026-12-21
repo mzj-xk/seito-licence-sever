@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { JobNotFoundException } from '../../common/http/business.exception.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { JobsService } from './jobs.service.js';
 
@@ -17,6 +18,7 @@ const baseRow = {
   client_name1: '稻香-尖沙咀店',
   client_name2: null,
   shop_address: '尖沙咀彌敦道63號',
+  shop_contact: '陳生',
   shop_tel: '+852 2123 4567',
   client_type: 'S',
   office_code: 'C001',
@@ -62,7 +64,7 @@ describe('JobsService', () => {
           shopCode: 'S00982',
           name: '稻香-尖沙咀店',
           address: '尖沙咀彌敦道63號',
-          contact: null,
+          contact: '陳生',
           tel: '+852 2123 4567',
         },
         client: { clientCode: 'C001', name: '稻香集團' },
@@ -126,4 +128,21 @@ describe('JobsService', () => {
   });
 
 
+
+  it('detail 按 job_number 返回一条', async () => {
+    const { service } = createService([baseRow]);
+
+    const result = await service.detail('2505-01017');
+
+    expect(result.jobNo).toBe('2505-01017');
+    expect(result.shop.contact).toBe('陳生');
+  });
+
+  it('detail 查不到时抛 JobNotFoundException', async () => {
+    const { service } = createService([]);
+
+    await expect(service.detail('NOPE')).rejects.toBeInstanceOf(
+      JobNotFoundException,
+    );
+  });
 });
