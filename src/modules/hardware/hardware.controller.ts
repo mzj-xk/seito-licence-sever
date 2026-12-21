@@ -1,12 +1,36 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
-import { IsIn, IsOptional, Matches } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  IsIn,
+  IsInt,
+  IsOptional,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
 import { HardwareService } from './hardware.service.js';
 import type {
   HardwareDetail,
+  ServiceRecordDetail,
   ShopDetail,
   ShopHardware,
+  ShopRecordSummary,
   ShopSummary,
 } from './hardware.service.js';
+
+class ShopRecordsQueryDto {
+  /** SR 现场 / RM 遥控；不传返回全部 */
+  @IsOptional()
+  @IsIn(['SR', 'RM'])
+  readonly type?: 'SR' | 'RM';
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  readonly limit?: number;
+}
 
 @Controller('shops')
 export class ShopsController {
@@ -24,10 +48,34 @@ export class ShopsController {
     return this.hardware.listShopHardware(shopCode);
   }
 
+  /** 门店维修记录（PRD §4.5）：默认最近 10 条，可按 SR / RM 过滤 */
+  @Get(':shopCode/records')
+  records(
+    @Param('shopCode') shopCode: string,
+    @Query() query: ShopRecordsQueryDto,
+  ): Promise<{ records: ShopRecordSummary[] }> {
+    return this.hardware.listShopRecords(
+      shopCode,
+      query.type,
+      query.limit ?? 10,
+    );
+  }
+
   /** 门店资料 */
   @Get(':shopCode')
   detail(@Param('shopCode') shopCode: string): Promise<ShopDetail> {
     return this.hardware.getShop(shopCode);
+  }
+}
+
+/** 维修单只读详情（PRD §4.3 / §6.5） */
+@Controller('records')
+export class RecordsController {
+  constructor(private readonly hardware: HardwareService) {}
+
+  @Get(':srNo')
+  detail(@Param('srNo') srNo: string): Promise<ServiceRecordDetail> {
+    return this.hardware.getRecord(srNo);
   }
 }
 

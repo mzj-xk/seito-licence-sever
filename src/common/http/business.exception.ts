@@ -55,6 +55,16 @@ export class HardwareNotFoundException extends BusinessException {
   }
 }
 
+export class ServiceRecordNotFoundException extends BusinessException {
+  constructor(srNo: string) {
+    super(
+      HttpStatus.NOT_FOUND,
+      ErrorCode.SERVICE_RECORD_NOT_FOUND,
+      `Service record ${srNo} not found`,
+    );
+  }
+}
+
 export class StaffNotFoundException extends BusinessException {
   constructor(staffId: string) {
     super(

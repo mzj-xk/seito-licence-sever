@@ -231,6 +231,8 @@
 | GET | `/api/shops` | `kw?`（≤64） | 全部门店（建单下拉用） |
 | GET | `/api/shops/{shopCode}` | — | 门店资料（地址、联系人、保养状态、远程支援） |
 | GET | `/api/shops/{shopCode}/hardware` | `limit?`（1..200，默认 100） | 门店已登记硬件（PRD §4.1：分类、保养范围、型号、SN） |
+| GET | `/api/shops/{shopCode}/records` | `type?`（`SR`/`RM`）、`limit?`（1..50，默认 10） | 门店维修记录（PRD §4.5）：默认最近 10 条，可按现场/遥控过滤 |
+| GET | `/api/records/{srNo}` | — | 维修单只读详情（PRD §4.3 / §6.5）：头部 + 每台设备的 5 个问题字段 |
 | GET | `/api/hardware/{sn}` | `limit?`（`all` 或 1..999，默认 5）、`includeParts?` | 按 SN 查硬件 + 维修记录；`limit=all` 返回全部，`includeParts=true` 附带合用零件（不存在 → `404101`） |
 | GET | `/api/staff` | `kw?`、`limit?`（默认 500） | 员工目录（建单/改派下拉用），见 §3.1 |
 
@@ -263,6 +265,79 @@
 - 固定按 `li_sr.departureAt` 倒序取最近 **5** 条，不需要再调其他接口
 - `repairedAt` 即离场时间；历史数据没有离场时间时退回 `li_service_record.createdAt`
 - `jobId` / `jobNo` 可能为 `null`（历史数据没有工单）
+
+### 4.1 门店维修记录与维修单详情
+
+```
+GET /api/shops/S20479/records?type=SR&limit=10
+```
+
+```jsonc
+{
+  "code": 200000,
+  "data": {
+    "records": [
+      {
+        "srNo": "SR240622",
+        "type": "SR",
+        "repairedAt": "2025-05-13T09:36:56.572Z",
+        "arrivedAt": "2025-05-13T07:50:00.000Z",
+        "departedAt": "2025-05-13T08:00:00.000Z",
+        "jobNo": "2505-00691",
+        "staffId": "0022745",
+        "deviceCount": 1,
+        "problem": "Printing fuzzy",
+        "problemSet": "Printer Problem",
+        "problemCause": "Others Support",
+        "remark": "無保,客決定暫不維修"
+      }
+    ]
+  }
+}
+```
+
+- `type` 不传返回现场 + 遥控；`srNo` 以 `RM` 开头即遥控
+- 门店不存在 → `404` + `404107`
+
+```
+GET /api/records/SR240622
+```
+
+```jsonc
+{
+  "code": 200000,
+  "data": {
+    "srNo": "SR240622",
+    "type": "SR",
+    "jobNo": "2505-00691",
+    "shopCode": "S20479",
+    "shopName": "S20479",
+    "clientCode": "C92002",
+    "clientName": "C92002",
+    "staffId": "0022745",
+    "repairedAt": "2025-05-13T09:36:56.572Z",
+    "arrivedAt": "2025-05-13T07:50:00.000Z",
+    "departedAt": "2025-05-13T08:00:00.000Z",
+    "remark": null,
+    "devices": [
+      {
+        "sn": "F6KA08010029",
+        "modelCode": "I1118",
+        "modelNameZh": "Bixolon Printer SRP275C",
+        "modelNameEn": "Bixolon Printer SRP275C",
+        "problem": "Printing fuzzy",
+        "problemSet": "Printer Problem",
+        "problemCause": "Others Support",
+        "solution": null,
+        "remark": "調整托架後正常"
+      }
+    ]
+  }
+}
+```
+
+- `solution` 旧库无对应字段，固定 `null`
+- 维修单不存在 → `404` + `404102`
 
 ## 5. 型号与零件
 

@@ -34,6 +34,8 @@
 | GET | `/api/shops/{shopCode}` | 门店资料 | 需要 |
 | GET | `/api/shops/{shopCode}/hardware` | 门店已登记设备（P07） | 需要 |
 | GET | `/api/hardware/{sn}` | 扫 SN 查设备 + 维修记录（P08/P09） | 需要 |
+| GET | `/api/shops/{shopCode}/records` | 门店维修记录（P11，默认最近 10 条） | 需要 |
+| GET | `/api/records/{srNo}` | 维修单只读详情（P09，5 个问题字段） | 需要 |
 | GET | `/api/clients` | 客户列表 | 需要 |
 | GET | `/api/clients/{clientCode}` | 客户资料 | 需要 |
 | GET | `/api/clients/{clientCode}/shops` | 客户名下门店 | 需要 |
@@ -802,6 +804,96 @@ GET /api/hardware/93921241521?limit=all&includeParts=true → records 22, parts 
 - `404` + `404101` = SN 不存在，应提示「查無此 SN」
 - `limit` 只接受 `all` 或 1–999 的数字，其他值 → `400` + `400100`
 
+### 7.5 门店维修记录（P11）
+
+```
+GET /api/shops/S20479/records?type=SR&limit=10
+```
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `type` | 不传=全部 | `SR` 现场 / `RM` 遥控 |
+| `limit` | 10 | 1..50 |
+
+```jsonc
+{
+  "code": 200000,
+  "message": "OK",
+  "data": {
+    "records": [
+      {
+        "srNo": "SR240622",
+        "type": "SR",
+        "repairedAt": "2025-05-13T09:36:56.572Z",
+        "arrivedAt": "2025-05-13T07:50:00.000Z",
+        "departedAt": "2025-05-13T08:00:00.000Z",
+        "jobNo": "2505-00691",
+        "staffId": "0022745",
+        "deviceCount": 1,
+        "problem": "Printing fuzzy",
+        "problemSet": "Printer Problem",
+        "problemCause": "Others Support",
+        "remark": "無保,客決定暫不維修"
+      }
+    ]
+  },
+  "traceId": "…",
+  "timestamp": "…"
+}
+```
+
+- 按 `repairedAt` 倒序（旧库 `create_datetime`）
+- `srNo` 以 `RM` 开头 → `type=RM`，否则 `SR`
+- `deviceCount` = 这张维修单涉及的设备数
+- 门店不存在 → `404` + `404107`
+
+### 7.6 维修单只读详情（P09 / P26）
+
+```
+GET /api/records/SR240622
+```
+
+```jsonc
+{
+  "code": 200000,
+  "message": "OK",
+  "data": {
+    "srNo": "SR240622",
+    "type": "SR",
+    "jobNo": "2505-00691",
+    "shopCode": "S20479",
+    "shopName": "S20479",
+    "clientCode": "C92002",
+    "clientName": "C92002",
+    "staffId": "0022745",
+    "repairedAt": "2025-05-13T09:36:56.572Z",
+    "arrivedAt": "2025-05-13T07:50:00.000Z",
+    "departedAt": "2025-05-13T08:00:00.000Z",
+    "remark": null,
+    "devices": [
+      {
+        "sn": "F6KA08010029",
+        "modelCode": "I1118",
+        "modelNameZh": "Bixolon Printer SRP275C",
+        "modelNameEn": "Bixolon Printer SRP275C",
+        "problem": "Printing fuzzy",
+        "problemSet": "Printer Problem",
+        "problemCause": "Others Support",
+        "solution": null,
+        "remark": "調整托架後正常"
+      }
+    ]
+  },
+  "traceId": "…",
+  "timestamp": "…"
+}
+```
+
+- `devices[]` 就是 P09 的 5 个只读字段（`problem` / `problemSet` / `problemCause` / `solution` / `remark`）
+- `solution` 旧库没有对应字段，固定 `null`
+- 维修单不存在 → `404` + `404102`
+- 只读，没有修改/重签接口
+
 ## 8. 客户
 
 ### 8.1 客户列表
@@ -1140,7 +1232,7 @@ GET /api/health
 | 出发 / 到场（`staff-status`） | 无接口，`PATCH` 返回 `404` + `404000` |
 | 建单 / 改单 / 改派 / 改状态 | 已实现，但**仅 Web 调试端**，App 不得调用（见 §6.3） |
 | 删除工单 | 未实现 |
-| 维修单提交（`record.submit`） | 未实现 |
+| 维修单提交（`record.submit`） | 未实现（维修记录只读，见 §7.5 / §7.6） |
 | 照片上传 `POST /api/uploads` | 返回 `501` + `501000` |
 | 员工列表 `GET /api/staff` | 已开放（只读，见 §8.4） |
 | 离线快照 / 批量同步（`/sync/*`） | 未实现（旧 `/sync/batch` 已停用） |

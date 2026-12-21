@@ -84,6 +84,7 @@ npm run start:dev
 | 客户/员工 | `GET /api/clients?kw=`（含连锁名与门店数）、`GET /api/clients/{clientCode}`（合约/账单名）、`GET /api/clients/{clientCode}/shops`、`GET /api/staff?kw=&limit=` |
 | 门店 | `GET /api/shops?kw=`（新建工单下拉）、`GET /api/shops/{shopCode}`（地址/联系人/保养状态/远程支援） |
 | 硬件（P07/P08） | `GET /api/shops/{shopCode}/hardware`、`GET /api/hardware/{sn}`（默认最近 5 条记录，`limit=all` 全部，`includeParts=true` 带合用零件） |
+| 维修记录（P09/P11） | `GET /api/shops/{shopCode}/records?type=SR|RM&limit=10`、`GET /api/records/{srNo}`（只读 5 个问题字段） |
 | 维修单（表结构） | 目录 `li_service_record`（单号/类型/门店/客户/call/工程师）+ `li_sr`（纸质单字段、签署、意见调查、办公室）+ 机器行 `li_service_record_device` + `_loan` / `_part` / `_photo` / `_fee`；接口目前只有 `by-sn` 内联最近 5 条 |
 | 零件 | `GET /api/parts?kw=&modelCode=&sort=&status=`、`GET/POST/PATCH/DELETE /api/parts[/{code}]`、`GET /api/parts/{code}/models` |
 | 型号 | `GET /api/models`、`GET /api/models/{modelCode}/parts` |

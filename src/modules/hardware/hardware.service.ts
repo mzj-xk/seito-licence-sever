@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   HardwareNotFoundException,
+  ServiceRecordNotFoundException,
   ShopNotFoundException,
 } from '../../common/http/business.exception.js';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -140,6 +141,54 @@ export interface HardwareDetailOptions {
   includeParts?: boolean;
 }
 
+export type ServiceRecordType = 'SR' | 'RM';
+
+/** 门店维修记录列表项（PRD §4.5） */
+export interface ShopRecordSummary {
+  srNo: string;
+  type: ServiceRecordType;
+  repairedAt: string | null;
+  arrivedAt: string | null;
+  departedAt: string | null;
+  jobNo: string | null;
+  staffId: string | null;
+  deviceCount: number;
+  problem: string | null;
+  problemSet: string | null;
+  problemCause: string | null;
+  remark: string | null;
+}
+
+/** 维修记录里的一台设备（PRD §4.3 的 5 个只读字段） */
+export interface RecordDevice {
+  sn: string;
+  modelCode: string | null;
+  modelNameZh: string | null;
+  modelNameEn: string | null;
+  problem: string | null;
+  problemSet: string | null;
+  problemCause: string | null;
+  solution: string | null;
+  remark: string | null;
+}
+
+/** 维修单详情（PRD §4.3 / §6.5，只读） */
+export interface ServiceRecordDetail {
+  srNo: string;
+  type: ServiceRecordType;
+  jobNo: string | null;
+  shopCode: string;
+  shopName: string | null;
+  clientCode: string;
+  clientName: string | null;
+  staffId: string | null;
+  repairedAt: string | null;
+  arrivedAt: string | null;
+  departedAt: string | null;
+  remark: string | null;
+  devices: RecordDevice[];
+}
+
 interface ShopListRow {
   code: string;
   office_code: string | null;
@@ -221,6 +270,52 @@ interface RecordRow {
   problem_item_name: string | null;
   problem_set_name: string | null;
   problem_cause_name: string | null;
+}
+
+interface ShopRecordRow {
+  sr_number: string;
+  job_number: string | null;
+  handle_staff: string | null;
+  create_datetime: Date | null;
+  arr_datetime: Date | null;
+  dept_datetime: Date | null;
+  device_count: number;
+  problem_item: string | null;
+  problem_set: string | null;
+  problem_cause: string | null;
+  remark: string | null;
+  problem_item_name: string | null;
+  problem_set_name: string | null;
+  problem_cause_name: string | null;
+}
+
+interface RecordHeaderRow {
+  sr_number: string;
+  job_number: string | null;
+  client_code: string | null;
+  handle_staff: string | null;
+  create_datetime: Date | null;
+  arr_datetime: Date | null;
+  dept_datetime: Date | null;
+  remark: string | null;
+  client_name: string | null;
+  office_code: string | null;
+  office_name: string | null;
+}
+
+interface RecordDeviceRow {
+  serial_num: string | null;
+  model_num: string | null;
+  problem_item: string | null;
+  problem_set: string | null;
+  problem_cause: string | null;
+  remark: string | null;
+  problem_item_name: string | null;
+  problem_set_name: string | null;
+  problem_cause_name: string | null;
+  model_code: string | null;
+  model_desc1: string | null;
+  model_desc2: string | null;
 }
 
 /** 旧库设备状态 → 前端枚举；未知值暂归 IDLE（待业务确认） */
@@ -509,6 +604,146 @@ export class HardwareService {
     }
 
     return result;
+  }
+
+  /**
+   * 门店维修记录（PRD §4.5）：默认最近 10 条，可按 SR（现场）/ RM（遥控）过滤。
+   * 每条记录取第一台设备的问题摘要，`deviceCount` 是这次维修涉及的设备数。
+   */
+  async listShopRecords(
+    shopCode: string,
+    type?: ServiceRecordType,
+    limit = 10,
+  ): Promise<{ records: ShopRecordSummary[] }> {
+    const shop = await this.getShop(shopCode);
+    const conditions: Prisma.Sql[] = [
+      Prisma.sql`btrim(sr.client_code) = ${shop.shopCode}`,
+    ];
+
+    if (type) {
+      conditions.push(
+        Prisma.sql`(CASE WHEN btrim(sr.sr_number) LIKE 'RM%' THEN 'RM' ELSE 'SR' END) = ${type}`,
+      );
+    }
+
+    const rows = await this.prisma.$queryRaw<ShopRecordRow[]>(Prisma.sql`
+      SELECT sr.sr_number, sr.job_number, sr.handle_staff, sr.create_datetime,
+             sr.arr_datetime, sr.dept_datetime,
+             COALESCE(dc.device_count, 0) AS device_count,
+             p.problem_item, p.problem_set, p.problem_cause, p.remark,
+             psi.desc1 AS problem_item_name,
+             ps.desc1 AS problem_set_name,
+             pc.desc1 AS problem_cause_name
+      FROM li_service_record sr
+      LEFT JOIN LATERAL (
+        SELECT count(*)::int AS device_count
+        FROM li_service_record_problem x
+        WHERE x.sr_number = sr.sr_number
+      ) dc ON true
+      LEFT JOIN LATERAL (
+        SELECT x.*
+        FROM li_service_record_problem x
+        WHERE x.sr_number = sr.sr_number
+        ORDER BY x.line NULLS LAST, x.code
+        LIMIT 1
+      ) p ON true
+      LEFT JOIN li_problem_set ps ON ps.code = p.problem_set
+      LEFT JOIN li_problem_cause pc ON pc.code = p.problem_cause
+      LEFT JOIN li_problem_set_item psi
+        ON psi.problem_set_code = p.problem_set AND psi.problem_code = p.problem_item
+      WHERE ${Prisma.join(conditions, ' AND ')}
+      ORDER BY sr.create_datetime DESC NULLS LAST
+      LIMIT ${Math.min(Math.max(limit, 1), 50)}
+    `);
+
+    return {
+      records: rows.map((row) => {
+        const srNo = row.sr_number.trim();
+
+        return {
+          srNo,
+          type: srNo.startsWith('RM') ? 'RM' : 'SR',
+          repairedAt: legacyIso(row.create_datetime),
+          arrivedAt: legacyIso(row.arr_datetime),
+          departedAt: legacyIso(row.dept_datetime),
+          jobNo: row.job_number?.trim() || null,
+          staffId: row.handle_staff?.trim() || null,
+          deviceCount: row.device_count ?? 0,
+          problem: clean(row.problem_item_name) ?? clean(row.problem_item),
+          problemSet: clean(row.problem_set_name) ?? clean(row.problem_set),
+          problemCause: clean(row.problem_cause_name) ?? clean(row.problem_cause),
+          remark: clean(row.remark),
+        } satisfies ShopRecordSummary;
+      }),
+    };
+  }
+
+  /** 维修单只读详情（PRD §4.3 / §6.5）：头部 + 每台设备的 5 个问题字段 */
+  async getRecord(srNo: string): Promise<ServiceRecordDetail> {
+    const number = srNo.trim();
+    const headers = await this.prisma.$queryRaw<RecordHeaderRow[]>(Prisma.sql`
+      SELECT sr.sr_number, sr.job_number, sr.client_code, sr.handle_staff,
+             sr.create_datetime, sr.arr_datetime, sr.dept_datetime, sr.remark,
+             c.name1 AS client_name, c.office_code,
+             oc.name1 AS office_name
+      FROM li_service_record sr
+      LEFT JOIN li_client c ON c.code = sr.client_code
+      LEFT JOIN li_client oc ON oc.code = c.office_code
+      WHERE btrim(sr.sr_number) = ${number}
+      LIMIT 1
+    `);
+
+    const header = headers[0];
+
+    if (!header) {
+      throw new ServiceRecordNotFoundException(number);
+    }
+
+    const devices = await this.prisma.$queryRaw<RecordDeviceRow[]>(Prisma.sql`
+      SELECT p.serial_num, p.model_num, p.problem_item, p.problem_set,
+             p.problem_cause, p.remark,
+             psi.desc1 AS problem_item_name,
+             ps.desc1 AS problem_set_name,
+             pc.desc1 AS problem_cause_name,
+             i.model_code, m.desc1 AS model_desc1, m.desc2 AS model_desc2
+      FROM li_service_record_problem p
+      LEFT JOIN li_item i ON i.key_code = p.item_key_code
+      LEFT JOIN li_model m ON m.code = i.model_code
+      LEFT JOIN li_problem_set ps ON ps.code = p.problem_set
+      LEFT JOIN li_problem_cause pc ON pc.code = p.problem_cause
+      LEFT JOIN li_problem_set_item psi
+        ON psi.problem_set_code = p.problem_set AND psi.problem_code = p.problem_item
+      WHERE btrim(p.sr_number) = ${number}
+      ORDER BY p.line NULLS LAST, p.code
+    `);
+
+    const recordNo = header.sr_number.trim();
+
+    return {
+      srNo: recordNo,
+      type: recordNo.startsWith('RM') ? 'RM' : 'SR',
+      jobNo: header.job_number?.trim() || null,
+      shopCode: header.client_code?.trim() ?? '',
+      shopName: clean(header.client_name),
+      clientCode: header.office_code?.trim() ?? '',
+      clientName: clean(header.office_name),
+      staffId: header.handle_staff?.trim() || null,
+      repairedAt: legacyIso(header.create_datetime),
+      arrivedAt: legacyIso(header.arr_datetime),
+      departedAt: legacyIso(header.dept_datetime),
+      remark: clean(header.remark),
+      devices: devices.map((row) => ({
+        sn: row.serial_num?.trim() ?? '',
+        modelCode: row.model_code?.trim() || null,
+        modelNameZh: clean(row.model_desc2) ?? clean(row.model_desc1),
+        modelNameEn: clean(row.model_desc1),
+        problem: clean(row.problem_item_name) ?? clean(row.problem_item),
+        problemSet: clean(row.problem_set_name) ?? clean(row.problem_set),
+        problemCause: clean(row.problem_cause_name) ?? clean(row.problem_cause),
+        solution: null,
+        remark: clean(row.remark),
+      })),
+    };
   }
 
   private toRecord(row: RecordRow, fallbackSn: string): ServiceRecordItem {

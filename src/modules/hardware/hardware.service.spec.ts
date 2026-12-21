@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   HardwareNotFoundException,
+  ServiceRecordNotFoundException,
   ShopNotFoundException,
 } from '../../common/http/business.exception.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -183,6 +184,113 @@ describe('HardwareService', () => {
       solution: null,
       remark: '已恢復正常',
     });
+  });
+
+  it('门店维修记录取第一台设备摘要与设备数', async () => {
+    const { service } = createService([
+      [shopRow],
+      [
+        {
+          sr_number: 'SR240622 ',
+          job_number: '2505-00691 ',
+          handle_staff: '0022745',
+          create_datetime: new Date('2025-05-13T17:36:56.572Z'),
+          arr_datetime: new Date('2025-05-13T15:50:00.000Z'),
+          dept_datetime: new Date('2025-05-13T16:00:00.000Z'),
+          device_count: 2,
+          problem_item: 'PR000001',
+          problem_set: 'PS000003',
+          problem_cause: 'PC000009',
+          remark: '調整托架後正常',
+          problem_item_name: 'Printing fuzzy',
+          problem_set_name: 'Printer Problem',
+          problem_cause_name: 'Others Support',
+        },
+      ],
+    ]);
+
+    const result = await service.listShopRecords('S00982', 'SR', 10);
+
+    expect(result.records[0]).toEqual({
+      srNo: 'SR240622',
+      type: 'SR',
+      repairedAt: '2025-05-13T09:36:56.572Z',
+      arrivedAt: '2025-05-13T07:50:00.000Z',
+      departedAt: '2025-05-13T08:00:00.000Z',
+      jobNo: '2505-00691',
+      staffId: '0022745',
+      deviceCount: 2,
+      problem: 'Printing fuzzy',
+      problemSet: 'Printer Problem',
+      problemCause: 'Others Support',
+      remark: '調整托架後正常',
+    });
+  });
+
+  it('维修单详情返回设备与 5 个只读字段', async () => {
+    const { service } = createService([
+      [
+        {
+          sr_number: 'SR240622 ',
+          job_number: '2505-00691 ',
+          client_code: 'S00982 ',
+          handle_staff: '0022745',
+          create_datetime: new Date('2025-05-13T17:36:56.572Z'),
+          arr_datetime: null,
+          dept_datetime: null,
+          remark: null,
+          client_name: '稻香-尖沙咀店',
+          office_code: 'C001',
+          office_name: '稻香集團',
+        },
+      ],
+      [
+        {
+          serial_num: 'TESTSN001',
+          model_num: null,
+          problem_item: 'PR000001',
+          problem_set: 'PS000003',
+          problem_cause: 'PC000009',
+          remark: '已恢復',
+          problem_item_name: 'Printing fuzzy',
+          problem_set_name: 'Printer Problem',
+          problem_cause_name: 'Others Support',
+          model_code: 'E0001',
+          model_desc1: 'ASUS 21.5\" Monitor',
+          model_desc2: 'ASUS 21.5\" 顯示器',
+        },
+      ],
+    ]);
+
+    const result = await service.getRecord('SR240622');
+
+    expect(result).toMatchObject({
+      srNo: 'SR240622',
+      type: 'SR',
+      shopCode: 'S00982',
+      shopName: '稻香-尖沙咀店',
+      clientCode: 'C001',
+      clientName: '稻香集團',
+    });
+    expect(result.devices[0]).toEqual({
+      sn: 'TESTSN001',
+      modelCode: 'E0001',
+      modelNameZh: 'ASUS 21.5\" 顯示器',
+      modelNameEn: 'ASUS 21.5\" Monitor',
+      problem: 'Printing fuzzy',
+      problemSet: 'Printer Problem',
+      problemCause: 'Others Support',
+      solution: null,
+      remark: '已恢復',
+    });
+  });
+
+  it('维修单不存在返回 ServiceRecordNotFoundException', async () => {
+    const { service } = createService([[]]);
+
+    await expect(service.getRecord('NOPE')).rejects.toBeInstanceOf(
+      ServiceRecordNotFoundException,
+    );
   });
 
   it('SN 不存在返回 HardwareNotFoundException', async () => {
