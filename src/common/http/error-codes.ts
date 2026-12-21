@@ -40,6 +40,8 @@ export const ErrorCode = {
 
   INTERNAL: 500100,
   MAIL_SEND_FAILED: 500101,
+  /** 旧库迁移期间未实现的接口 */
+  NOT_IMPLEMENTED: 501000,
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -56,4 +58,5 @@ export const DEFAULT_CODE_BY_STATUS: Readonly<Record<number, number>> = {
   422: ErrorCode.VALIDATION_FAILED,
   429: ErrorCode.RATE_LIMITED,
   500: ErrorCode.INTERNAL,
+  501: ErrorCode.NOT_IMPLEMENTED,
 };

@@ -5,6 +5,8 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
+// 这些用例验证迁移前的行为，关掉 501 熔断；熔断本身由 legacy-mode.e2e 覆盖
+process.env.LEGACY_MODE = 'false';
 // ConfigModule.forRoot 在导入时读取 env，必须先设置再动态导入 AppModule
 process.env.RATE_LIMIT_ENABLED = 'false';
 // 本地 .env 可能开了 AUTH_ENFORCE，e2e 统一关掉，鉴权相关用例在 session-guard.e2e 单独开
@@ -49,16 +51,6 @@ describe('AppController (e2e)', () => {
 
     expect(res.body.code).toBe(200000);
     expect(res.body.data).toMatchObject({ status: 'ok', db: 'up' });
-  });
-
-  it('/api/sync/batch 已停用：返回 501 并指向新接口', async () => {
-    const res = await request(app.getHttpServer())
-      .post('/api/sync/batch')
-      .send({ operations: [] })
-      .expect(501);
-
-    expect(res.body.code).toBe(500100);
-    expect(res.body.message).toContain('staff-status');
   });
 
   it('未知路由返回通用「资源不存在」业务码', async () => {

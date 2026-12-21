@@ -26,7 +26,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:seed": "prisma db execute --file prisma/seed.sql",
+    "db:seed": "echo 'seed.sql 已归档到 docs/archive/prisma-old/seed.sql（旧应用库演示数据，不再使用）'",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate"
   },

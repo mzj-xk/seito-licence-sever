@@ -49,6 +49,14 @@ export const EnvSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   /**
+   * 旧库迁移熔断：true 时除 `/api/health` 外的业务接口统一返回 501。
+   * 迁移完成后设为 false，或按接口逐个放行（见 legacy-mode.middleware.ts）。
+   */
+  LEGACY_MODE: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  /**
    * 调试用的只读数据库浏览器（`GET /api/db/*`）。
    * 不设置时仅非 production 开启；显式 true / false 可强制打开或关闭。
    */
