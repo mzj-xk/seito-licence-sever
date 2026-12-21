@@ -298,6 +298,17 @@ describe('HardwareService', () => {
     );
   });
 
+  it('includeParts=true 但型号为空时仍返回 parts: []', async () => {
+    const { service } = createService([
+      [{ ...hardwareRow, model_code: null }],
+      [],
+    ]);
+
+    const result = await service.getBySn('TESTSN001', { includeParts: true });
+
+    expect(result.parts).toEqual([]);
+  });
+
   it('SN 不存在返回 HardwareNotFoundException', async () => {
     const { service } = createService([[]]);
 

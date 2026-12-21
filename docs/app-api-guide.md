@@ -846,7 +846,7 @@ P08 卡片用 `repairedAt`（左上日期时间）+ `srNo`（右上单号）+ `p
 
 - 按 `minStock desc, code asc` 排序，最多 500 条
 - 这里的零件**不返回 `modelCodes`**，只有 `modelCount`（合用型号数量）；需要型号列表请调 `GET /api/parts/{code}/models`
-- `parts` 只在 `includeParts=true` 时出现；默认不返回该字段
+- `parts` 只在 `includeParts=true` 时出现；默认不返回该字段。传了 `true` 一定会有 `parts`，型号为空或没有合用零件时是 `[]`
 
 实测：
 

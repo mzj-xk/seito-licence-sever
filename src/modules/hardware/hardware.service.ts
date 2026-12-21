@@ -609,6 +609,11 @@ export class HardwareService {
       records: records.map((record) => this.toRecord(record, value)),
     };
 
+    if (options.includeParts && !item.model.code) {
+      // includeParts=true 时保证一定有 parts 字段，型号为空则返回空数组
+      result.parts = [];
+    }
+
     if (options.includeParts && item.model.code) {
       const parts = await this.prisma.$queryRaw<PartRow[]>(Prisma.sql`
         SELECT p.code, p.desc1, p.desc2, p.stock, p.min_stock, p.max_stock,
