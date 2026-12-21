@@ -73,7 +73,9 @@ Authorization: Bearer <token>
 | 编号 `jobNo` / `sn` / `shopCode` / `part.code` | 字符串，保留原样（含空格清理后的值） |
 | 金额 | 数字（HKD），不是字符串；`currency` 目前固定 `HKD` |
 | 空值 | 统一 `null`，不返回空字符串（个别历史字段例外，见各接口说明） |
-| 分页 | 当前都是 `limit`，返回 `total` 表示**符合条件总数**（不一定等于本次返回条数） |
+| 分页 | 当前都是 `limit`（部分接口另有 `offset`），返回 `total` 表示**符合条件总数**（不一定等于本次返回条数） |
+
+> `kw` / `sort` / `status` / `modelCode` / `type` 这类筛选参数**只影响返回哪些数据，不改变响应字段结构**；会新增字段的参数只有 `includeParts`（硬件详情加 `parts`）和 `includeModelCodes`（零件列表加 `modelCodes`），示例里都已体现。
 
 ### 2.4 参数校验很严格
 
@@ -166,7 +168,7 @@ Content-Type: application/json
 ```
 
 - `staffId`：7 位工号，必填
-- `language`：可选，`zh-TW`（默认）/ `zh-CN` / `en`；无法识别时回退 `zh-TW`
+- `language`：可选，`zh-TW`（默认）/ `zh-CN` / `en`；无法识别时回退 `zh-TW`。**只影响验证码邮件的语言，不改变响应字段**
 
 成功（HTTP 200）：
 
@@ -402,6 +404,8 @@ GET /api/jobs?status=OPEN&limit=100
 }
 ```
 
+> 示例只列 1 条工单；`limit` 控制本次返回条数（`total` 是符合条件的总数），`status` 决定取 OPEN / CLOSED / FINISHED 哪一类。
+
 字段说明：
 
 | 字段 | 类型 | 说明 |
@@ -495,8 +499,9 @@ PATCH /api/jobs/{jobNumber}/staff-status
 // 我現在過去
 { "status": "EN_ROUTE" }
 
-// 到場確認（lat/lng 可选）
-{ "status": "ON_SITE", "lat": 22.2989, "lng": 114.1723 }
+// 到場確認（lat/lng 可选；clientTs 为兼容字段，当前忽略）
+{ "status": "ON_SITE", "lat": 22.2989, "lng": 114.1723,
+  "clientTs": "2026-12-21T07:10:00.000Z" }
 
 // 取消前往
 { "status": "PENDING" }
@@ -524,6 +529,28 @@ PATCH /api/jobs/{jobNumber}/staff-status
 - **仅 App 可调用**：Web 端（浏览器请求带 `Origin`）会被拒绝，返回 `403` + `403100`
 - `clientTs`（ISO-8601）为兼容字段，可传但当前忽略
 - TODO：地理围栏（100m）未实现 —— 门店暂无经纬度数据，`lat/lng` 只记录、不校验
+
+成功返回（`data` 是更新后的工单，下面是 `ON_SITE` 的关键字段）：
+
+```jsonc
+{
+  "code": 200000,
+  "message": "OK",
+  "data": {
+    "jobNo": "2505-01017",
+    "status": "OPEN",
+    "myStatus": "onSite",
+    "departedAt": "2026-12-21T07:00:00.000Z",
+    "arrivedAt": "2026-12-21T07:10:00.000Z",
+    "arrivedLat": 22.2989,
+    "arrivedLng": 114.1723
+  },
+  "traceId": "…",
+  "timestamp": "…"
+}
+```
+
+> 省略了 `shop` / `client` / `assignee` 等字段，完整结构同 §6.1 的 `JobListItem`。
 
 ## 7. 门店与硬件（P07 / P08 / P09）
 
@@ -626,7 +653,13 @@ GET /api/shops/S20479
 
 ```
 GET /api/shops/S20479/hardware
+GET /api/shops/S20479/hardware?limit=50&offset=0
 ```
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `limit` | 不传 = 全部 | 1..500 |
+| `offset` | 0 | 仅在传 `limit` 时生效 |
 
 ```jsonc
 {
@@ -667,7 +700,8 @@ GET /api/shops/S20479/hardware
         "locationAdditional": null,
         "remark": null
       }
-    ]
+    ],
+    "total": 192
   },
   "traceId": "…",
   "timestamp": "…"
@@ -675,7 +709,9 @@ GET /api/shops/S20479/hardware
 ```
 
 - 门店不存在 → `404` + `404107`
-- 设备按 `serial_num` 升序；**没有分页参数**，一次返回该门店全部设备（实测 192 台）
+- 设备按 `serial_num` 升序；不传 `limit` 返回全部（192 台约 124 KB，420 台约 290 KB），App 建议 `limit=50` 分页
+- `total` 是该门店设备总数，与本次返回条数无关
+- 示例只列 1 台设备；`limit` / `offset` 只改变 `hardware[]` 的条数与起点
 - P07 卡片需要：`equipmentType.nameZh`（分類名）、`warrantyScope`（保養範圍標籤）、`model.nameEn`（完整型號）、`sn`
 - 点击卡片 → 用 `sn` 调 §7.4
 
@@ -703,6 +739,7 @@ GET /api/hardware/{sn}?limit=all&includeParts=true
 | `includeParts` | `true` / `false` | `false` | `true` 时额外返回该设备型号的合用零件 |
 
 > 一条接口同时给出设备、门店/客户、维修记录、合用零件，P08 → P09 不需要二次请求。
+
 ```jsonc
 {
   "code": 200000,
@@ -751,12 +788,32 @@ GET /api/hardware/{sn}?limit=all&includeParts=true
         "solution": null,
         "remark": "收全場機Refer: SR188587, SR188657"
       }
+    ],
+    // 仅 includeParts=true 时返回；默认没有这个字段
+    "parts": [
+      {
+        "code": "NW-00003",
+        "nameZh": "OEM 12\" RJ-45 Printer Cable",
+        "nameEn": "OEM 12\" RJ-45 Printer Cable",
+        "stock": 208,
+        "minStock": 100,
+        "maxStock": 500,
+        "price": 0,
+        "cost": 28.5,
+        "maxDiscount": 0,
+        "currency": "HKD",
+        "iconUrl": null,
+        "status": "ACTIVE",
+        "modelCount": 415
+      }
     ]
   },
   "traceId": "…",
   "timestamp": "…"
 }
 ```
+
+> 示例只列 1 条维修记录和 1 个零件。默认返回最近 **5** 条记录，`limit=all` 返回全部；`parts` 仅在 `includeParts=true` 时出现。
 
 `data` 的结构：
 
@@ -785,30 +842,10 @@ GET /api/hardware/{sn}?limit=all&includeParts=true
 
 P08 卡片用 `repairedAt`（左上日期时间）+ `srNo`（右上单号）+ `problem`（左下摘要）。
 
-`includeParts=true` 时多一个 `parts`：
-
-```jsonc
-"parts": [
-  {
-    "code": "NW-00003",
-    "nameZh": "OEM 12\" RJ-45 Printer Cable",
-    "nameEn": "OEM 12\" RJ-45 Printer Cable",
-    "stock": 208,
-    "minStock": 100,
-    "maxStock": 500,
-    "price": 0,
-    "cost": 28.5,
-    "maxDiscount": 0,
-    "currency": "HKD",
-    "iconUrl": null,
-    "status": "ACTIVE",
-    "modelCodes": []
-  }
-]
-```
+`parts[]` 的字段说明：
 
 - 按 `minStock desc, code asc` 排序，最多 500 条
-- 这里的 `modelCodes` **固定是空数组**（只按型号反查，不回查每个零件的适用型号）；需要型号列表请调 `GET /api/parts/{code}/models`
+- 这里的零件**不返回 `modelCodes`**，只有 `modelCount`（合用型号数量）；需要型号列表请调 `GET /api/parts/{code}/models`
 - `parts` 只在 `includeParts=true` 时出现；默认不返回该字段
 
 实测：
@@ -865,6 +902,7 @@ GET /api/shops/S20479/records?type=SR&limit=10
 - 按 `repairedAt` 倒序
 - `srNo` 以 `RM` 开头 → `type=RM`，否则 `SR`
 - `deviceCount` = 这张维修单涉及的设备数
+- 示例只列 1 条；`limit` 默认 10，`type` 决定返回现场（SR）还是遥控（RM）
 - 门店不存在 → `404` + `404107`
 
 ### 7.6 维修单只读详情（P09 / P26）
@@ -1077,7 +1115,13 @@ GET /api/staff?kw=Mike&limit=50
 
 ```
 GET /api/models
+GET /api/models?kw=printer&limit=50
 ```
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `kw` | — | 匹配型号编号 / 中文名 / 英文名 |
+| `limit` | 2000 | 1..2000 |
 
 ```jsonc
 {
@@ -1094,7 +1138,8 @@ GET /api/models
 }
 ```
 
-- 最多 2000 条，按 `code` 升序
+- 示例只列 2 个型号；`kw` 过滤、`limit` 控制条数
+- 按 `code` 升序，默认最多 2000 条（1409 条约 143 KB）；做下拉建议传 `kw` 收窄
 - 每项只有 `code` / `nameZh` / `nameEn`（**没有 `brand`**；设备卡片里的 `model.brand` 是另一条查询补的）
 - 用途：零件页「全部设备型号」下拉、按型号筛选
 
@@ -1102,15 +1147,17 @@ GET /api/models
 
 ```
 GET /api/parts?kw=IBM&modelCode=I1115&sort=min_stock_desc&status=ACTIVE&limit=50
+GET /api/parts?kw=IBM&includeModelCodes=true
 ```
 
 | 参数 | 可选值 | 默认 | 说明 |
 | --- | --- | --- | --- |
 | `kw` | 1–64 字符 | — | 匹配零件编号 / 英文名 / 中文名（不区分大小写） |
-| `modelCode` | 型号 code | — | 只看该型号合用的零件（走 `li_part_item`） |
+| `modelCode` | 型号 code | — | 只看该型号合用的零件 |
 | `sort` | `min_stock_desc` / `code_asc` | `min_stock_desc` | 按最少存量由大至小 / 按编号升序 |
 | `status` | `ACTIVE` / `DISCONTINUED` | 全部 | 按 `discontinue_date` 是否为空判断 |
 | `limit` | 1–500 | 200 | 返回条数上限 |
+| `includeModelCodes` | `true` / `false` | `false` | `true` 时每项额外返回 `modelCodes` 数组（体积较大） |
 
 ```jsonc
 {
@@ -1131,7 +1178,7 @@ GET /api/parts?kw=IBM&modelCode=I1115&sort=min_stock_desc&status=ACTIVE&limit=50
         "currency": "HKD",
         "iconUrl": null,
         "status": "ACTIVE",
-        "modelCodes": ["I1003", "I1004", "I1005"]
+        "modelCount": 415
       }
     ],
     "total": 765
@@ -1149,8 +1196,21 @@ GET /api/parts?kw=IBM&modelCode=I1115&sort=min_stock_desc&status=ACTIVE&limit=50
 | `currency` | 目前固定 `HKD` |
 | `iconUrl` | 暂不暴露，固定 `null` |
 | `status` | `discontinue_date` 为空 → `ACTIVE`，否则 `DISCONTINUED` |
-| `modelCodes` | 该零件适用的型号 code 列表（**列表接口已带，不用再逐个查**） |
+| `modelCount` | 该零件适用的型号数量（列表总是返回） |
+| `modelCodes` | 合用型号 code 列表，**只有 `includeModelCodes=true` 时才返回**；默认不带，避免体积过大 |
 | `total` | 符合筛选条件的总数（与 `limit` 无关） |
+
+`includeModelCodes=true` 时每项多一个数组：
+
+```jsonc
+{
+  "code": "NW-00003",
+  "modelCount": 417,
+  "modelCodes": ["I1003", "I1004", "I1005", "…"]
+}
+```
+
+> 示例只列 1 个零件；不带 `includeModelCodes` 时**没有** `modelCodes` 字段。
 
 ### 9.4 零件详情
 
@@ -1175,6 +1235,7 @@ GET /api/parts/00L8369
     "currency": "HKD",
     "iconUrl": null,
     "status": "ACTIVE",
+    "modelCount": 2,
     "modelCodes": ["I1115", "I1473"]
   },
   "traceId": "…",
@@ -1182,7 +1243,8 @@ GET /api/parts/00L8369
 }
 ```
 
-不存在 → `404` + `404105`。
+- 详情**总是**返回 `modelCount` 与 `modelCodes`
+- 不存在 → `404` + `404105`
 
 ### 9.5 某零件适用型号
 

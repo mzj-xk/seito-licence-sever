@@ -43,7 +43,7 @@
 | `403102` | 403 | 工单状态不允许该操作 | 状态机非法迁移 |
 | `404100` | 404 | 工单不存在 | 详情 / 状态变更 / 同步操作 |
 | `404103` | 404 | 客户不存在 | 建单 / 客户详情 |
-| `404101` | 404 | 硬件 SN 不存在 | `/hardware/by-sn/{sn}` |
+| `404101` | 404 | 硬件 SN 不存在 | `/hardware/{sn}` |
 | `404104` | 404 | 员工不存在 | 建单 |
 | `404105` | 404 | 零件不存在 | 零件 CRUD |
 | `404106` | 404 | 型号不存在 | 零件合用型号 |
@@ -254,7 +254,7 @@
 | GET | `/api/clients/{clientCode}/shops` | — | 客户名下门店 |
 | GET | `/api/shops` | `kw?`（≤64） | 全部门店（建单下拉用） |
 | GET | `/api/shops/{shopCode}` | — | 门店资料（地址、联系人、保养状态、远程支援） |
-| GET | `/api/shops/{shopCode}/hardware` | `limit?`（1..200，默认 100） | 门店已登记硬件（PRD §4.1：分类、保养范围、型号、SN） |
+| GET | `/api/shops/{shopCode}/hardware` | `limit?`（1..500）、`offset?` | 门店已登记硬件（PRD §4.1）；不传 `limit` 返回全部，响应带 `total` |
 | GET | `/api/shops/{shopCode}/records` | `type?`（`SR`/`RM`）、`limit?`（1..50，默认 10） | 门店维修记录（PRD §4.5）：默认最近 10 条，可按现场/遥控过滤 |
 | GET | `/api/records/{srNo}` | — | 维修单只读详情（PRD §4.3 / §6.5）：头部 + 每台设备的 5 个问题字段 |
 | GET | `/api/hardware/{sn}` | `limit?`（`all` 或 1..999，默认 5）、`includeParts?` | 按 SN 查硬件 + 维修记录；`limit=all` 返回全部，`includeParts=true` 附带合用零件（不存在 → `404101`） |
@@ -367,38 +367,14 @@ GET /api/records/SR240622
 
 | 方法 | 路径 | 参数 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/api/models` | — | 型号列表（`code/nameZh/nameEn/brand/equipmentTypeCode/warrantyScope`） |
-| GET | `/api/models/{modelCode}/parts` | `kw?`、`sort?=min_stock_desc` | 某型号的合用零件（PRD §4.4） |
-| GET | `/api/parts` | `kw?`、`modelCode?`、`sort?`、`status?` | 零件列表/搜索，`kw` 匹配编号/中文名/英文名（不区分大小写） |
-| GET | `/api/parts/{code}` | — | 零件详情 |
-| POST | `/api/parts` | 见下 | 新建（201），编号冲突 → `409101` |
-| PATCH | `/api/parts/{code}` | 见下 | 更新（编号不可改） |
-| DELETE | `/api/parts/{code}` | — | **软删除**（`deletedAt` + `status=DISCONTINUED`） |
+| GET | `/api/models` | `kw?`、`limit?`（默认 2000） | 型号目录（`code/nameZh/nameEn`） |
+| GET | `/api/parts` | `kw?`、`modelCode?`、`sort?`、`status?`、`limit?`、`includeModelCodes?` | 零件列表/搜索；默认只返回 `modelCount`，`includeModelCodes=true` 才带 `modelCodes` |
+| GET | `/api/parts/{code}` | — | 零件详情（含 `modelCount` + `modelCodes`） |
 | GET | `/api/parts/{code}/models` | — | 该零件适用的型号（反向查询） |
 
 `sort` 取值：`min_stock_desc`（默认，最少存量降序）、`code_asc`。
 
-**创建零件**
-
-```jsonc
-{
-  "code": "PART-006",        // 必填，1..16，唯一
-  "nameZh": "加熱棒",         // 必填，1..200
-  "nameEn": "Heater",        // 可选，≤200
-  "stock": 10, "minStock": 5, "maxStock": 50,   // 可选，≥0
-  "price": 260.00,           // 必填，2 位小数，≥0
-  "cost": 120.00,            // 可选
-  "maxDiscount": 0.1,        // 可选
-  "currency": "HKD",         // 可选，默认 HKD
-  "iconUrl": "/static/seed/parts/print-head.svg",
-  "status": "ACTIVE",        // ACTIVE | DISCONTINUED
-  "modelCodes": ["TM-T88"]   // 可选，合用型号；整体替换
-}
-```
-
-**更新零件**：同上但无 `code`（编号不可改）。
-
-金额用 `Decimal(12,2)` + `currency`，不要用浮点。
+> 零件的写接口（`POST/PATCH/DELETE /api/parts`）当前未实现，返回 `501` + `501000`。
 
 ## 6. ~~批量补传 `/sync/batch`~~（已停用）
 
