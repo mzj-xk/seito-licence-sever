@@ -5,6 +5,11 @@ import {
 } from '../../common/http/business.exception.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import {
+  toPartSummary,
+  type PartRow,
+  type PartSummary,
+} from '../parts/parts.service.js';
 import { mapRegion } from '../../common/region.js';
 
 export type WarrantyScope = 'PARTS_AND_LABOUR' | 'LABOUR_ONLY' | 'NONE';
@@ -124,6 +129,14 @@ export interface HardwareDetail extends HardwareItem {
   shop: { shopCode: string; name: string };
   client: ClientRef;
   records: ServiceRecordItem[];
+  /** includeParts=true 时返回该设备型号的合用零件 */
+  parts?: PartSummary[];
+}
+
+export interface HardwareDetailOptions {
+  /** undefined = 全部记录；默认 5 由 controller 传入 */
+  limit?: number;
+  includeParts?: boolean;
 }
 
 interface ShopListRow {
@@ -431,7 +444,10 @@ export class HardwareService {
     };
   }
 
-  async getBySn(sn: string): Promise<HardwareDetail> {
+  async getBySn(
+    sn: string,
+    options: HardwareDetailOptions = {},
+  ): Promise<HardwareDetail> {
     const value = sn.trim();
     const rows = await this.prisma.$queryRaw<HardwareRow[]>(Prisma.sql`
       SELECT ${HARDWARE_SELECT}
@@ -466,10 +482,10 @@ export class HardwareService {
       WHERE btrim(p.serial_num) = ${value}
          OR btrim(p.item_key_code) = ${item.id}
       ORDER BY sr.create_datetime DESC NULLS LAST
-      LIMIT 5
+      ${options.limit ? Prisma.sql`LIMIT ${options.limit}` : Prisma.sql``}
     `);
 
-    return {
+    const result: HardwareDetail = {
       ...item,
       shop: {
         shopCode,
@@ -481,6 +497,21 @@ export class HardwareService {
       },
       records: records.map((record) => this.toRecord(record, value)),
     };
+
+    if (options.includeParts && item.model.code) {
+      const parts = await this.prisma.$queryRaw<PartRow[]>(Prisma.sql`
+        SELECT p.code, p.desc1, p.desc2, p.stock, p.min_stock, p.max_stock,
+               p.standard_selling_price, p.cost, p.max_discount, p.discontinue_date
+        FROM li_part p
+        JOIN li_part_item pi ON pi.part_code = p.code
+        WHERE pi.model_code = ${item.model.code}
+        ORDER BY p.min_stock DESC, p.code
+        LIMIT 500
+      `);
+      result.parts = parts.map((part) => toPartSummary(part));
+    }
+
+    return result;
   }
 
   private toRecord(row: RecordRow, fallbackSn: string): ServiceRecordItem {

@@ -38,7 +38,7 @@ export interface ListPartsQuery {
   limit?: number;
 }
 
-interface PartRow {
+export interface PartRow {
   code: string;
   desc1: string | null;
   desc2: string | null;
@@ -84,7 +84,10 @@ function toArray(value: string[] | string | null | undefined): string[] {
     .filter(Boolean);
 }
 
-function toPart(row: PartRow, modelCodes?: string[]): PartSummary {
+export function toPartSummary(
+  row: PartRow,
+  modelCodes?: string[],
+): PartSummary {
   const names = toNames(row);
 
   return {
@@ -172,7 +175,7 @@ export class PartsService {
     ]);
 
     return {
-      parts: rows.map((row) => toPart(row)),
+      parts: rows.map((row) => toPartSummary(row)),
       total: totals[0]?.count ?? 0,
     };
   }
@@ -199,7 +202,7 @@ export class PartsService {
       ORDER BY model_code
     `);
 
-    return toPart(
+    return toPartSummary(
       row,
       modelCodes.map((item) => item.model_code.trim()),
     );
