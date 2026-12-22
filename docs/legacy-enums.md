@@ -5,23 +5,31 @@
 > 数量来自 RDS `seitoLicence` 全量统计（2026-12-22），不是本地副本。
 > 每张表最后一列「确认结果」留空，确认后填上即可。
 
-## 0. 代码已在用，但同样需要确认
+## 0. 代码已在用 / 已确认
 
-> 下面是后端**目前按这个理解实现**的映射，不是 100% 确认，请一并核对。
+> `li_job_order.status`、`warranty_type` 已由桌面端界面确认；
+> 其余两项（`li_client.type`、`provided_by`）仍是代码当前的假设，需要一并核对。
 
-| 表.字段 | 值 | 目前理解 | 后端映射 | 确认结果 |
+| 表.字段 | 值 | 含义 | 目标映射 | 确认结果 |
 | --- | --- | --- | --- | --- |
-| `li_job_order.status` | `O` / `C` / `F` | 开放 / 关闭 / 完成 | `OPEN` / `CLOSED` / `FINISHED` | |
+| `li_job_order.status` | `O` / `S` / `F` / `C` | Open / Schedule / Following / Closed | `OPEN` / `SCHEDULE` / `FOLLOWING` / `CLOSED` | ✅ 桌面端确认 |
 | `li_client.type` | `S` / `C` | 门店 / 客户 | 直接使用 | |
-| `li_client_hardware.warranty_type` | `LP` / `LO` / `NO` | 人工+零件 / 只包人工 / 无保养 | `PARTS_AND_LABOUR` / `LABOUR_ONLY` / `NONE` | |
+| `li_client_hardware.warranty_type` | `LP` / `LO` / `NO` | Labour & Part（人工及零件）/ Labour Only（只包人工）/ None（无保养） | `PARTS_AND_LABOUR` / `LABOUR_ONLY` / `NONE` | ✅ 桌面端确认 |
 | `li_client_hardware.provided_by` | `SE` / `CL` | 公司设备 / 客户设备 | `SEITO_EQUIPMENT` / `CUSTOMER` | |
 
 需要确认：
 
-1. `O/C/F` 是否就是 开放/关闭/完成，`F` 与 `C` 的区别
-2. `li_client.type` 是否只有 `S`（门店）和 `C`（客户）
-3. `warranty_type` 三个值的准确定义（尤其 `NO` 是否等于「无保养」）
-4. `provided_by` 是否只有 `SE` / `CL` 两种，其他值代表什么
+1. `li_client.type` 是否只有 `S`（门店）和 `C`（客户）
+2. `provided_by` 是否只有 `SE` / `CL` 两种，其他值代表什么
+
+> `warranty_type` 已由桌面端「Client Edit → Hardware → Warranty Type」列确认：
+> 界面显示 `Labour & Part` / `Labour Only` / `None`，分别对应 `LP` / `LO` / `NO`，
+> `None` 即「无保养」。
+
+> ⚠️ **代码现状与确认结果不一致（先不改，等枚举全部确认后统一处理）**：
+> `li_job_order.status` 目前代码仍把 `F` 映射为 `FINISHED`（已完成），
+> 按桌面端确认应为 `FOLLOWING`（跟进中），并且缺少 `S = SCHEDULE`（已排期）。
+> 涉及：`jobs.service.ts` 的状态映射、Web 状态筛选与标签。
 
 ---
 
@@ -29,7 +37,7 @@
 
 | 值 | 数量 | 目前推测 | 样本问题 | 确认结果 |
 | --- | ---: | --- | --- | --- |
-| `SC` | 320,275 | Service Call 服务单（**不是「现场」**，其中 RM 159,233 / ON 125,975） | 「廚房部印機仍亂碼」「收銀慢」 | |
+| `SC` | 320,275 | Service Call 服务单（**不是「现场」**；执行类型 On Site 125,975 / Remote 159,233 都有） | 「廚房部印機仍亂碼」「收銀慢」 | |
 | `DY` | 16,915 | Delivery 送收机 | 「送回 T82X」「送 keypad」「收回借機」 | |
 | `PM` | 12,429 | Preventive Maintenance 保养 | 「PM check」「SOFTWARE PM」 | |
 | `IN` | 1,257 | Internal 内部工作 | 「meeting with Johnny」「Testing internal enhancement」 | |
@@ -48,33 +56,42 @@
 
 ---
 
-## 2. `li_job_order.action_type`（处理方式）
+## 2. `li_job_order.action_type`（执行类型）✅ 已由桌面端确认
 
-| 值 | 数量 | 目前推测 | 确认结果 |
-| --- | ---: | --- | --- |
-| `RM` | 170,236 | Remote 远程 | |
-| `ON` | 145,199 | On-site 上门 | |
-| `CL` | 28,131 | ？ | |
-| `VD` | 6,463 | ？ | |
-| `PH` | 1,284 | Phone 电话？ | |
-| `IH` | 506 | In-house 内修？ | |
-| `TR` | 8 | Transfer？ | |
-| 空值 | 1 | — | |
+> 来源：旧桌面端「Action Type / 执行类型」下拉，2026-12-22 确认这就是全部类型。
+
+| 值 | 数量 | 含义 |
+| --- | ---: | --- |
+| `ON` | 145,199 | On Site 上门 |
+| `PH` | 1,284 | Phone 电话 |
+| `RM` | 170,236 | Remote 远程 |
+| `IH` | 506 | In House 内修 |
+| `TR` | 8 | Training 培训 |
+| `CL` | 28,131 | Cancelled 取消 |
+| `VD` | 6,463 | Voided 作废 |
+| 空值 | 1 | — |
+
+> ⚠️ 注意：`CL`（取消）和 `VD`（作废）的工单，`li_job_order.status` 通常也是 `C`。
+> 现在 API 一律映射为 `CLOSED`；如果要区分「正常关闭 / 取消 / 作废」，需要同时看 `action_type`。
 
 ---
 
 ## 3. `li_client.status`（客户/门店状态）
 
-| 值 | 数量 | 目前推测 | 确认结果 |
+| 值 | 数量 | 含义 | 确认结果 |
 | --- | ---: | --- | --- |
-| `N` | 7,106 | Normal 正常？ | |
-| `C` | 3,176 | Closed 结业？ | |
-| `U` | 1,698 | ？ | |
+| `N` | 7,106 | 正常 | ✅ 已确认 |
+| `C` | 3,176 | 结业 | ✅ 已确认 |
+| `U` | 1,698 | 非用户 | ✅ 已确认 |
 
-说明：后端**目前完全没用这个字段**，不返回也不过滤。请确认：
+说明：后端**目前完全没用这个字段**，不返回也不过滤。
 
-1. 三个值分别是什么
-2. 哪些状态不应该再派单 / 不应该出现在列表
+三个值已全部确认：`N` 正常 / `C` 结业 / `U` 非用户。
+
+待业务决定（不是含义问题）：
+
+1. 客户 / 门店列表是否要排除 `C`（结业）和 `U`（非用户）
+2. 结业客户是否还允许建单 / 派单
 
 ---
 
@@ -152,9 +169,9 @@
 
 ## 建议确认顺序
 
-1. 第 0 节的 4 个映射（代码已在用，确认后可能要改）
+1. 第 0 节剩余的 `li_client.type` / `provided_by`（代码已在用，确认后可能要改）
 2. `li_item.status` 的 `DE`（2,685 台显示错误）
-3. `li_client.status` 的 `N/C/U`（是否需要过滤）
+3. `li_client.status`：含义已确认，待定是否过滤 `C`（结业）/ `U`（非用户）
 4. `li_job_order.job_type` 全码表 + App 是否只看 `SC`
 5. `mn_staff.status` 的 `S/B`
-6. `action_type` / `approval` / `charge_type`（目前未暴露，影响小）
+6. `approval` / `charge_type`（目前未暴露，影响小）
