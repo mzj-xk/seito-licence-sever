@@ -275,6 +275,7 @@ export class JobsService {
   /**
    * 工单列表（只读）。
    * - 只返回当前登录工号的单（`act_staff` = token 里的 staffId）
+   * - 只返回现场工单（`action_type='ON'`，On Site）
    * - 默认开放单（`status='O'`），不按日期过滤
    * - `li_client.status` 含义未知（N/C/U），暂不过滤，全部门店都返回
    */
@@ -291,10 +292,10 @@ export class JobsService {
     const legacyStatus = LEGACY_STATUS[apiStatus] ?? 'O';
     const limit = Math.min(Math.max(query.limit ?? 100, 1), 200);
 
-    // TODO: 现场支援暂时按 job_type='SC' 过滤，待业务确认全部现场类型后调整
+    // App 只显示现场工单：action_type = 'ON'（On Site）
     const conditions: Prisma.Sql[] = [
       Prisma.sql`j.status = ${legacyStatus}`,
-      Prisma.sql`j.job_type = 'SC'`,
+      Prisma.sql`j.action_type = 'ON'`,
       Prisma.sql`btrim(j.act_staff) = ${staffId}`,
     ];
 

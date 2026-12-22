@@ -88,7 +88,7 @@
 | `status` | `OPEN` | `OPEN` / `SCHEDULE` / `FOLLOWING` / `CLOSED`，映射旧库 `O` / `S` / `F` / `C` |
 | `limit` | `100` | 1..200 |
 
-筛选口径：`status` 匹配 ∧ `job_type='SC'` ∧ `act_staff = token 里的工号`；**不按日期过滤**。
+筛选口径：`status` 匹配 ∧ `action_type='ON'`（On Site）∧ `act_staff = token 里的工号`；**不按日期过滤**。
 
 ```jsonc
 { "code": 200000, "data": { "jobs": [ /* JobListItem[] */ ], "total": 42 } }

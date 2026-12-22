@@ -384,7 +384,8 @@ GET /api/jobs?status=OPEN&limit=100
 | `status` | `OPEN` / `SCHEDULE` / `FOLLOWING` / `CLOSED` | `OPEN` | 工单业务状态 |
 | `limit` | 1–200 | 100 | 返回条数上限 |
 
-筛选口径：`status` 匹配 ∧ `job_type='SC'`（现场支援）∧ `act_staff = token 里的工号`。
+筛选口径：`status` 匹配 ∧ `action_type='ON'`（On Site 现场）∧ `act_staff = token 里的工号`。
+即 App 只显示**现场维修工单**，远程（RM）、电话（PH）等不会出现。
 **不按日期过滤**，预约在未来、或已过预约时间但还没做完的单都会返回，靠 `category` 区分。
 
 ```jsonc

@@ -49,8 +49,9 @@
 需要确认：
 
 1. 每个码的**准确名称**
-2. `SC` 是否就是「服务单」而不是「现场支援」
-3. App 工单列表目前**只查 `SC`**，是否要包含 `PM` / `DY` / `PJ`
+
+> App 工单列表已改为按 `action_type='ON'`（On Site）过滤，不再依赖 `job_type`，
+> 所以 `job_type` 只影响展示文案，不影响 App 能看到哪些单。
 
 ---
 
@@ -170,6 +171,6 @@
 1. 第 0 节剩余的 `li_client.type` / `provided_by`（代码已在用，确认后可能要改）
 2. `li_item.status` 的 `DE`（2,685 台显示错误）
 3. `li_client.status`：含义已确认，待定是否过滤 `C`（结业）/ `U`（非用户）
-4. `li_job_order.job_type` 全码表 + App 是否只看 `SC`
+4. `li_job_order.job_type` 全码表（App 已改为按 `action_type='ON'` 过滤）
 5. `mn_staff.status` 的 `S/B`
 6. `approval` / `charge_type`（目前未暴露，影响小）
