@@ -398,6 +398,7 @@ GET /api/jobs?status=OPEN&limit=100
         "jobId": "2505-01017",
         "jobNo": "2505-01017",
         "jobType": "SC",
+        "actionType": "ON",
         "status": "OPEN",
         "myStatus": "pending",
         "priority": "NORMAL",
@@ -452,7 +453,8 @@ GET /api/jobs?status=OPEN&limit=100
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `jobId` / `jobNo` | string | 两者**相同**，展示与传参统一用 `jobNo` |
-| `jobType` | string \| null | 现场单目前是 `SC` |
+| `jobType` | string \| null | 旧库 `job_type`：`SC` 服务单 / `DY` 送收机 / `PM` 保养 |
+| `actionType` | string \| null | 旧库 `action_type`：`ON` 上门 / `PH` 电话 / `RM` 远程 / `IH` 内修 / `TR` 培训 / `CL` 取消 / `VD` 作废 |
 | `status` | `OPEN` \| `SCHEDULE` \| `FOLLOWING` \| `CLOSED` \| `UNKNOWN` | 工单业务状态：开放 / 已排期 / 跟进中 / 已关闭 |
 | `myStatus` | `pending` \| `enRoute` \| `onSite` \| `repairing` \| `awaitingSign` \| `completed` | 负责人进度（§6.3 写入）；工单已结束一律 `completed` |
 | `priority` | `NORMAL` \| `URGENT` | 来自 `li_job_order.urgent` |
@@ -497,6 +499,7 @@ GET /api/jobs/2505-01017
     "jobId": "2505-01017",
     "jobNo": "2505-01017",
     "jobType": "SC",
+    "actionType": "ON",
     "status": "OPEN",
     "myStatus": "pending",
     "priority": "NORMAL",

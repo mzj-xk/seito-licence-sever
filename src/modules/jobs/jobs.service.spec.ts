@@ -14,6 +14,7 @@ import { JobsService } from './jobs.service.js';
 const baseRow = {
   job_number: '2505-01017 ',
   job_type: 'SC',
+  action_type: 'ON',
   status: 'O',
   act_staff: '0021322',
   create_staff: '0021000',
@@ -102,6 +103,7 @@ describe('JobsService', () => {
         jobId: '2505-01017',
         jobNo: '2505-01017',
         jobType: 'SC',
+        actionType: 'ON',
         status: 'OPEN',
         problem: '收銀機無法開機',
         expectedArriveAt: null,

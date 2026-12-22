@@ -101,6 +101,7 @@
   "jobId": "2505-01017",
   "jobNo": "2505-01017",           // 旧库只有 job_number，两者相同
   "jobType": "SC",
+  "actionType": "ON",
   "status": "OPEN",                // OPEN | SCHEDULE | FOLLOWING | CLOSED | UNKNOWN
   "myStatus": "pending",           // pending | completed
   "priority": "NORMAL",            // NORMAL | URGENT

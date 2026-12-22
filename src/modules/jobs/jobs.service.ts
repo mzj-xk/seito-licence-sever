@@ -100,6 +100,8 @@ export interface JobListItem {
   jobId: string;
   jobNo: string;
   jobType: string | null;
+  /** 旧库 action_type：ON / PH / RM / IH / TR / CL / VD */
+  actionType: string | null;
   status: JobStatus;
   myStatus: MyStatus;
   priority: 'NORMAL' | 'URGENT';
@@ -185,6 +187,7 @@ interface JobRow {
   shop_lat: number | null;
   shop_lng: number | null;
   job_type: string | null;
+  action_type: string | null;
   status: string | null;
   act_staff: string | null;
   create_staff: string | null;
@@ -212,7 +215,8 @@ interface JobRow {
 }
 
 const JOB_SELECT = Prisma.sql`
-  j.job_number, j.job_type, j.status, j.act_staff, j.create_staff, j.client_code,
+  j.job_number, j.job_type, j.action_type, j.status, j.act_staff,
+  j.create_staff, j.client_code,
   j.problem, j.urgent, j.arr_est_time, j.call_time, j.create_time,
   c.name1 AS client_name1, c.name2 AS client_name2,
   c.address1 AS shop_address, c.address2 AS shop_address2,
@@ -794,6 +798,7 @@ export class JobsService {
       jobId: jobNo,
       jobNo,
       jobType: row.job_type?.trim() ?? null,
+      actionType: row.action_type?.trim() ?? null,
       status: API_STATUS[row.status?.trim() ?? ''] ?? 'UNKNOWN',
       myStatus: this.myStatusOf(row),
       priority: row.urgent ? 'URGENT' : 'NORMAL',
