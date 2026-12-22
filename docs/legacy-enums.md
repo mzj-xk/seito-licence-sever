@@ -31,27 +31,29 @@
 
 ---
 
-## 1. `li_job_order.job_type`（工单大类）
+## 1. `li_job_order.job_type`（工单大类）✅ 已由桌面端确认
 
-| 值 | 数量 | 目前推测 | 样本问题 | 确认结果 |
-| --- | ---: | --- | --- | --- |
-| `SC` | 320,275 | Service Call 服务单（**不是「现场」**；执行类型 On Site 125,975 / Remote 159,233 都有） | 「廚房部印機仍亂碼」「收銀慢」 | |
-| `DY` | 16,915 | Delivery 送收机 | 「送回 T82X」「送 keypad」「收回借機」 | |
-| `PM` | 12,429 | Preventive Maintenance 保养 | 「PM check」「SOFTWARE PM」 | |
-| `IN` | 1,257 | Internal 内部工作 | 「meeting with Johnny」「Testing internal enhancement」 | |
-| `FM` | 377 | Follow-up Mail？ | 客户邮件、KDS 时间问题 | |
-| `RE` | 276 | Re-install / Relocation？ | 「整理收銀位置線路」「到場重新安裝」 | |
-| `RQ` | 201 | Request？ | Vending Kit 连接问题 | |
-| `TS` | 67 | Technical Support？ | 八达通机、黑名单问题 | |
-| `PJ` | 32 | Project 项目 | 「到場協助安裝全場世通硬件」 | |
-| `TR` | 10 | Training 培训 | 「教 john 做 software pm」「training」 | |
+> 来源：旧桌面端「Job Type / 工单大类」下拉，2026-12-22 确认。
 
-需要确认：
+| 值 | 数量 | 含义 | 确认结果 |
+| --- | ---: | --- | --- |
+| `SC` | 320,275 | Service Call 服务单 | ✅ |
+| `TS` | 67 | Troubleshoot 故障排查 | ✅ |
+| `IN` | 1,257 | Internal 内部工作 | ✅ |
+| `RE` | 276 | Re-engineering 改造/重新工程 | ✅ |
+| `PM` | 12,429 | SC Check & PM 保养检查 | ✅ |
+| `DY` | 16,915 | Delivery 送收机 | ✅ |
+| `RQ` | 201 | Request 请求 | ✅ |
+| `FM` | 377 | Forum 论坛/客户留言 | ✅ |
+| `TR` | 10 | Training 培训 | ✅ |
+| `PJ` | 32 | Project Job 项目工单 | ✅ |
+| PMD Job | 0（现有数据未出现） | PMD Job | ⚠️ 未确认对应码（可能 `PD`） |
 
-1. 每个码的**准确名称**
+说明：
 
-> App 工单列表已改为按 `action_type='ON'`（On Site）过滤，不再依赖 `job_type`，
-> 所以 `job_type` 只影响展示文案，不影响 App 能看到哪些单。
+- 桌面端下拉共有 11 项；前 10 项与现有数据一一对应
+- **PMD Job** 在现有 `li_job_order` 中没有数据，无法从数据反推两位码，需旧系统确认
+- App 工单列表按 `action_type='ON'` 过滤，`job_type` 只影响展示文案
 
 ---
 

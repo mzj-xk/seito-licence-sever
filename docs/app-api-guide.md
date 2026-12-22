@@ -453,7 +453,7 @@ GET /api/jobs?status=OPEN&limit=100
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `jobId` / `jobNo` | string | 两者**相同**，展示与传参统一用 `jobNo` |
-| `jobType` | string \| null | 旧库 `job_type`：`SC` 服务单 / `DY` 送收机 / `PM` 保养 |
+| `jobType` | string \| null | 旧库 `job_type`：`SC` 服务单 / `TS` 故障排查 / `IN` 内部 / `RE` 改造 / `PM` 保养检查 / `DY` 送收机 / `RQ` 请求 / `FM` 论坛 / `TR` 培训 / `PJ` 项目工单（完整见 `docs/legacy-enums.md`） |
 | `actionType` | string \| null | 旧库 `action_type`：`ON` 上门 / `PH` 电话 / `RM` 远程 / `IH` 内修 / `TR` 培训 / `CL` 取消 / `VD` 作废 |
 | `status` | `OPEN` \| `SCHEDULE` \| `FOLLOWING` \| `CLOSED` \| `UNKNOWN` | 工单业务状态：开放 / 已排期 / 跟进中 / 已关闭 |
 | `myStatus` | `pending` \| `enRoute` \| `onSite` \| `repairing` \| `awaitingSign` \| `completed` | 负责人进度（§6.3 写入）；工单已结束一律 `completed` |
