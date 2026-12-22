@@ -34,7 +34,9 @@ export interface ShopDetail {
   clientName: string;
   name: string;
   nameEn: string | null;
-  address: string | null;
+  address1: string | null;
+  address2: string | null;
+  address3: string | null;
   contact: string | null;
   tel: string | null;
   region: string;
@@ -63,7 +65,9 @@ export interface ShopSummary {
   clientName: string;
   name: string;
   nameEn: string | null;
-  address: string | null;
+  address1: string | null;
+  address2: string | null;
+  address3: string | null;
   contact: string | null;
   tel: string | null;
   region: string;
@@ -197,6 +201,8 @@ interface ShopListRow {
   name1: string | null;
   name2: string | null;
   address1: string | null;
+  address2: string | null;
+  address3: string | null;
   tel: string | null;
   region: string | null;
   country: string | null;
@@ -210,6 +216,8 @@ interface ShopRow {
   name1: string | null;
   name2: string | null;
   address1: string | null;
+  address2: string | null;
+  address3: string | null;
   tel: string | null;
   region: string | null;
   country: string | null;
@@ -418,7 +426,8 @@ export class HardwareService {
   async getShop(shopCode: string): Promise<ShopDetail> {
     const code = shopCode.trim();
     const rows = await this.prisma.$queryRaw<ShopRow[]>(Prisma.sql`
-      SELECT c.code, c.office_code, c.name1, c.name2, c.address1, c.tel,
+      SELECT c.code, c.office_code, c.name1, c.name2,
+             c.address1, c.address2, c.address3, c.tel,
              c.region, c.country, c.stop_service, c.install_date, c.contact_date,
              bc.desc1 AS broadband_name, c.broadband_expiry, c.fix_ip,
              rm1.desc1 AS method1_name, c.remote_method1_port AS port1,
@@ -457,7 +466,9 @@ export class HardwareService {
       clientName,
       name: clean(row.name1) ?? shopCodeValue,
       nameEn: clean(row.name2),
-      address: clean(row.address1),
+      address1: clean(row.address1),
+      address2: clean(row.address2),
+      address3: clean(row.address3),
       contact: null,
       tel: clean(row.tel),
       region: mapRegion(row.country, row.region),
@@ -493,7 +504,8 @@ export class HardwareService {
     }
 
     const rows = await this.prisma.$queryRaw<ShopListRow[]>(Prisma.sql`
-      SELECT s.code, s.office_code, s.name1, s.name2, s.address1, s.tel,
+      SELECT s.code, s.office_code, s.name1, s.name2,
+             s.address1, s.address2, s.address3, s.tel,
              s.region, s.country, s.stop_service, oc.name1 AS client_name
       FROM li_client s
       LEFT JOIN li_client oc ON oc.code = s.office_code
@@ -509,7 +521,9 @@ export class HardwareService {
         clientName: clean(row.client_name) ?? row.office_code?.trim() ?? '',
         name: clean(row.name1) ?? row.code.trim(),
         nameEn: clean(row.name2),
-        address: clean(row.address1),
+        address1: clean(row.address1),
+        address2: clean(row.address2),
+        address3: clean(row.address3),
         contact: null,
         tel: clean(row.tel),
         region: mapRegion(row.country, row.region),

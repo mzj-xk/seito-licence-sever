@@ -63,7 +63,9 @@ describe('ClientsService', () => {
     expect(detail).toMatchObject({
       billName: 'C92002',
       maName: 'C92002',
-      address: '香港',
+      address1: '香港',
+      address2: null,
+      address3: null,
       warrantyStart: '2025-12-31T16:00:00.000Z',
     });
   });

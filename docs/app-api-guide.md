@@ -405,7 +405,9 @@ GET /api/jobs?status=OPEN&limit=100
         "shop": {
           "shopCode": "S00982",
           "name": "稻香-尖沙咀店",
-          "address": null,
+          "address1": null,
+          "address2": null,
+          "address3": null,
           "contact": null,
           "tel": null
         },
@@ -496,7 +498,7 @@ GET /api/jobs/2505-01017
     "myStatus": "pending",
     "priority": "NORMAL",
     "category": "normal",
-    "shop": { "shopCode": "S00982", "name": "稻香-尖沙咀店", "address": null, "contact": null, "tel": null },
+    "shop": { "shopCode": "S00982", "name": "稻香-尖沙咀店", "address1": null, "address2": null, "address3": null, "contact": null, "tel": null },
     "client": { "clientCode": "C001", "name": "稻香集團" },
     "assignee": { "staffId": "0001018", "name": "Mike", "nameEn": null, "position": null, "initials": "M" },
     "problem": "收銀機無法開機",
@@ -613,7 +615,9 @@ GET /api/shops?kw=S20479
         "clientName": "C92002",
         "name": "S20479",
         "nameEn": "S20479",
-        "address": null,
+        "address1": null,
+        "address2": null,
+        "address3": null,
         "contact": null,
         "tel": null,
         "region": "HK",
@@ -650,7 +654,9 @@ GET /api/shops/S20479
     "clientName": "C92002",
     "name": "S20479",
     "nameEn": "S20479",
-    "address": null,
+    "address1": null,
+    "address2": null,
+    "address3": null,
     "contact": null,
     "tel": null,
     "region": "HK",
@@ -679,6 +685,7 @@ GET /api/shops/S20479
 
 | 字段 | 说明 |
 | --- | --- |
+| `address1` / `address2` / `address3` | 旧库的三行地址，**后端不拼接**；客户端按需显示或拼接 |
 | `lat` / `lng` | 固定 `null`（暂无门店坐标） |
 | `broadband*` / `method*` / `port*` / `remote*` / `currentIp` | 远程支援信息，来自 `li_client` 及其关联表 |
 | `fixedIp` | `li_client.fix_ip` |
@@ -1050,7 +1057,9 @@ GET /api/clients/C92002
     "billName": "C92002",
     "maName": "C92002",
     "fax": null,
-    "address": null,
+    "address1": null,
+    "address2": null,
+    "address3": null,
     "warrantyStart": "2010-12-03T00:00:00.000Z",
     "warrantyEnd": null,
     "remark": "Martin's fax no: 3162 8635/ 26907578\n…",
@@ -1082,7 +1091,9 @@ GET /api/clients/C92002/shops
         "clientName": "C92002",
         "name": "S20479",
         "nameEn": "S20479",
-        "address": null,
+        "address1": null,
+        "address2": null,
+        "address3": null,
         "contact": null,
         "tel": null,
         "region": "HK",

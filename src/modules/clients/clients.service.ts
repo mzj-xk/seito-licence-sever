@@ -23,7 +23,9 @@ export interface ClientDetail extends ClientSummary {
   billName: string | null;
   maName: string | null;
   fax: string | null;
-  address: string | null;
+  address1: string | null;
+  address2: string | null;
+  address3: string | null;
   warrantyStart: string | null;
   warrantyEnd: string | null;
   remark: string | null;
@@ -47,6 +49,8 @@ interface ClientRow {
   ma_name: string | null;
   fax: string | null;
   address1: string | null;
+  address2: string | null;
+  address3: string | null;
   warranty_start_date: Date | null;
   warranty_end_date: Date | null;
   remark: string | null;
@@ -94,7 +98,8 @@ export class ClientsService {
     const rows = await this.prisma.$queryRaw<ClientRow[]>(Prisma.sql`
       SELECT c.code, c.name1, c.name2, c.chain_code,
              ch.desc1 AS chain_name, c.tel, c.email, c.region, c.country,
-             c.stop_service, c.bill_name, c.ma_name, c.fax, c.address1,
+             c.stop_service, c.bill_name, c.ma_name, c.fax,
+             c.address1, c.address2, c.address3,
              c.warranty_start_date, c.warranty_end_date, c.remarks AS remark,
              c.install_date, c.contact_date,
              (
@@ -116,7 +121,8 @@ export class ClientsService {
     const rows = await this.prisma.$queryRaw<ClientRow[]>(Prisma.sql`
       SELECT c.code, c.name1, c.name2, c.chain_code,
              ch.desc1 AS chain_name, c.tel, c.email, c.region, c.country,
-             c.stop_service, c.bill_name, c.ma_name, c.fax, c.address1,
+             c.stop_service, c.bill_name, c.ma_name, c.fax,
+             c.address1, c.address2, c.address3,
              c.warranty_start_date, c.warranty_end_date, c.remarks AS remark,
              c.install_date, c.contact_date,
              (
@@ -140,7 +146,9 @@ export class ClientsService {
       billName: clean(row.bill_name),
       maName: clean(row.ma_name),
       fax: clean(row.fax),
-      address: clean(row.address1),
+      address1: clean(row.address1),
+      address2: clean(row.address2),
+      address3: clean(row.address3),
       warrantyStart: legacyIso(row.warranty_start_date),
       warrantyEnd: legacyIso(row.warranty_end_date),
       remark: clean(row.remark),
@@ -152,7 +160,8 @@ export class ClientsService {
   async shops(clientCode: string): Promise<{ shops: ShopSummary[] }> {
     const code = clientCode.trim();
     const rows = await this.prisma.$queryRaw<ClientShopRow[]>(Prisma.sql`
-      SELECT s.code, s.office_code, s.name1, s.name2, s.address1, s.tel,
+      SELECT s.code, s.office_code, s.name1, s.name2,
+             s.address1, s.address2, s.address3, s.tel,
              s.region, s.country, s.stop_service, oc.name1 AS client_name
       FROM li_client s
       LEFT JOIN li_client oc ON oc.code = s.office_code
@@ -167,7 +176,9 @@ export class ClientsService {
         clientName: clean(row.client_name) ?? row.office_code?.trim() ?? code,
         name: clean(row.name1) ?? row.code.trim(),
         nameEn: clean(row.name2),
-        address: clean(row.address1),
+        address1: clean(row.address1),
+        address2: clean(row.address2),
+        address3: clean(row.address3),
         contact: null,
         tel: clean(row.tel),
         region: mapRegion(row.country, row.region),
@@ -183,6 +194,8 @@ interface ClientShopRow {
   name1: string | null;
   name2: string | null;
   address1: string | null;
+  address2: string | null;
+  address3: string | null;
   tel: string | null;
   region: string | null;
   country: string | null;

@@ -79,7 +79,9 @@ export interface JobStaffRef {
 export interface JobShopRef {
   shopCode: string;
   name: string;
-  address: string | null;
+  address1: string | null;
+  address2: string | null;
+  address3: string | null;
   contact: string | null;
   tel: string | null;
 }
@@ -189,6 +191,8 @@ interface JobRow {
   client_name1: string | null;
   client_name2: string | null;
   shop_address: string | null;
+  shop_address2: string | null;
+  shop_address3: string | null;
   shop_contact: string | null;
   shop_tel: string | null;
   client_type: string | null;
@@ -205,7 +209,8 @@ const JOB_SELECT = Prisma.sql`
   j.job_number, j.job_type, j.status, j.act_staff, j.create_staff, j.client_code,
   j.problem, j.urgent, j.arr_est_time, j.call_time, j.create_time,
   c.name1 AS client_name1, c.name2 AS client_name2,
-  c.address1 AS shop_address, j.contact AS shop_contact,
+  c.address1 AS shop_address, c.address2 AS shop_address2,
+  c.address3 AS shop_address3, j.contact AS shop_contact,
   COALESCE(j.tel, c.tel) AS shop_tel,
   c.type AS client_type, c.office_code,
   oc.name1 AS office_name1, oc.name2 AS office_name2,
@@ -778,7 +783,9 @@ export class JobsService {
         name: isShop
           ? (row.client_name1?.trim() ?? '')
           : (row.office_name1?.trim() ?? row.client_name1?.trim() ?? ''),
-        address: row.shop_address?.trim() || null,
+        address1: row.shop_address?.trim() || null,
+        address2: row.shop_address2?.trim() || null,
+        address3: row.shop_address3?.trim() || null,
         contact: row.shop_contact?.trim() || null,
         tel: row.shop_tel?.trim() || null,
       },

@@ -105,7 +105,7 @@
   "myStatus": "pending",           // pending | completed
   "priority": "NORMAL",            // NORMAL | URGENT
   "category": "normal",            // urgent | booked_today | normal
-  "shop": { "shopCode": "S00982", "name": "稻香-尖沙咀店", "address": null, "contact": null, "tel": null },
+  "shop": { "shopCode": "S00982", "name": "稻香-尖沙咀店", "address1": null, "address2": null, "address3": null, "contact": null, "tel": null },
   "client": { "clientCode": "C001", "name": "稻香集團" },
   "assignee": { "staffId": "0001018", "name": "Mike", "nameEn": null, "position": null, "initials": "M" },
   "problem": "收銀機無法開機",
