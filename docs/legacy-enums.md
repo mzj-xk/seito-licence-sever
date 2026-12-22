@@ -1,0 +1,160 @@
+# 旧库枚举值待确认清单
+
+> 目的：把后端用到的旧库枚举值集中列出，方便找旧系统同事确认。
+> **包括目前代码已经在用的映射，也只是我们的理解，同样需要确认。**
+> 数量来自 RDS `seitoLicence` 全量统计（2026-12-22），不是本地副本。
+> 每张表最后一列「确认结果」留空，确认后填上即可。
+
+## 0. 代码已在用，但同样需要确认
+
+> 下面是后端**目前按这个理解实现**的映射，不是 100% 确认，请一并核对。
+
+| 表.字段 | 值 | 目前理解 | 后端映射 | 确认结果 |
+| --- | --- | --- | --- | --- |
+| `li_job_order.status` | `O` / `C` / `F` | 开放 / 关闭 / 完成 | `OPEN` / `CLOSED` / `FINISHED` | |
+| `li_client.type` | `S` / `C` | 门店 / 客户 | 直接使用 | |
+| `li_client_hardware.warranty_type` | `LP` / `LO` / `NO` | 人工+零件 / 只包人工 / 无保养 | `PARTS_AND_LABOUR` / `LABOUR_ONLY` / `NONE` | |
+| `li_client_hardware.provided_by` | `SE` / `CL` | 公司设备 / 客户设备 | `SEITO_EQUIPMENT` / `CUSTOMER` | |
+
+需要确认：
+
+1. `O/C/F` 是否就是 开放/关闭/完成，`F` 与 `C` 的区别
+2. `li_client.type` 是否只有 `S`（门店）和 `C`（客户）
+3. `warranty_type` 三个值的准确定义（尤其 `NO` 是否等于「无保养」）
+4. `provided_by` 是否只有 `SE` / `CL` 两种，其他值代表什么
+
+---
+
+## 1. `li_job_order.job_type`（工单大类）
+
+| 值 | 数量 | 目前推测 | 样本问题 | 确认结果 |
+| --- | ---: | --- | --- | --- |
+| `SC` | 320,275 | Service Call 服务单（**不是「现场」**，其中 RM 159,233 / ON 125,975） | 「廚房部印機仍亂碼」「收銀慢」 | |
+| `DY` | 16,915 | Delivery 送收机 | 「送回 T82X」「送 keypad」「收回借機」 | |
+| `PM` | 12,429 | Preventive Maintenance 保养 | 「PM check」「SOFTWARE PM」 | |
+| `IN` | 1,257 | Internal 内部工作 | 「meeting with Johnny」「Testing internal enhancement」 | |
+| `FM` | 377 | Follow-up Mail？ | 客户邮件、KDS 时间问题 | |
+| `RE` | 276 | Re-install / Relocation？ | 「整理收銀位置線路」「到場重新安裝」 | |
+| `RQ` | 201 | Request？ | Vending Kit 连接问题 | |
+| `TS` | 67 | Technical Support？ | 八达通机、黑名单问题 | |
+| `PJ` | 32 | Project 项目 | 「到場協助安裝全場世通硬件」 | |
+| `TR` | 10 | Training 培训 | 「教 john 做 software pm」「training」 | |
+
+需要确认：
+
+1. 每个码的**准确名称**
+2. `SC` 是否就是「服务单」而不是「现场支援」
+3. App 工单列表目前**只查 `SC`**，是否要包含 `PM` / `DY` / `PJ`
+
+---
+
+## 2. `li_job_order.action_type`（处理方式）
+
+| 值 | 数量 | 目前推测 | 确认结果 |
+| --- | ---: | --- | --- |
+| `RM` | 170,236 | Remote 远程 | |
+| `ON` | 145,199 | On-site 上门 | |
+| `CL` | 28,131 | ？ | |
+| `VD` | 6,463 | ？ | |
+| `PH` | 1,284 | Phone 电话？ | |
+| `IH` | 506 | In-house 内修？ | |
+| `TR` | 8 | Transfer？ | |
+| 空值 | 1 | — | |
+
+---
+
+## 3. `li_client.status`（客户/门店状态）
+
+| 值 | 数量 | 目前推测 | 确认结果 |
+| --- | ---: | --- | --- |
+| `N` | 7,106 | Normal 正常？ | |
+| `C` | 3,176 | Closed 结业？ | |
+| `U` | 1,698 | ？ | |
+
+说明：后端**目前完全没用这个字段**，不返回也不过滤。请确认：
+
+1. 三个值分别是什么
+2. 哪些状态不应该再派单 / 不应该出现在列表
+
+---
+
+## 4. `li_item.status`（设备状态）⚠️ 影响最大
+
+| 值 | 数量 | 后端现在 | 确认结果 |
+| --- | ---: | --- | --- |
+| `IU` | 53,327 | `IN_USE`（待确认） | |
+| `WO` | 14,756 | `WRITTEN_OFF`（待确认） | |
+| `DE` | 2,685 | **`IDLE`（可能不对）** | |
+| `IN` | 403 | `IDLE` | |
+| `UD` | 168 | `IDLE` | |
+| `IH` | 124 | `UNDER_REPAIR`（待确认） | |
+| `OL` | 117 | `ON_LOAN`（待确认） | |
+| `IP` | 108 | `IDLE` | |
+| `IO` | 38 | `IDLE` | |
+| `IS` | 21 | `IDLE` | |
+| `CD` | 20 | `IDLE` | |
+| `IY` | 14 | `IDLE` | |
+| `PU` | 12 | `IDLE` | |
+| `IM` | 1 | `IDLE` | |
+
+需要确认：`DE / IN / UD / IP / IO / IS / CD / IY / PU / IM` 的含义。
+尤其是 `DE`（2,685 台），现在全部显示「闲置」。
+
+---
+
+## 5. `mn_staff.status`（员工状态）
+
+| 值 | 数量 | 后端现在 | 确认结果 |
+| --- | ---: | --- | --- |
+| `R` | 586 | 允许登录（待确认） | |
+| `N` | 168 | 允许登录（待确认） | |
+| `S` | 6 | **拒绝登录（403103）** | |
+| `B` | 2 | **拒绝登录（403103）** | |
+
+需要确认：`S` / `B` 是什么（离职？停职？黑名单？），以及 `N` 是否也应该允许登录。
+
+---
+
+## 6. `li_service_record.approval`（维修单审批）
+
+| 值 | 数量 | 目前推测 | 确认结果 |
+| --- | ---: | --- | --- |
+| `NO` | 304,795 | Not approved / Normal？ | |
+| `PA` | 25,627 | Pending Approval？ | |
+| `NC` | 4,252 | Not Charged？ | |
+| `PC` | 941 | Partially Charged？ | |
+
+后端目前**没有暴露这个字段**。
+
+---
+
+## 7. `li_service_record.charge_type`（收费类型）
+
+| 值 | 数量 | 目前推测 | 确认结果 |
+| --- | ---: | --- | --- |
+| `HR` | 333,827 | Hourly Rate 按小时？ | |
+| `CC` | 1,300 | Contract Charge 合约收费？ | |
+| `RC` | 488 | ？ | |
+
+后端目前**没有暴露这个字段**。
+
+---
+
+## 其他（暂未使用，确认优先级低）
+
+| 表.字段 | 值 | 说明 |
+| --- | --- | --- |
+| `li_item_status_history.document_type` | `SN` / `SO` / `DN` / `SE` / `SR` / `IH` / `ST` / `IC` / `IS` / `DI` / `EO` / `ET` / `OT` | 设备状态变更来源单据类型 |
+| `li_service_record_problem.incentive_type` | `PR` 等 | 提成类型 |
+| `li_job_order.urgent` | `true` / `false` | 是否紧急（已使用，含义明确） |
+
+---
+
+## 建议确认顺序
+
+1. 第 0 节的 4 个映射（代码已在用，确认后可能要改）
+2. `li_item.status` 的 `DE`（2,685 台显示错误）
+3. `li_client.status` 的 `N/C/U`（是否需要过滤）
+4. `li_job_order.job_type` 全码表 + App 是否只看 `SC`
+5. `mn_staff.status` 的 `S/B`
+6. `action_type` / `approval` / `charge_type`（目前未暴露，影响小）
