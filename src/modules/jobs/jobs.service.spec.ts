@@ -152,7 +152,7 @@ describe('JobsService', () => {
 
     expect(result.jobs[0]?.category).toBe('urgent');
     expect(result.jobs[1]?.category).toBe('booked_today');
-    expect(result.jobs[2]?.status).toBe('FINISHED');
+    expect(result.jobs[2]?.status).toBe('FOLLOWING');
   });
 
 

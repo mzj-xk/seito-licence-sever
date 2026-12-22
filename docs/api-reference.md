@@ -85,7 +85,7 @@
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `status` | `OPEN` | `OPEN` / `CLOSED` / `FINISHED`，映射旧库 `O` / `C` / `F` |
+| `status` | `OPEN` | `OPEN` / `SCHEDULE` / `FOLLOWING` / `CLOSED`，映射旧库 `O` / `S` / `F` / `C` |
 | `limit` | `100` | 1..200 |
 
 筛选口径：`status` 匹配 ∧ `job_type='SC'` ∧ `act_staff = token 里的工号`；**不按日期过滤**。
@@ -101,7 +101,7 @@
   "jobId": "2505-01017",
   "jobNo": "2505-01017",           // 旧库只有 job_number，两者相同
   "jobType": "SC",
-  "status": "OPEN",                // OPEN | CLOSED | FINISHED | UNKNOWN
+  "status": "OPEN",                // OPEN | SCHEDULE | FOLLOWING | CLOSED | UNKNOWN
   "myStatus": "pending",           // pending | completed
   "priority": "NORMAL",            // NORMAL | URGENT
   "category": "normal",            // urgent | booked_today | normal

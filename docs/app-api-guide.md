@@ -381,7 +381,7 @@ GET /api/jobs?status=OPEN&limit=100
 
 | 参数 | 可选值 | 默认 | 说明 |
 | --- | --- | --- | --- |
-| `status` | `OPEN` / `CLOSED` / `FINISHED` | `OPEN` | 工单业务状态 |
+| `status` | `OPEN` / `SCHEDULE` / `FOLLOWING` / `CLOSED` | `OPEN` | 工单业务状态 |
 | `limit` | 1–200 | 100 | 返回条数上限 |
 
 筛选口径：`status` 匹配 ∧ `job_type='SC'`（现场支援）∧ `act_staff = token 里的工号`。
@@ -440,7 +440,7 @@ GET /api/jobs?status=OPEN&limit=100
 }
 ```
 
-> 示例只列 1 条工单；`limit` 控制本次返回条数（`total` 是符合条件的总数），`status` 决定取 OPEN / CLOSED / FINISHED 哪一类。
+> 示例只列 1 条工单；`limit` 控制本次返回条数（`total` 是符合条件的总数），`status` 决定取 OPEN / SCHEDULE / FOLLOWING / CLOSED 哪一类。
 
 字段说明：
 
@@ -448,7 +448,7 @@ GET /api/jobs?status=OPEN&limit=100
 | --- | --- | --- |
 | `jobId` / `jobNo` | string | 两者**相同**，展示与传参统一用 `jobNo` |
 | `jobType` | string \| null | 现场单目前是 `SC` |
-| `status` | `OPEN` \| `CLOSED` \| `FINISHED` \| `UNKNOWN` | 工单业务状态 |
+| `status` | `OPEN` \| `SCHEDULE` \| `FOLLOWING` \| `CLOSED` \| `UNKNOWN` | 工单业务状态：开放 / 已排期 / 跟进中 / 已关闭 |
 | `myStatus` | `pending` \| `enRoute` \| `onSite` \| `repairing` \| `awaitingSign` \| `completed` | 负责人进度（§6.3 写入）；工单已结束一律 `completed` |
 | `priority` | `NORMAL` \| `URGENT` | 来自 `li_job_order.urgent` |
 | `category` | `urgent` \| `booked_today` \| `normal` | 服务端算好，可直接映射颜色 |
@@ -1407,7 +1407,7 @@ GET /api/health
 | POST | `/api/jobs` | 新建工单（HTTP **201**） |
 | PATCH | `/api/jobs/{jobNumber}` | 修改工单内容（问题、联系人、预约时间等） |
 | PATCH | `/api/jobs/{jobNumber}/assignee` | 改派负责人 |
-| PATCH | `/api/jobs/{jobNumber}/status` | 修改状态（`OPEN` / `CLOSED` / `FINISHED`） |
+| PATCH | `/api/jobs/{jobNumber}/status` | 修改状态（`OPEN` / `SCHEDULE` / `FOLLOWING` / `CLOSED`） |
 
 共同约束：
 

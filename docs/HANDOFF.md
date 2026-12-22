@@ -95,7 +95,7 @@ npm run start:dev
 | 基础设施 | 统一信封 + 业务码 + `X-Trace-Id`、全局异常过滤器（含 Prisma 映射）、按 IP 限流、静态资源 |
 | 调试 | `GET /api/db/tables`、`GET /api/db/tables/{table}/rows`（Web「数据库」页用的只读浏览；非 production 默认开启，`DB_BROWSER_ENABLED` 可强制开关） |
 
-状态：旧库 `O`（open）/ `C`（closed）/ `F`（finish），API 暴露 `OPEN` / `CLOSED` / `FINISHED`；Web 写接口直接改 `status`，不校验迁移。
+状态：旧库 `O`（Open）/ `S`（Schedule）/ `F`（Following）/ `C`（Closed），API 暴露 `OPEN` / `SCHEDULE` / `FOLLOWING` / `CLOSED`；Web 写接口直接改 `status`，不校验迁移。
 
 ## 4. 未实现 / 预留（别当成 bug）
 

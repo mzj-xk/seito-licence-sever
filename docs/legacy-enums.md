@@ -26,10 +26,8 @@
 > 界面显示 `Labour & Part` / `Labour Only` / `None`，分别对应 `LP` / `LO` / `NO`，
 > `None` 即「无保养」。
 
-> ⚠️ **代码现状与确认结果不一致（先不改，等枚举全部确认后统一处理）**：
-> `li_job_order.status` 目前代码仍把 `F` 映射为 `FINISHED`（已完成），
-> 按桌面端确认应为 `FOLLOWING`（跟进中），并且缺少 `S = SCHEDULE`（已排期）。
-> 涉及：`jobs.service.ts` 的状态映射、Web 状态筛选与标签。
+> ✅ 代码已按上述映射更新：`jobs.service.ts`、Web 状态筛选与标签均已使用
+> `OPEN / SCHEDULE / FOLLOWING / CLOSED`。
 
 ---
 

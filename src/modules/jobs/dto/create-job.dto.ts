@@ -143,6 +143,6 @@ export class UpdateStaffStatusDto {
 /** 修改工单状态（**仅 Web 调试端**） */
 export class ChangeJobStatusDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.toUpperCase() : value))
-  @IsIn(['OPEN', 'CLOSED', 'FINISHED'])
-  readonly status!: 'OPEN' | 'CLOSED' | 'FINISHED';
+  @IsIn(['OPEN', 'SCHEDULE', 'FOLLOWING', 'CLOSED'])
+  readonly status!: 'OPEN' | 'SCHEDULE' | 'FOLLOWING' | 'CLOSED';
 }

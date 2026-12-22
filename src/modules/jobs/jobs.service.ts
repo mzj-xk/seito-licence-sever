@@ -19,24 +19,32 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
 /**
- * 旧库工单状态（`li_job_order.status`）：
- * - `O` = open
- * - `C` = closed
- * - `F` = finish（用户确认）
+ * 旧库工单状态（`li_job_order.status`），对应桌面端 Job Status 下拉：
+ * - `O` = Open 开放
+ * - `S` = Schedule 已排期
+ * - `F` = Following 跟进中
+ * - `C` = Closed 已关闭
  */
 const LEGACY_STATUS: Record<string, string> = {
   OPEN: 'O',
+  SCHEDULE: 'S',
+  FOLLOWING: 'F',
   CLOSED: 'C',
-  FINISHED: 'F',
 };
 
 const API_STATUS: Record<string, JobStatus> = {
   O: 'OPEN',
+  S: 'SCHEDULE',
+  F: 'FOLLOWING',
   C: 'CLOSED',
-  F: 'FINISHED',
 };
 
-export type JobStatus = 'OPEN' | 'CLOSED' | 'FINISHED' | 'UNKNOWN';
+export type JobStatus =
+  | 'OPEN'
+  | 'SCHEDULE'
+  | 'FOLLOWING'
+  | 'CLOSED'
+  | 'UNKNOWN';
 
 export type JobCategory = 'urgent' | 'booked_today' | 'normal';
 
@@ -672,7 +680,7 @@ export class JobsService {
    */
   async changeStatus(
     jobNumber: string,
-    status: 'OPEN' | 'CLOSED' | 'FINISHED',
+    status: 'OPEN' | 'SCHEDULE' | 'FOLLOWING' | 'CLOSED',
     currentStaffId?: string,
   ): Promise<JobListItem> {
     const staffId = currentStaffId?.trim();
@@ -686,36 +694,38 @@ export class JobsService {
 
     const legacyStatus = LEGACY_STATUS[status];
 
-    if (legacyStatus === 'O') {
+    if (legacyStatus === 'C') {
       await this.prisma.$executeRaw(Prisma.sql`
         UPDATE li_job_order
-        SET status = 'O',
+        SET status = 'C',
+            closed_by = ${staffId},
+            closed_on = timezone('Asia/Hong_Kong', now()),
+            last_modify_by = ${staffId}
+        WHERE btrim(job_number) = ${number}
+      `);
+    } else {
+      await this.prisma.$executeRaw(Prisma.sql`
+        UPDATE li_job_order
+        SET status = ${legacyStatus},
             closed_by = NULL,
             closed_on = NULL,
             last_modify_by = ${staffId}
         WHERE btrim(job_number) = ${number}
       `);
 
-      // 重开时负责人进度回到 PENDING（与 backup 一致）
-      await this.prisma.appJobStaffStatus.updateMany({
-        where: { jobNumber: number },
-        data: {
-          status: 'PENDING',
-          departedAt: null,
-          arrivedAt: null,
-          arrivedLat: null,
-          arrivedLng: null,
-        },
-      });
-    } else {
-      await this.prisma.$executeRaw(Prisma.sql`
-        UPDATE li_job_order
-        SET status = ${legacyStatus},
-            closed_by = ${staffId},
-            closed_on = timezone('Asia/Hong_Kong', now()),
-            last_modify_by = ${staffId}
-        WHERE btrim(job_number) = ${number}
-      `);
+      if (legacyStatus === 'O') {
+        // 重开时负责人进度回到 PENDING（与 backup 一致）
+        await this.prisma.appJobStaffStatus.updateMany({
+          where: { jobNumber: number },
+          data: {
+            status: 'PENDING',
+            departedAt: null,
+            arrivedAt: null,
+            arrivedLat: null,
+            arrivedLng: null,
+          },
+        });
+      }
     }
 
     return this.detail(number);
@@ -805,11 +815,9 @@ export class JobsService {
     };
   }
 
-  /** 负责人进度：已结束的工单一律 completed，其余看新表，缺省 pending */
+  /** 负责人进度：只有已关闭（C）视为 completed，其余看新表，缺省 pending */
   private myStatusOf(row: JobRow): MyStatus {
-    const jobStatus = row.status?.trim();
-
-    if (jobStatus === 'C' || jobStatus === 'F') {
+    if (row.status?.trim() === 'C') {
       return 'completed';
     }
 
