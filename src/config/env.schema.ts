@@ -38,13 +38,16 @@ export const EnvSchema = z.object({
   /** 登录 token 有效期（小时） */
   SESSION_TTL_HOURS: z.coerce.number().int().positive().default(24),
   /**
-   * 是否强制校验登录 token。默认 false：只记录日志、不拦截，
-   * 等 App 端带上 token 后再切 true（灰度顺序见 docs/HANDOFF.md）。
+   * 到場地理围栏：true 时 `ON_SITE` 必须带 lat/lng，且距门店超过
+   * `GEOFENCE_RADIUS_M` 返回 403 + 403101。开发默认关闭。
    */
   GEOFENCE_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  GEOFENCE_RADIUS_M: z.coerce.number().int().positive().max(10_000).default(100),
+  /** 高德 Web 服务 Key（geocode 用）；不配时围栏按 fail-open 放行并告警 */
+  AMAP_WEB_KEY: z.string().min(1).optional(),
   /**
    * 旧库迁移熔断：true 时除 `/api/health` 外的业务接口统一返回 501。
    * 迁移完成后设为 false，或按接口逐个放行（见 legacy-mode.middleware.ts）。

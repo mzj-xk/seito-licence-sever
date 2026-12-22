@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   ClientNotFoundException,
+  GeofenceRejectedException,
   JobNotFoundException,
   JobNotOpenException,
   JobStateInvalidException,
   StaffNotFoundException,
 } from '../../common/http/business.exception.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import type { GeofenceService } from '../geofence/geofence.service.js';
 import { JobsService } from './jobs.service.js';
 
 const baseRow = {
@@ -39,7 +41,22 @@ const baseRow = {
   st_arrived_at: null as Date | null,
   st_arrived_lat: null as number | null,
   st_arrived_lng: null as number | null,
+  shop_lat: null as number | null,
+  shop_lng: null as number | null,
 };
+
+function createGeofence(
+  overrides: {
+    enabled?: boolean;
+    assertArrival?: ReturnType<typeof vi.fn>;
+  } = {},
+): GeofenceService {
+  return {
+    enabled: overrides.enabled ?? false,
+    radiusM: 100,
+    assertArrival: overrides.assertArrival ?? vi.fn().mockResolvedValue(undefined),
+  } as unknown as GeofenceService;
+}
 
 function createService(rows: unknown[]) {
   const prisma = {
@@ -49,7 +66,10 @@ function createService(rows: unknown[]) {
       .mockResolvedValueOnce([{ count: rows.length }]),
   };
   return {
-    service: new JobsService(prisma as unknown as PrismaService),
+    service: new JobsService(
+      prisma as unknown as PrismaService,
+      createGeofence(),
+    ),
     prisma,
   };
 }
@@ -62,7 +82,10 @@ function createServiceRaw(responses: unknown[][]) {
   }
 
   return {
-    service: new JobsService({ $queryRaw: queryRaw } as unknown as PrismaService),
+    service: new JobsService(
+      { $queryRaw: queryRaw } as unknown as PrismaService,
+      createGeofence(),
+    ),
     queryRaw,
   };
 }
@@ -92,6 +115,8 @@ describe('JobsService', () => {
           address3: null,
           contact: '陳生',
           tel: '+852 2123 4567',
+          lat: null,
+          lng: null,
         },
         client: { clientCode: 'C001', name: '稻香集團' },
         assignee: {
@@ -215,6 +240,7 @@ describe('JobsService', () => {
       jobRows: unknown[],
       current: unknown,
       detailRow: unknown,
+      geofence: GeofenceService = createGeofence(),
     ) {
       const prisma = {
         $queryRaw: vi.fn(),
@@ -228,8 +254,9 @@ describe('JobsService', () => {
         .mockResolvedValueOnce([detailRow]);
 
       return {
-        service: new JobsService(prisma as unknown as PrismaService),
+        service: new JobsService(prisma as unknown as PrismaService, geofence),
         prisma,
+        geofence,
       };
     }
 
@@ -351,6 +378,87 @@ describe('JobsService', () => {
       ).rejects.toBeInstanceOf(JobNotOpenException);
       expect(prisma.appJobStaffStatus.upsert).not.toHaveBeenCalled();
     });
+
+    it('围栏开启时 ON_SITE 用门店编号做距离校验', async () => {
+      const assertArrival = vi.fn().mockResolvedValue(undefined);
+      const { service } = createStatusService(
+        [{ job_number: '2505-01017', status: 'O', client_code: 'S00982' }],
+        {
+          status: 'EN_ROUTE',
+          departedAt: new Date(),
+          arrivedAt: null,
+          arrivedLat: null,
+          arrivedLng: null,
+        },
+        { ...baseRow, st_status: 'ON_SITE' },
+        createGeofence({ enabled: true, assertArrival }),
+      );
+
+      await service.updateStaffStatus(
+        '2505-01017',
+        { status: 'ON_SITE', lat: 22.2989, lng: 114.1723 },
+        '0021322',
+      );
+
+      expect(assertArrival).toHaveBeenCalledWith('2505-01017', 'S00982', {
+        status: 'ON_SITE',
+        lat: 22.2989,
+        lng: 114.1723,
+      });
+    });
+
+    it('围栏拒绝时冒泡 403101，且不写库', async () => {
+      const assertArrival = vi
+        .fn()
+        .mockRejectedValue(
+          new GeofenceRejectedException(150, 100, { lat: 22.3, lng: 114.1 }),
+        );
+      const { service, prisma } = createStatusService(
+        [{ job_number: '2505-01017', status: 'O', client_code: 'S00982' }],
+        {
+          status: 'EN_ROUTE',
+          departedAt: new Date(),
+          arrivedAt: null,
+          arrivedLat: null,
+          arrivedLng: null,
+        },
+        { ...baseRow, st_status: 'ON_SITE' },
+        createGeofence({ enabled: true, assertArrival }),
+      );
+
+      await expect(
+        service.updateStaffStatus(
+          '2505-01017',
+          { status: 'ON_SITE', lat: 22.3, lng: 114.1 },
+          '0021322',
+        ),
+      ).rejects.toBeInstanceOf(GeofenceRejectedException);
+      expect(prisma.appJobStaffStatus.upsert).not.toHaveBeenCalled();
+    });
+
+    it('围栏关闭时不校验距离', async () => {
+      const assertArrival = vi.fn();
+      const { service } = createStatusService(
+        [{ job_number: '2505-01017', status: 'O', client_code: 'S00982' }],
+        {
+          status: 'EN_ROUTE',
+          departedAt: new Date(),
+          arrivedAt: null,
+          arrivedLat: null,
+          arrivedLng: null,
+        },
+        { ...baseRow, st_status: 'ON_SITE' },
+        createGeofence({ enabled: false, assertArrival }),
+      );
+
+      await service.updateStaffStatus(
+        '2505-01017',
+        { status: 'ON_SITE', lat: 22.2989, lng: 114.1723 },
+        '0021322',
+      );
+
+      expect(assertArrival).not.toHaveBeenCalled();
+    });
   });
 
   describe('写接口（Web 调试端专用）', () => {
@@ -371,7 +479,10 @@ describe('JobsService', () => {
       );
 
       return {
-        service: new JobsService(prisma as unknown as PrismaService),
+        service: new JobsService(
+          prisma as unknown as PrismaService,
+          createGeofence(),
+        ),
         prisma,
       };
     }

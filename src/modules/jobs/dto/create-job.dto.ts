@@ -134,6 +134,15 @@ export class UpdateStaffStatusDto {
   @Max(180)
   readonly lng?: number;
 
+  /**
+   * 坐标系统：GCJ02（高德，默认）/ WGS84（Google / 系统 GPS）。
+   * TODO(geofence): 目前只校验与门店坐标系一致，未做 WGS84↔GCJ02 转换。
+   */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.toUpperCase() : value))
+  @IsIn(['GCJ02', 'WGS84'])
+  readonly coordSystem?: 'GCJ02' | 'WGS84';
+
   /** 真机事件时间（仅兼容字段，当前不落库） */
   @IsOptional()
   @IsISO8601()

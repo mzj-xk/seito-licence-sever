@@ -31,6 +31,8 @@ const shopRow = {
   current_ip: '10.0.0.5',
   remote_updated_at: new Date('2026-12-01T00:00:00.000Z'),
   client_name1: '稻香集團',
+  shop_lat: 22.2989,
+  shop_lng: 114.1723,
 };
 
 const hardwareRow = {
@@ -105,6 +107,8 @@ describe('HardwareService', () => {
       currentIp: '10.0.0.5',
       method1: 'VNC',
       port1: 5900,
+      lat: 22.2989,
+      lng: 114.1723,
       client: { clientCode: 'C001', name: '稻香集團' },
     });
   });

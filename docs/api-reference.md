@@ -134,7 +134,7 @@
 ### PATCH /api/jobs/{jobNumber}/staff-status — 负责人进度（App P05）
 
 ```jsonc
-{ "status": "ON_SITE", "lat": 22.2989, "lng": 114.1723 }
+{ "status": "ON_SITE", "lat": 22.2989, "lng": 114.1723, "coordSystem": "GCJ02" }
 ```
 
 | 当前 → 目标 | 副作用 |
@@ -149,7 +149,8 @@
 - 状态存新表 `li_app_job_staff_status`（`prisma/app-migrations/002_job_staff_status.sql`），不改旧表
 - 返回更新后的 `JobListItem`；**不推 WS 事件**
 - **仅 App 可调用**：带 `Origin` 的浏览器请求返回 `403` + `403100`
-- `clientTs` 兼容字段，可传但忽略；地理围栏 TODO（旧库无门店坐标）
+- `clientTs` 兼容字段，可传但忽略
+- `coordSystem` 可选：`GCJ02`（默认）/ `WGS84`；与门店不一致时当前 fail-open（坐标转换 TODO）
 
 ## 3.1 员工 `/staff`
 

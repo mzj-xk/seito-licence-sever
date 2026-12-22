@@ -119,6 +119,39 @@ export class JobStateInvalidException extends BusinessException {
   }
 }
 
+/** 围栏开启时到場缺少坐标：400 + 400100 */
+export class GeofenceLocationRequiredException extends BusinessException {
+  constructor(jobNumber: string) {
+    super(
+      HttpStatus.BAD_REQUEST,
+      ErrorCode.VALIDATION_FAILED,
+      'Arrival coordinates (lat/lng) are required',
+      { jobNumber, fields: ['lat', 'lng'] },
+    );
+  }
+}
+
+/** 超出围栏半径：403 + 403101，data 带距离与门店坐标（GCJ-02） */
+export class GeofenceRejectedException extends BusinessException {
+  constructor(
+    distanceM: number,
+    radiusM: number,
+    shop: { lat: number; lng: number },
+  ) {
+    super(
+      HttpStatus.FORBIDDEN,
+      ErrorCode.GEOFENCE_REJECT,
+      `Too far from shop: ${Math.round(distanceM)}m > ${radiusM}m`,
+      {
+        distanceM: Math.round(distanceM),
+        radiusM,
+        shopLat: shop.lat,
+        shopLng: shop.lng,
+      },
+    );
+  }
+}
+
 export class StaffInactiveException extends BusinessException {
   constructor(staffId: string, status: string | null) {
     super(

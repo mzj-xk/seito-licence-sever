@@ -56,6 +56,22 @@ model AppJobStaffStatus {
   @@map("li_app_job_staff_status")
 }
 
+/// 门店坐标（新表，只关联 li_client.code，不改旧表）
+/// 坐标默认 GCJ-02（高德 / 大陆 App），`addressHash` 未变时不再调 geocode
+model AppShopLocation {
+  shopCode    String   @id @db.Char(6)
+  lat         Float    @db.DoublePrecision
+  lng         Float    @db.DoublePrecision
+  /// GCJ02 / WGS84
+  coordSystem String   @default("GCJ02") @db.VarChar(8)
+  /// 高德定位精度（门牌号 / 道路 / 城市 …），用于判断是否可信
+  accuracy    String?  @db.VarChar(32)
+  addressHash String   @db.Char(64)
+  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("li_app_shop_location")
+}
+
 /// App 推送 token（新表，只关联 mn_staff.code；一个工号只保留一个有效 token）
 model AppDeviceToken {
   token     String   @id @db.Text

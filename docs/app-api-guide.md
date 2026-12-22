@@ -409,7 +409,9 @@ GET /api/jobs?status=OPEN&limit=100
           "address2": null,
           "address3": null,
           "contact": null,
-          "tel": null
+          "tel": null,
+          "lat": null,
+          "lng": null
         },
         "client": { "clientCode": "C001", "name": "稻香集團" },
         "assignee": {
@@ -457,6 +459,7 @@ GET /api/jobs?status=OPEN&limit=100
 | `category` | `urgent` \| `booked_today` \| `normal` | 服务端算好，可直接映射颜色 |
 | `shop.shopCode` | string | 当工单挂在**客户**而非门店时为空字符串，此时 `shop.name` 回退为客户名 |
 | `shop.contact` / `tel` | string \| null | 取工单 `contact`、`tel`，`tel` 缺失时回退门店电话 |
+| `shop.lat` / `lng` | number \| null | 门店坐标（**GCJ-02**，高德坐标系），用于画店舖 Pin；没有坐标时为 `null`，客户类型工单恒为 `null` |
 | `assignee.position` | null | 暂无职位数据 |
 | `createdAt` | ISO \| null | `li_job_order.create_time` |
 | `updatedAt` | ISO \| null | 暂无独立更新时间，**暂时等于 `createdAt`** |
@@ -498,7 +501,7 @@ GET /api/jobs/2505-01017
     "myStatus": "pending",
     "priority": "NORMAL",
     "category": "normal",
-    "shop": { "shopCode": "S00982", "name": "稻香-尖沙咀店", "address1": null, "address2": null, "address3": null, "contact": null, "tel": null },
+    "shop": { "shopCode": "S00982", "name": "稻香-尖沙咀店", "address1": null, "address2": null, "address3": null, "contact": null, "tel": null, "lat": null, "lng": null },
     "client": { "clientCode": "C001", "name": "稻香集團" },
     "assignee": { "staffId": "0001018", "name": "Mike", "nameEn": null, "position": null, "initials": "M" },
     "problem": "收銀機無法開機",
@@ -538,8 +541,9 @@ PATCH /api/jobs/{jobNumber}/staff-status
 // 我現在過去
 { "status": "EN_ROUTE" }
 
-// 到場確認（lat/lng 可选；clientTs 为兼容字段，当前忽略）
+// 到場確認：lat/lng 用高德定位返回的 GCJ-02 坐标
 { "status": "ON_SITE", "lat": 22.2989, "lng": 114.1723,
+  "coordSystem": "GCJ02",
   "clientTs": "2026-12-21T07:10:00.000Z" }
 
 // 取消前往
@@ -566,8 +570,33 @@ PATCH /api/jobs/{jobNumber}/staff-status
 - 状态存在独立表 `li_app_job_staff_status`，不改动工单主表
 - **不推送 WebSocket 事件**，App 以接口返回为准
 - **仅 App 可调用**：Web 端（浏览器请求带 `Origin`）会被拒绝，返回 `403` + `403100`
+- `coordSystem`（可选）：`GCJ02`（默认，高德）/ `WGS84`（Google / 系统 GPS）
+  - 与门店坐标系不一致时**当前 fail-open**（跳过距离校验），坐标转换是 TODO
 - `clientTs`（ISO-8601）为兼容字段，可传但当前忽略
-- TODO：地理围栏（100m）未实现 —— 门店暂无经纬度数据，`lat/lng` 只记录、不校验
+
+**到場地理围栏（`GEOFENCE_ENABLED=true` 时生效）**
+
+| 情况 | 结果 |
+| --- | --- |
+| 缺少 `lat` 或 `lng` | `400` + `400100`，`data: { jobNumber, fields: ["lat","lng"] }` |
+| 距门店 ≤ `GEOFENCE_RADIUS_M`（默认 100m） | 通过，写 `arrivedAt/arrivedLat/arrivedLng` |
+| 距门店 > 半径 | `403` + `403101`，`data: { distanceM, radiusM, shopLat, shopLng }` |
+| 门店无法定位（非门店 / 无地址 / 高德失败） | **fail-open**：记录坐标、跳过距离校验，服务端打 warn |
+| 门店 geocode 精度过粗（道路 / 城市级） | **fail-open**：同上，避免误拒 |
+
+- 坐标统一 **GCJ-02**（高德地图 / 定位 SDK 返回的坐标系）；门店坐标由后端用高德 Web 服务 geocode，结果缓存在 `li_app_shop_location`
+- `GEOFENCE_ENABLED=false`（开发默认）时不校验距离，`lat/lng` 可缺省
+- 超距示例：
+
+```jsonc
+{
+  "code": 403101,
+  "message": "Too far from shop: 150m > 100m",
+  "data": { "distanceM": 150, "radiusM": 100, "shopLat": 22.2989, "shopLng": 114.1723 },
+  "traceId": "…",
+  "timestamp": "…"
+}
+```
 
 成功返回（`data` 是更新后的工单，下面是 `ON_SITE` 的关键字段）：
 
@@ -686,7 +715,7 @@ GET /api/shops/S20479
 | 字段 | 说明 |
 | --- | --- |
 | `address1` / `address2` / `address3` | 旧库的三行地址，**后端不拼接**；客户端按需显示或拼接 |
-| `lat` / `lng` | 固定 `null`（暂无门店坐标） |
+| `lat` / `lng` | 门店坐标（**GCJ-02**），来自 `li_app_shop_location`；门店还没 geocode 过时为 `null` |
 | `broadband*` / `method*` / `port*` / `remote*` / `currentIp` | 远程支援信息，来自 `li_client` 及其关联表 |
 | `fixedIp` | `li_client.fix_ip` |
 | `createdAt` / `updatedAt` | 无值时是空字符串 `""` |

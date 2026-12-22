@@ -236,6 +236,8 @@ interface ShopRow {
   current_ip: string | null;
   remote_updated_at: Date | null;
   client_name1: string | null;
+  shop_lat: number | null;
+  shop_lng: number | null;
 }
 
 interface HardwareRow {
@@ -434,12 +436,14 @@ export class HardwareService {
              rm2.desc1 AS method2_name, c.remote_method2_port AS port2,
              c.remote_contact, c.remote_remark,
              ri.ip AS current_ip, ri.update_datetime AS remote_updated_at,
-             oc.name1 AS client_name1
+             oc.name1 AS client_name1,
+             sl."lat" AS shop_lat, sl."lng" AS shop_lng
       FROM li_client c
       LEFT JOIN li_broadband_company bc ON bc.code = c.broadband_company
       LEFT JOIN li_remote_method rm1 ON rm1.code = c.remote_method1
       LEFT JOIN li_remote_method rm2 ON rm2.code = c.remote_method2
       LEFT JOIN li_client oc ON oc.code = c.office_code
+      LEFT JOIN li_app_shop_location sl ON btrim(sl."shopCode") = btrim(c.code)
       LEFT JOIN LATERAL (
         SELECT ip, update_datetime FROM li_client_remote_ip
         WHERE client_code = c.code
@@ -474,8 +478,8 @@ export class HardwareService {
       region: mapRegion(row.country, row.region),
       maActive: row.stop_service !== true,
       client: { clientCode, name: clientName },
-      lat: null,
-      lng: null,
+      lat: row.shop_lat ?? null,
+      lng: row.shop_lng ?? null,
       broadbandCompany: clean(row.broadband_name),
       broadbandExpiry: legacyIso(row.broadband_expiry),
       fixedIp: row.fix_ip === true,

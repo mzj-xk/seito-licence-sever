@@ -17,6 +17,7 @@ import {
 } from '../../common/legacy-time.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { GeofenceService } from '../geofence/geofence.service.js';
 
 /**
  * 旧库工单状态（`li_job_order.status`），对应桌面端 Job Status 下拉：
@@ -84,6 +85,9 @@ export interface JobShopRef {
   address3: string | null;
   contact: string | null;
   tel: string | null;
+  /** 门店坐标（GCJ-02）；没有坐标时为 null */
+  lat: number | null;
+  lng: number | null;
 }
 
 export interface JobClientRef {
@@ -178,6 +182,8 @@ interface JobRow {
   st_arrived_at: Date | null;
   st_arrived_lat: number | null;
   st_arrived_lng: number | null;
+  shop_lat: number | null;
+  shop_lng: number | null;
   job_type: string | null;
   status: string | null;
   act_staff: string | null;
@@ -218,7 +224,8 @@ const JOB_SELECT = Prisma.sql`
   cs.name1 AS creator_name1, cs.name2 AS creator_name2,
   st."status" AS st_status, st."departedAt" AS st_departed_at,
   st."arrivedAt" AS st_arrived_at, st."arrivedLat" AS st_arrived_lat,
-  st."arrivedLng" AS st_arrived_lng
+  st."arrivedLng" AS st_arrived_lng,
+  sl."lat" AS shop_lat, sl."lng" AS shop_lng
 `;
 
 const JOB_JOINS = Prisma.sql`
@@ -229,6 +236,8 @@ const JOB_JOINS = Prisma.sql`
   LEFT JOIN mn_staff cs ON cs.code = j.create_staff
   LEFT JOIN li_app_job_staff_status st
     ON btrim(st."jobNumber") = btrim(j.job_number)
+  LEFT JOIN li_app_shop_location sl
+    ON btrim(sl."shopCode") = btrim(j.client_code)
 `;
 
 function deriveInitials(name: string | null, nameEn: string | null): string {
@@ -275,7 +284,10 @@ function toCategory(row: JobRow, now: Date): JobCategory {
 
 @Injectable()
 export class JobsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly geofence: GeofenceService,
+  ) {}
 
   /**
    * 工单列表（只读）。
@@ -585,8 +597,11 @@ export class JobsService {
    * 状态存在新表 `li_app_job_staff_status`，不改旧表。
    * 迁移规则与 backup 一致：PENDING↔EN_ROUTE↔ON_SITE，目标与当前相同视为幂等。
    *
-   * TODO: 地理围栏（100m）暂未实现 —— 旧库 `li_client` 没有经纬度，
-   * `GEOFENCE_ENABLED` 开启时也无法校验；坐标只记录不判断。
+   * 到場（`EN_ROUTE → ON_SITE`）在 `GEOFENCE_ENABLED=true` 时：
+   * - 缺少 lat/lng → 400 + 400100
+   * - 距门店 > `GEOFENCE_RADIUS_M` → 403 + 403101
+   * - 门店无法定位（无坐标 / 无地址 / geocode 失败）→ fail-open，记 warn 后放行
+   *
    * `clientTs` 为兼容字段，当前忽略。
    */
   async updateStaffStatus(
@@ -602,9 +617,10 @@ export class JobsService {
     }
 
     const jobs = await this.prisma.$queryRaw<
-      { job_number: string; status: string | null }[]
+      { job_number: string; status: string | null; client_code: string | null }[]
     >(Prisma.sql`
-      SELECT btrim(job_number) AS job_number, status
+      SELECT btrim(job_number) AS job_number, status,
+             btrim(client_code) AS client_code
       FROM li_job_order
       WHERE btrim(job_number) = ${number}
       LIMIT 1
@@ -646,6 +662,10 @@ export class JobsService {
       arrivedLat: current?.arrivedLat ?? null,
       arrivedLng: current?.arrivedLng ?? null,
     };
+
+    if (this.geofence.enabled && from === 'EN_ROUTE' && to === 'ON_SITE') {
+      await this.geofence.assertArrival(number, job.client_code ?? '', input);
+    }
 
     switch (`${from}->${to}`) {
       case 'PENDING->EN_ROUTE':
@@ -788,6 +808,8 @@ export class JobsService {
         address3: row.shop_address3?.trim() || null,
         contact: row.shop_contact?.trim() || null,
         tel: row.shop_tel?.trim() || null,
+        lat: isShop ? (row.shop_lat ?? null) : null,
+        lng: isShop ? (row.shop_lng ?? null) : null,
       },
       client: {
         clientCode: isShop
