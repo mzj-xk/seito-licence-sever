@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  BusinessException,
   GeofenceLocationRequiredException,
   GeofenceRejectedException,
 } from '../../common/http/business.exception.js';
+import { ErrorCode } from '../../common/http/error-codes.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AmapGeocodingClient } from './amap-geocoding.client.js';
@@ -119,6 +121,53 @@ export class GeofenceService {
       );
       throw new GeofenceRejectedException(distanceM, this.radiusM, shop);
     }
+  }
+
+  /**
+   * ⚠️ 仅供 Web 调试端：三行地址 → 高德 GCJ-02 坐标。
+   * 不写缓存、不参与围栏校验；地址为空或 geocode 失败抛 400 + 400100。
+   */
+  async geocodeAddress(
+    address1: string,
+    address2?: string,
+    address3?: string,
+  ): Promise<{
+    address: string;
+    lat: number;
+    lng: number;
+    level: string | null;
+    coordSystem: 'GCJ02';
+  }> {
+    const address = [address1, address2, address3]
+      .map((part) => part?.trim())
+      .filter((part): part is string => Boolean(part))
+      .join(' ');
+
+    if (!address) {
+      throw new BusinessException(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        'At least one address line is required',
+      );
+    }
+
+    const geocoded = await this.amap.geocode(address);
+
+    if (!geocoded) {
+      throw new BusinessException(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        'Address could not be geocoded',
+      );
+    }
+
+    return {
+      address,
+      lat: geocoded.lat,
+      lng: geocoded.lng,
+      level: geocoded.level,
+      coordSystem: 'GCJ02',
+    };
   }
 
   /**

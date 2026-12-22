@@ -144,6 +144,45 @@ describe('GeofenceService', () => {
     expect(amap.geocode).not.toHaveBeenCalled();
   });
 
+  it('geocodeAddress 拼接三行地址并返回坐标', async () => {
+    const { service, amap } = createService({
+      geocoded: { ...SHOP_POINT, level: '门址' },
+    });
+
+    const result = await service.geocodeAddress(
+      '北京市朝阳区阜通东大街6号',
+      '  ',
+      '望京',
+    );
+
+    expect(amap.geocode).toHaveBeenCalledWith(
+      '北京市朝阳区阜通东大街6号 望京',
+    );
+    expect(result).toEqual({
+      address: '北京市朝阳区阜通东大街6号 望京',
+      lat: SHOP_POINT.lat,
+      lng: SHOP_POINT.lng,
+      level: '门址',
+      coordSystem: 'GCJ02',
+    });
+  });
+
+  it('geocodeAddress 地址为空抛 400100', async () => {
+    const { service } = createService();
+
+    await expect(service.geocodeAddress('  ')).rejects.toMatchObject({
+      code: 400100,
+    });
+  });
+
+  it('geocodeAddress 查不到坐标抛 400100', async () => {
+    const { service } = createService({ geocoded: null });
+
+    await expect(
+      service.geocodeAddress('不存在的地址'),
+    ).rejects.toMatchObject({ code: 400100 });
+  });
+
   it('缺少 lat/lng 抛 400100', async () => {
     const { service } = createService();
 

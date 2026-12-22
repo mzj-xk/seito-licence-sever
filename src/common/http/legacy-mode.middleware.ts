@@ -26,6 +26,7 @@ const ENABLED_PREFIXES = [
   '/api/records/',
   '/api/devices/',
   '/api/push/',
+  '/api/debug/',
 ];
 
 /** 静态资源不是业务接口，调试时继续放行 */
