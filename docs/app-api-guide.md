@@ -1,8 +1,8 @@
 # App 端 API 交接文档
 
 > 面向 App（Flutter）开发的接口说明。本文是 App 的唯一接口依据，所有示例均为真实返回。
-> 尚未实现的接口统一返回 `501` + `501000`（见 §11），不要依赖。
-> 最后更新：2026-12-21。
+> 尚未实现的接口统一返回 `501` + `501000`（见 §12），不要依赖。
+> 最后更新：2026-12-23。
 
 ## 1. 接口总览
 
@@ -32,6 +32,7 @@
 | GET | `/api/parts` | 零件搜索 | 需要 |
 | GET | `/api/parts/{code}` | 零件详情 | 需要 |
 | GET | `/api/parts/{code}/models` | 该零件适用的设备型号 | 需要 |
+| GET | `/api/charge-rates` | 按次收费价目（现行版本，含检查费） | 需要 |
 | WS | `ws://<host>:3000/ws` | 实时推送（Socket.IO，namespace `/ws`） | 握手带 token |
 
 除 `/api/health`、`/api/auth/otp/send`、`/api/auth/otp/verify` 外，其余接口都必须带：
@@ -1445,7 +1446,101 @@ GET /api/parts/00L8369/models
 - 零件不存在时返回**空数组**（不报 404）
 - 「某型号的合用零件」请用 `GET /api/parts?modelCode=xxx`（`/api/models/{code}/parts` 已删除）
 
-## 10. 健康检查
+## 10. 收费表（Per Call）
+
+按次收费客户的标准价目，来源 `China - Per Call Charge_2018Jan_V2.pdf`（2018-01-01 起生效，至今未调价）。
+**保养（MA）客户不收费，不适用本表。** 设计说明与数据来源见 `docs/per-call-charge-rate.md`。
+
+### 10.1 现行价目
+
+```
+GET /api/charge-rates
+```
+
+无参数，一次返回全部现行价目（约 25 行，不分页）。只返回**今天生效**的版本：已关闭的历史价、提前录入的下一版价格都不会出现。
+
+```jsonc
+{
+  "code": 200000,
+  "message": "OK",
+  "data": {
+    "rates": [
+      {
+        "id": "1",
+        "region": "CN",
+        "currency": "CNY",
+        "category": "ON_SITE_LABOR",
+        "timeBand": "OFFICE",
+        "area": "CORE4",
+        "deviceClass": null,
+        "unit": "HOUR",
+        "amount": 450,
+        "minQty": 2,
+        "minAmount": null,
+        "note": "深圳/广州/上海/北京；以维修员到场开始计算",
+        "effectiveFrom": "2018-01-01"
+      },
+      {
+        "id": "22",
+        "region": "CN",
+        "currency": "CNY",
+        "category": "PARTS_SURCHARGE",
+        "timeBand": null,
+        "area": null,
+        "deviceClass": null,
+        "unit": "PERCENT",
+        "amount": 30,
+        "minQty": null,
+        "minAmount": null,
+        "note": "非保养零件价 = 保养价 +30%",
+        "effectiveFrom": "2018-01-01"
+      }
+    ]
+  },
+  "traceId": "…",
+  "timestamp": "…"
+}
+```
+
+> 示例只列 2 行；实际 25 行，按 `category` 升序返回。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | string | 行 id（bigint 转字符串，可能不连续） |
+| `region` | `CN` \| `HK` | 目前只有 `CN` |
+| `currency` | ISO 4217 | `CNY`（PDF 原文写作 RMB）；香港接入后是 `HKD` |
+| `category` | 枚举 | 见下表 |
+| `timeBand` | `OFFICE` / `NON_OFFICE` / `MIDNIGHT` \| null | 时段，非时段类为 null |
+| `area` | `CORE4` / `GUANGDONG` / `OTHER` \| null | 地区档位，仅大陆使用 |
+| `deviceClass` | `MAIN` / `TOUCH_PC` / `PRINTER_OTHER` \| null | 设备等级 |
+| `unit` | `HOUR` / `CALL` / `PIECE` / `TRIP` / `3W` / `PERCENT` | 计价单位 |
+| `amount` | number | 单价；`PERCENT` 时是百分数（`30` 表示 30%） |
+| `minQty` | number \| null | 最低计费小时数（只有 `ON_SITE_LABOR` 有） |
+| `minAmount` | number \| null | 最低收费金额（只有 `ON_SITE_LABOR` 的「其它地区」有） |
+| `note` | string \| null | 备注，可直接展示 |
+| `effectiveFrom` | `YYYY-MM-DD` | 生效日 |
+
+`category` 取值：
+
+| 值 | 含义 |
+| --- | --- |
+| `ON_SITE_LABOR` | 现场维修人工费，按小时；随时段、地区变价 |
+| `REMOTE` | 遥距维修，每次 / 每个问题 |
+| `LOAN` | 借机，每件 / 三星期 |
+| `TRANSPORT` | 借机运费，每程（来回各 150） |
+| `HARDWARE_REPAIR` | 硬件维修人工费，每件 |
+| `INSPECTION_FEE` | 检查费，每件；客户取消维修亦须缴付 |
+| `COLLECT_FEE` | 收机费，每件 |
+| `DELIVERY_FEE` | 送机费，每件 |
+| `PARTS_SURCHARGE` | 零件加价，百分数（非保养价 = 保养价 +30%） |
+
+注意：
+
+- `minQty` / `minAmount` 二选一：深圳/广州/上海/北京最少 2 小时、广东省最少 3 小时，其它地区是最低收费 1800
+- `HARDWARE_REPAIR` 与 `INSPECTION_FEE` 目前同价，但是**两个独立 category**，按名取价即可
+- 时段窗口（办公 / 非办公 / 深宵的具体时间）和计费算法（先加 30 分钟交通时间、超过整点 5 分钟进位）**不在接口里**，见 `docs/per-call-charge-rate.md` §4 / §5
+
+## 11. 健康检查
 
 ```
 GET /api/health
@@ -1482,11 +1577,11 @@ GET /api/health
 
 启动时建议先打一次，`status=ok` 且 `db=up` 再进入登录流程。
 
-## 11. 未实现 / App 不使用
+## 12. 未实现 / App 不使用
 
 | 项 | 现状 |
 | --- | --- |
-| 建单 / 改单 / 改派 / 改状态 | 已实现，但**仅 Web 调试端**，App 不得调用（见 §11.1） |
+| 建单 / 改单 / 改派 / 改状态 | 已实现，但**仅 Web 调试端**，App 不得调用（见 §12.1） |
 | 删除工单 | 未实现 |
 | 维修单提交（`record.submit`） | 未实现（维修记录只读，见 §7.5 / §7.6） |
 | 照片上传 `POST /api/uploads` | 返回 `501` + `501000` |
@@ -1498,7 +1593,7 @@ GET /api/health
 
 `/api/db/*` 是 Web 调试用的只读数据库浏览器（当前返回 `501`），App 不要用。
 
-### 11.1 App 禁止调用的接口（Web 调试端专用）
+### 12.1 App 禁止调用的接口（Web 调试端专用）
 
 下面四个接口已经实现，但**只允许 Web 调试端调用，App 端不得调用**：
 
@@ -1519,7 +1614,7 @@ GET /api/health
 
 App 只需要 §6.1 / §6.2 / §6.3 三个工单接口；`/api/jobs/all` 仅供 Web 调试端。
 
-## 12. 联调 checklist
+## 13. 联调 checklist
 
 1. `GET /api/health` → `status=ok`、`db=up`
 2. `POST /api/auth/otp/send {staffId}` → 拿到 `emailMasked`、`expiresAt`；收邮件拿 6 位码
@@ -1535,6 +1630,7 @@ App 只需要 §6.1 / §6.2 / §6.3 三个工单接口；`/api/jobs/all` 仅供 
 12. `GET /api/parts?kw=IBM` → 列表带 `modelCodes`；`GET /api/parts/{code}/models` → 适用型号
 13. 同一工号在第二台设备登录 → 第二次 `verify` 返回 `409` + `409200`；确认后带 `force:true` 成功；第一台设备收到 WS `session.revoked`，随后请求得 `401` + `401101`
 14. 主动 `POST /api/auth/logout` → 同一 token 再请求应得 `401` + `401100`
+15. `GET /api/charge-rates` → 25 条，`category` 含 `INSPECTION_FEE`，`amount` 是数字（不是字符串）
 
 ### 常见问题
 
