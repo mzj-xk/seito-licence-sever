@@ -11,6 +11,7 @@ import { SessionGuard } from './common/http/session.guard.js';
 import { TransformInterceptor } from './common/http/transform.interceptor.js';
 import { validateEnv } from './config/env.schema.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { ChargeRateModule } from './modules/charge-rate/charge-rate.module.js';
 import { ClientsModule } from './modules/clients/clients.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
 import { DbBrowserModule } from './modules/db-browser/db-browser.module.js';
@@ -46,6 +47,7 @@ import { StaffModule } from './modules/staff/staff.module.js';
     PrismaModule,
     RealtimeModule,
     AuthModule,
+    ChargeRateModule,
     ClientsModule,
     HealthModule,
     HardwareModule,

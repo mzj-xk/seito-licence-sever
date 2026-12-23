@@ -82,3 +82,37 @@ model AppDeviceToken {
   @@index([staffCode])
   @@map("li_app_device_token")
 }
+
+/// 按次收费（Per Call）维修服务标准收费（新表）：大陆 / 香港共用一张，region + currency 区分；
+/// 只适用按次收费客户——保养（MA）客户不收费，不适用本表。
+/// 价格按 effectiveFrom/effectiveTo 版本化（effectiveTo 为空 = 现行）。
+/// 设计说明见 docs/per-call-charge-rate.md
+model AppPerCallChargeRate {
+  id            BigInt   @id @default(autoincrement())
+  /// CN / HK
+  region        String   @db.VarChar(8)
+  /// ISO 4217：CNY / HKD
+  currency      String   @db.Char(3)
+  /// ON_SITE_LABOR / REMOTE / LOAN / TRANSPORT / HARDWARE_REPAIR / INSPECTION_FEE / COLLECT_FEE / DELIVERY_FEE / PARTS_SURCHARGE
+  category      String   @db.VarChar(24)
+  /// OFFICE / NON_OFFICE / MIDNIGHT（非时段类为 null）
+  timeBand      String?  @db.VarChar(16)
+  /// 大陆：CORE4 / GUANGDONG / OTHER（香港为 null）
+  area          String?  @db.VarChar(16)
+  /// MAIN / TOUCH_PC / PRINTER_OTHER（非设备类为 null）
+  deviceClass   String?  @db.VarChar(24)
+  /// HOUR / CALL / PIECE / TRIP / 3W / PERCENT
+  unit          String   @db.VarChar(8)
+  amount        Decimal  @db.Decimal(10, 2)
+  /// 最低计费数量（小时数）
+  minQty        Decimal? @db.Decimal(6, 2)
+  /// 最低收费金额
+  minAmount     Decimal? @db.Decimal(10, 2)
+  note          String?  @db.Text
+  effectiveFrom DateTime @db.Date
+  effectiveTo   DateTime? @db.Date
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([region, category, timeBand, area, deviceClass])
+  @@map("li_app_per_call_charge_rate")
+}

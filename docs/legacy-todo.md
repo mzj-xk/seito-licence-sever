@@ -2,7 +2,7 @@
 
 > 从 `migration-legacy-db.md`（2026-12-21 方案，已删除）抽取的**未完结**内容。
 > 迁移本身已执行完：后端直连 `seito_licence_legacy`，业务读接口走 `$queryRaw`，
-> 已建 `li_app_otp` / `li_app_session` / `li_app_job_staff_status` / `li_app_shop_location` / `li_app_device_token`。
+> 已建 `li_app_otp` / `li_app_session` / `li_app_job_staff_status` / `li_app_shop_location` / `li_app_device_token` / `li_app_per_call_charge_rate`（收费标准见 `docs/per-call-charge-rate.md`）。
 > 旧库权威结构看 `docs/db/seitoLicence_schema.sql`（276 张表真实 DDL）+ `seitoLicence_schema.md`。
 
 ## 1. 生效中的约定
