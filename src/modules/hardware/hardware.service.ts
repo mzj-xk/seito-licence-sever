@@ -44,6 +44,8 @@ export interface ShopDetail {
   client: ClientRef;
   lat: number | null;
   lng: number | null;
+  /** 坐标的坐标系（与 staff-status 请求的 coordSystem 对齐）；没有坐标时为 null */
+  coordSystem: 'GCJ02' | 'WGS84' | null;
   broadbandCompany: string | null;
   broadbandExpiry: string | null;
   fixedIp: boolean;
@@ -238,6 +240,7 @@ interface ShopRow {
   client_name1: string | null;
   shop_lat: number | null;
   shop_lng: number | null;
+  shop_coord_system: string | null;
 }
 
 interface HardwareRow {
@@ -437,7 +440,8 @@ export class HardwareService {
              c.remote_contact, c.remote_remark,
              ri.ip AS current_ip, ri.update_datetime AS remote_updated_at,
              oc.name1 AS client_name1,
-             sl."lat" AS shop_lat, sl."lng" AS shop_lng
+             sl."lat" AS shop_lat, sl."lng" AS shop_lng,
+             sl."coordSystem" AS shop_coord_system
       FROM li_client c
       LEFT JOIN li_broadband_company bc ON bc.code = c.broadband_company
       LEFT JOIN li_remote_method rm1 ON rm1.code = c.remote_method1
@@ -480,6 +484,11 @@ export class HardwareService {
       client: { clientCode, name: clientName },
       lat: row.shop_lat ?? null,
       lng: row.shop_lng ?? null,
+      coordSystem: row.shop_lat === null || row.shop_lng === null
+        ? null
+        : row.shop_coord_system === 'WGS84'
+          ? 'WGS84'
+          : 'GCJ02',
       broadbandCompany: clean(row.broadband_name),
       broadbandExpiry: legacyIso(row.broadband_expiry),
       fixedIp: row.fix_ip === true,

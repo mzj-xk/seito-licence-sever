@@ -85,9 +85,11 @@ export interface JobShopRef {
   address3: string | null;
   contact: string | null;
   tel: string | null;
-  /** 门店坐标（GCJ-02）；没有坐标时为 null */
+  /** 门店坐标（GCJ-02 / WGS84，见 coordSystem）；没有坐标时为 null */
   lat: number | null;
   lng: number | null;
+  /** 门店坐标的坐标系；与 staff-status 请求的 coordSystem 对齐，没有坐标时为 null */
+  coordSystem: 'GCJ02' | 'WGS84' | null;
 }
 
 export interface JobClientRef {
@@ -186,6 +188,7 @@ interface JobRow {
   st_arrived_lng: number | null;
   shop_lat: number | null;
   shop_lng: number | null;
+  shop_coord_system: string | null;
   job_type: string | null;
   action_type: string | null;
   status: string | null;
@@ -229,7 +232,8 @@ const JOB_SELECT = Prisma.sql`
   st."status" AS st_status, st."departedAt" AS st_departed_at,
   st."arrivedAt" AS st_arrived_at, st."arrivedLat" AS st_arrived_lat,
   st."arrivedLng" AS st_arrived_lng,
-  sl."lat" AS shop_lat, sl."lng" AS shop_lng
+  sl."lat" AS shop_lat, sl."lng" AS shop_lng,
+  sl."coordSystem" AS shop_coord_system
 `;
 
 const JOB_JOINS = Prisma.sql`
@@ -815,6 +819,13 @@ export class JobsService {
         tel: row.shop_tel?.trim() || null,
         lat: isShop ? (row.shop_lat ?? null) : null,
         lng: isShop ? (row.shop_lng ?? null) : null,
+        coordSystem: isShop
+          ? row.shop_coord_system === 'WGS84'
+            ? 'WGS84'
+            : row.shop_coord_system
+              ? 'GCJ02'
+              : null
+          : null,
       },
       client: {
         clientCode: isShop

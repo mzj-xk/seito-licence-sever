@@ -415,7 +415,8 @@ GET /api/jobs?status=OPEN&limit=100
           "contact": null,
           "tel": null,
           "lat": null,
-          "lng": null
+          "lng": null,
+          "coordSystem": null
         },
         "client": { "clientCode": "C001", "name": "稻香集團" },
         "assignee": {
@@ -464,7 +465,8 @@ GET /api/jobs?status=OPEN&limit=100
 | `category` | `urgent` \| `booked_today` \| `normal` | 服务端算好，可直接映射颜色 |
 | `shop.shopCode` | string | 当工单挂在**客户**而非门店时为空字符串，此时 `shop.name` 回退为客户名 |
 | `shop.contact` / `tel` | string \| null | 取工单 `contact`、`tel`，`tel` 缺失时回退门店电话 |
-| `shop.lat` / `lng` | number \| null | 门店坐标（**GCJ-02**，高德坐标系），用于画店舖 Pin；没有坐标时为 `null`，客户类型工单恒为 `null` |
+| `shop.lat` / `lng` | number \| null | 门店坐标，用于画店舖 Pin；没有坐标时为 `null`，客户类型工单恒为 `null` |
+| `shop.coordSystem` | `GCJ02` \| `WGS84` \| null | 门店坐标的坐标系（与 staff-status 请求的 `coordSystem` 对齐）；没有坐标时为 `null` |
 | `assignee.position` | null | 暂无职位数据 |
 | `createdAt` | ISO \| null | `li_job_order.create_time` |
 | `updatedAt` | ISO \| null | 暂无独立更新时间，**暂时等于 `createdAt`** |
@@ -719,6 +721,7 @@ GET /api/shops/S20479
     "client": { "clientCode": "C92002", "name": "C92002" },
     "lat": null,
     "lng": null,
+    "coordSystem": null,
     "broadbandCompany": null,
     "broadbandExpiry": null,
     "fixedIp": false,
@@ -741,7 +744,8 @@ GET /api/shops/S20479
 | 字段 | 说明 |
 | --- | --- |
 | `address1` / `address2` / `address3` | 旧库的三行地址，**后端不拼接**；客户端按需显示或拼接 |
-| `lat` / `lng` | 门店坐标（**GCJ-02**），来自 `li_app_shop_location`；门店还没 geocode 过时为 `null` |
+| `lat` / `lng` | 门店坐标，来自 `li_app_shop_location`；门店还没 geocode 过时为 `null` |
+| `coordSystem` | 坐标的坐标系（`GCJ02` / `WGS84`，与 staff-status 请求的 `coordSystem` 对齐）；没有坐标时为 `null` |
 | `broadband*` / `method*` / `port*` / `remote*` / `currentIp` | 远程支援信息，来自 `li_client` 及其关联表 |
 | `fixedIp` | `li_client.fix_ip` |
 | `createdAt` / `updatedAt` | 无值时是空字符串 `""` |

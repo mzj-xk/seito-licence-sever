@@ -33,6 +33,7 @@ const shopRow = {
   client_name1: '稻香集團',
   shop_lat: 22.2989,
   shop_lng: 114.1723,
+  shop_coord_system: 'GCJ02',
 };
 
 const hardwareRow = {
@@ -109,6 +110,7 @@ describe('HardwareService', () => {
       port1: 5900,
       lat: 22.2989,
       lng: 114.1723,
+      coordSystem: 'GCJ02',
       client: { clientCode: 'C001', name: '稻香集團' },
     });
   });

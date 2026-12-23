@@ -44,6 +44,7 @@ const baseRow = {
   st_arrived_lng: null as number | null,
   shop_lat: null as number | null,
   shop_lng: null as number | null,
+  shop_coord_system: 'GCJ02' as string | null,
 };
 
 function createGeofence(
@@ -119,6 +120,7 @@ describe('JobsService', () => {
           tel: '+852 2123 4567',
           lat: null,
           lng: null,
+          coordSystem: 'GCJ02',
         },
         client: { clientCode: 'C001', name: '稻香集團' },
         assignee: {
