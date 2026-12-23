@@ -22,7 +22,7 @@ INSERT INTO li_client (
 ) VALUES (
   'S93001', 'S', 'N', 'C93001', '广州办事处', 'Guangzhou Office', '深圳世通公司',
   '020-8888 1234', 'gz-office@seito-gz.example',
-  '广州市天河区天汇创意园', NULL, NULL,
+  '广州市天河区天汇LOFT创意园', NULL, NULL,
   'CHA', NULL, '2024-03-15', '2026-12-01',
   '种子门店：前台 1 台收银机、2 台打印机、1 台 KDS、1 台办公电脑'
 ) ON CONFLICT (code) DO NOTHING;
