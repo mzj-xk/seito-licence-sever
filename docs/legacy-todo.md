@@ -2,7 +2,7 @@
 
 > 从 `migration-legacy-db.md`（2026-12-21 方案，已删除）抽取的**未完结**内容。
 > 迁移本身已执行完：后端直连 `seito_licence_legacy`，业务读接口走 `$queryRaw`，
-> 已建 `li_app_otp` / `li_app_session` / `li_app_job_staff_status` / `li_app_shop_location` / `li_app_device_token` / `li_app_per_call_charge_rate`（收费标准见 `docs/per-call-charge-rate.md`）。
+> 已建 `li_app_otp` / `li_app_session` / `li_app_job_staff_status` / `li_app_shop_location` / `li_app_device_token` / `li_app_per_call_charge_rate`（收费标准见 `docs/per-call-charge-rate.md`）/ `li_app_sr_fee`。
 > 旧库权威结构看 `docs/db/seitoLicence_schema.sql`（276 张表真实 DDL）+ `seitoLicence_schema.md`。
 
 ## 1. 生效中的约定
@@ -21,11 +21,10 @@
 | `li_app_signature` | P21 签名人姓名/岗位/签署坐标 | `sr_number` PK、`signer_name`、`signer_role`、`image_url`、`signed_at`、`lat`、`lng`、`accuracy` | `li_service_record.sr_number` |
 | `li_app_delivery_token` | P23 QR 下载时限 | `token` PK、`sr_number`、`expires_at`、`used_at`、`created_at` | `li_service_record` |
 | `li_app_delivery_log` | 交付发送记录 | `id`、`sr_number`、`channel`、`target`、`sent_by`、`sent_at`、`result` | `li_service_record` |
-| `li_app_sr_fee` | 特别费用（運輸費/借機費等，PRD 5.1） | `id`、`sr_number`、`type`、`amount`、`currency`、`remark`、`created_at` | `li_service_record` |
 | `li_app_sync_op` | 离线幂等（`/sync/batch` 已移除，是否恢复待定） | `op_id` PK、`type`、`payload_hash`、`result_code`、`created_at` | 无 |
 
-`li_app_sr_fee.type` 枚举（对应 PRD 五个类别）：
-`NON_MA_CLIENT`（非保養客戶費用）/ `NON_MA_TIME`（非保養時間費用）/ `TRANSPORT`（運輸費）/ `LOAN`（借機費）/ `OTHER`。
+`li_app_sr_fee`（特别费用，已建）：`id`(uuid)、`srNo`、`type`、`price`、`currency`（CNY/HKD，默认 HKD）、`remark`、`createdAt`；整单维度，FK → `li_service_record.sr_number`。
+`type` 枚举（对应 PRD 五个类别）：`NON_MA_CLIENT`（非保養客戶費用）/ `NON_MA_TIME`（非保養時間費用）/ `TRANSPORT`（運輸費）/ `LOAN`（借機費）/ `OTHER`（其他）。
 
 ## 3. 写入路径注意点
 

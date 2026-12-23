@@ -117,3 +117,22 @@ model AppPerCallChargeRate {
   @@index([region, category, timeBand, area, deviceClass])
   @@map("li_app_per_call_charge_rate")
 }
+
+/// SR 特别费用（新表）：整单维度，对应 PRD 5.1「特別費用」标签；
+/// type 为 NON_MA_CLIENT / NON_MA_TIME / TRANSPORT / LOAN / OTHER，
+/// currency 为 ISO 4217（CNY / HKD，默认 HKD）。
+/// 与按次收费价目表（li_app_per_call_charge_rate）无关联：金额由 App 人工输入。
+model AppSrFee {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Text
+  srNo      String   @db.Char(8)
+  /// NON_MA_CLIENT / NON_MA_TIME / TRANSPORT / LOAN / OTHER
+  type      String   @db.VarChar(24)
+  price     Decimal  @db.Decimal(10, 2)
+  /// ISO 4217：CNY / HKD
+  currency  String   @default("HKD") @db.Char(3)
+  remark    String?  @db.Text
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([srNo])
+  @@map("li_app_sr_fee")
+}
