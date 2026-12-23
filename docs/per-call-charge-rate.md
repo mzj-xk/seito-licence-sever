@@ -3,6 +3,7 @@
 > 数据来源：`China - Per Call Charge_2018Jan_V2.pdf`（2018-01-01 生效，只适用于中国内地）。
 > **已确认（2026-12-23）：该价目至今仍是现行价，2018 年至今未调价。**
 > **适用范围：按次收费（Per Call）客户。保养（MA）客户的服务不收费，不适用本表**；设备是否在保养期内绑定在设备上，由设备侧判定，不在本表范围。
+> ⚠️ **本表仅供 Web 端查看参考，不参与任何业务逻辑**：SR 特别费用（`li_app_sr_fee`）由 App 人工输入金额，服务端不查本表做校验、不自动带出、不参与计价。
 > 香港收费标准后续提供，**同一张表加数据行即可，不需要改表结构**。
 > 迁移：`prisma/app-migrations/007_per_call_charge_rate.sql`；大陆数据：`prisma/seeds/seed_per_call_charge_rate_cn.sql`。
 
@@ -138,4 +139,4 @@ li_app_per_call_charge_rate
 
 - **「保养价」基准字段未确认**：`li_part` 只有 `standard_selling_price` / `max_discount` / `cost` 三个价格列，没有独立的保养价。`PARTS_SURCHARGE`（+30%）的计算基准推断为 `standard_selling_price`，需向业务确认后才能落地计算逻辑。
 - 查询 API：`GET /api/charge-rates`（只返回今天生效的版本），Web 端「收费表」页已接入；App 侧将来按需接入。
-- **与 `li_app_sr_fee` 的映射待定**：那张表（SR 实际收费）还没建，等它落地再决定 category 与 `li_app_sr_fee.type`（`NON_MA_CLIENT` / `NON_MA_TIME` / `TRANSPORT` / `LOAN` / `OTHER`）怎么对应。
+- **与 `li_app_sr_fee` 无映射**：SR 特别费用由 App 人工输入金额，**不查本表、不自动带出、不做金额校验**；本表纯参考展示，两者只在「类别名称」上语义相近（`NON_MA_CLIENT` / `NON_MA_TIME` / `TRANSPORT` / `LOAN` / `OTHER`），不建立数据关联。

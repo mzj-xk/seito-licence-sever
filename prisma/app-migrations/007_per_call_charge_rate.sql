@@ -1,6 +1,7 @@
 -- 维修服务特别收费表（新表）：大陆 / 香港共用一张，region + currency 区分
 -- 价格版本化：effectiveFrom 生效、effectiveTo 为空表示现行
 -- 维度列均可空：timeBand（时段）、area（地区分层，仅大陆）、deviceClass（设备等级）
+-- ⚠️ 仅供 Web 端查看参考，不参与任何业务逻辑（SR 特别费用由 App 手输金额）
 -- 设计说明见 docs/per-call-charge-rate.md
 CREATE TABLE IF NOT EXISTS "li_app_per_call_charge_rate" (
   "id"            bigserial PRIMARY KEY,

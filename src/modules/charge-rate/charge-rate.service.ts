@@ -34,6 +34,9 @@ export class ChargeRateService {
   /**
    * 按次收费（Per Call）价目，只返回今天生效的版本：
    * 已关闭的历史价和提前录入的下一版价格都不返回。
+   *
+   * ⚠️ 纯参考数据，仅供 Web 端查看；不参与任何业务逻辑，
+   * 其他模块（如 SR 特别费用）不应调用本服务做金额校验或带出。
    */
   async listCurrent(): Promise<ChargeRateSummary[]> {
     const today = todayInHongKong();

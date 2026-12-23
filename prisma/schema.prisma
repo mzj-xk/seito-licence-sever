@@ -86,6 +86,7 @@ model AppDeviceToken {
 /// 按次收费（Per Call）维修服务标准收费（新表）：大陆 / 香港共用一张，region + currency 区分；
 /// 只适用按次收费客户——保养（MA）客户不收费，不适用本表。
 /// 价格按 effectiveFrom/effectiveTo 版本化（effectiveTo 为空 = 现行）。
+/// ⚠️ 仅供 Web 端查看参考，不参与任何业务逻辑：SR 特别费用由 App 手输金额，不查本表。
 /// 设计说明见 docs/per-call-charge-rate.md
 model AppPerCallChargeRate {
   id            BigInt   @id @default(autoincrement())
