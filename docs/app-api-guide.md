@@ -33,6 +33,7 @@
 | GET | `/api/parts/{code}` | 零件详情 | 需要 |
 | GET | `/api/parts/{code}/models` | 该零件适用的设备型号 | 需要 |
 | GET | `/api/charge-rates` | 按次收费价目（现行版本，含检查费） | 需要 |
+| GET | `/api/shop-locations` | 门店坐标缓存全表（**仅 Web 调试**，App 不要用） | 需要（仅 Web 调试） |
 | WS | `ws://<host>:3000/ws` | 实时推送（Socket.IO，namespace `/ws`） | 握手带 token |
 
 除 `/api/health`、`/api/auth/otp/send`、`/api/auth/otp/verify` 外，其余接口都必须带：
@@ -1595,7 +1596,7 @@ GET /api/health
 
 ### 12.1 App 禁止调用的接口（Web 调试端专用）
 
-下面四个接口已经实现，但**只允许 Web 调试端调用，App 端不得调用**：
+下面这些接口已经实现，但**只允许 Web 调试端调用，App 端不得调用**：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -1604,6 +1605,7 @@ GET /api/health
 | PATCH | `/api/jobs/{jobNumber}` | 修改工单内容（问题、联系人、预约时间等） |
 | PATCH | `/api/jobs/{jobNumber}/assignee` | 改派负责人 |
 | PATCH | `/api/jobs/{jobNumber}/status` | 修改状态（`OPEN` / `SCHEDULE` / `FOLLOWING` / `CLOSED`） |
+| GET | `/api/shop-locations` | 门店坐标缓存全表（`li_app_shop_location`，只读，不触发 geocode） |
 
 共同约束：
 

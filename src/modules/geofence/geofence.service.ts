@@ -42,6 +42,19 @@ interface ShopAddressRow {
   address3: string | null;
 }
 
+/** 门店坐标缓存行（Web 调试页用，附带门店名与地址便于核对 geocode 结果） */
+export interface ShopLocationRow {
+  shopCode: string;
+  shopName: string | null;
+  address: string | null;
+  lat: number;
+  lng: number;
+  coordSystem: string;
+  accuracy: string | null;
+  addressHash: string;
+  updatedAt: Date;
+}
+
 function hashAddress(address: string): string {
   return createHash('sha256').update(address, 'utf8').digest('hex');
 }
@@ -261,6 +274,28 @@ export class GeofenceService {
     });
 
     return location;
+  }
+
+  /**
+   * 门店坐标缓存全表（`li_app_shop_location`），左联 `li_client` 带出门店名与地址。
+   * 只读；不触发 geocode。
+   */
+  async listShopLocations(): Promise<ShopLocationRow[]> {
+    return this.prisma.$queryRaw<ShopLocationRow[]>(Prisma.sql`
+      SELECT
+        l."shopCode",
+        btrim(c.name1) AS "shopName",
+        nullif(btrim(concat_ws(' ', c.address1, c.address2, c.address3)), '') AS address,
+        l.lat,
+        l.lng,
+        l."coordSystem",
+        l.accuracy,
+        l."addressHash",
+        l."updatedAt"
+      FROM "li_app_shop_location" l
+      LEFT JOIN "li_client" c ON btrim(c.code) = l."shopCode"
+      ORDER BY l."updatedAt" DESC, l."shopCode"
+    `);
   }
 
   /** 门店地址（仅 `type='S'`）：geocode 时由后端拼接，API 响应仍分三行 */

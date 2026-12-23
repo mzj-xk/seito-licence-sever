@@ -14,6 +14,7 @@ const ENABLED_PATHS = new Set([
   '/api/clients',
   '/api/charge-rates',
   '/api/shops',
+  '/api/shop-locations',
   '/api/staff',
 ]);
 

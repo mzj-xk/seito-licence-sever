@@ -338,4 +338,24 @@ describe('GeofenceService', () => {
       shopLng: SHOP_POINT.lng,
     });
   });
+
+  it('listShopLocations 原样返回缓存行（含门店名与地址）', async () => {
+    const { service, prisma } = createService();
+    const rows = [
+      {
+        shopCode: 'S93002',
+        shopName: '海底捞天河汽车客运站店',
+        address: '广州市天河区天河汽车客运站',
+        lat: 23.1,
+        lng: 113.4,
+        coordSystem: 'GCJ02',
+        accuracy: '兴趣点',
+        addressHash: 'abc123',
+        updatedAt: new Date('2026-12-23T08:00:00Z'),
+      },
+    ];
+    prisma.$queryRaw.mockResolvedValueOnce(rows);
+
+    await expect(service.listShopLocations()).resolves.toEqual(rows);
+  });
 });
