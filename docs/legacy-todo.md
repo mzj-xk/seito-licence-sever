@@ -1,0 +1,48 @@
+# Legacy 迁移遗留事项
+
+> 从 `migration-legacy-db.md`（2026-12-21 方案，已删除）抽取的**未完结**内容。
+> 迁移本身已执行完：后端直连 `seito_licence_legacy`，业务读接口走 `$queryRaw`，
+> 已建 `li_app_otp` / `li_app_session` / `li_app_job_staff_status` / `li_app_shop_location` / `li_app_device_token`。
+> 旧库权威结构看 `docs/db/seitoLicence_schema.sql`（276 张表真实 DDL）+ `seitoLicence_schema.md`。
+
+## 1. 生效中的约定
+
+- **不修改旧表结构**：不加列、不改类型/长度/约束/索引；新功能只能新增表，FK 关联旧表主键
+- 新表统一 **`li_app_` 前缀**，由 Prisma 管理迁移；旧表 DDL 归旧软件/供应商，不进 `schema.prisma`
+- 旧桌面软件是主要写入方；新后端的写入必须遵守旧表语义与编号规则
+- Web 仅开发调试不上生产（App-only 接口已用 `403100` 拦浏览器 `Origin`）
+- `li_app_*` 表的主键/外键类型跟旧表：工号 `char(7)`、客户/门店 `char(6)`、SR `char(8)`、工单 `char(10)`
+
+## 2. 待建的 `li_app_*` 表
+
+| 表 | 用途 | 关键列 | 关联 |
+|---|---|---|---|
+| `li_app_job_reassign_log` | 转派历史（旧表只有 `act_staff` 当前值） | `id`、`job_number`、`from_staff`、`to_staff`、`by_staff`、`created_at` | `li_job_order`、`mn_staff` |
+| `li_app_signature` | P21 签名人姓名/岗位/签署坐标 | `sr_number` PK、`signer_name`、`signer_role`、`image_url`、`signed_at`、`lat`、`lng`、`accuracy` | `li_service_record.sr_number` |
+| `li_app_delivery_token` | P23 QR 下载时限 | `token` PK、`sr_number`、`expires_at`、`used_at`、`created_at` | `li_service_record` |
+| `li_app_delivery_log` | 交付发送记录 | `id`、`sr_number`、`channel`、`target`、`sent_by`、`sent_at`、`result` | `li_service_record` |
+| `li_app_sr_fee` | 特别费用（運輸費/借機費等，PRD 5.1） | `id`、`sr_number`、`type`、`amount`、`currency`、`remark`、`created_at` | `li_service_record` |
+| `li_app_sync_op` | 离线幂等（`/sync/batch` 现为 501，是否恢复待定） | `op_id` PK、`type`、`payload_hash`、`result_code`、`created_at` | 无 |
+
+`li_app_sr_fee.type` 枚举（对应 PRD 五个类别）：
+`NON_MA_CLIENT`（非保養客戶費用）/ `NON_MA_TIME`（非保養時間費用）/ `TRANSPORT`（運輸費）/ `LOAN`（借機費）/ `OTHER`。
+
+## 3. 写入路径注意点
+
+- **维修单提交**：`li_service_record` + `li_service_record_problem` + `_part` + `_attachment` + `onloan_*` 必须在**同一事务**，SR 号走 `li_generate_number`
+- **并发**：旧桌面软件可能同时改同一张单，写旧表用乐观校验（`UPDATE ... WHERE job_number=? AND act_staff=?`），冲突返回 `409`
+- **编号**：`job_number char(10)`、`sr_number char(8)` 的生成走 `li_generate_number`（`generate_number` + `generate_type` + `client_code` + `mark_void`）；旧的 `li_job_seq`/`li_sr_seq` 已废弃
+- **时间**：统一按 HKT 解释，写入 timestamp 前先确认旧软件的时区约定
+- **问题字段**：旧库是「代码 + 备注」（`li_problem_set`/`li_problem_cause`/`li_problem_set_item` 联表取 `desc1/desc2`），`remark` 才是自由文本——SR 提交接口要按这个建模
+- `sr_number`/`job_number` 等 `char` 字段读出记得 `trim()`
+
+## 4. 未决问题（需要拍板）
+
+1. **编号**：`li_generate_number` 的生成规则细节（`generate_type` 取值、client_code 语义）——直接看旧软件代码或实测
+2. **MA 判定**：用 `warranty_start_date/end_date`、`stop_service` 还是 `warranty_type`？
+3. **问题字段**：App 端「选代码 + 备注」能否满足（见上），还是仍要自由文本映射
+4. **签名**：旧软件是否已有签名图/签署人字段？没有就按上表建 `li_app_signature`
+5. **02:00 强制登出**：PRD 要求，做的话逻辑放 `li_app_session`（按 HKT 日切），当前会话是 24h 滑动过期
+6. **生产库**：本地 `seito_licence_legacy` 是 RDS `seitoLicence` 的副本；上线时新后端是直连还是给只读副本，账号权限建议只授目标表 DML
+7. **`/sync/batch`**：已停用（501），离线队列现在逐条重放直连接口；`li_app_sync_op` 建不建取决于是否恢复 batch
+8. **`li_mobile_*`**：XML 有、真实库没有，已确认不復用——推送走了 `li_app_device_token` + FCM
