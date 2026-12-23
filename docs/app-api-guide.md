@@ -118,7 +118,7 @@ Authorization: Bearer <token>
 | `401104` | 400 | 验证码过期 / 未申请 | 重新获取验证码 |
 | `401105` | 400 | 验证码错误次数超限 | 重新获取验证码 |
 | `403100` | 403 | 该接口仅限 App（Web 调用被拒） | 属于调错端 |
-| `403101` | 403 | 到场位置超出围栏半径（`GEOFENCE_ENABLED=true` 时） | `data` 带 `distanceM`/`radiusM`/`shopLat`/`shopLng`，提示靠近门店后再试 |
+| `403101` | 403 | 到场位置超出围栏半径 | `data` 带 `distanceM`/`radiusM`/`shopLat`/`shopLng`，提示靠近门店后再试 |
 | `403102` | 403 | 负责人进度不允许该迁移（如 `ON_SITE → PENDING`） | 刷新工单后重试 |
 | `403103` | 403 | 工号状态不允许登录（离职/停职等） | 提示联系管理员 |
 | `404100` | 404 | 工单不存在 | 刷新列表 |
@@ -553,13 +553,13 @@ PATCH /api/jobs/{jobNumber}/staff-status
 { "status": "ON_SITE", "lat": 22.2989, "lng": 114.1723,
   "coordSystem": "GCJ02",
   "clientTs": "2026-12-21T07:10:00.000Z" }
-// 距门店 > GEOFENCE_RADIUS_M（默认 100m，GEOFENCE_ENABLED=true 时）：
+// 距门店 > GEOFENCE_RADIUS_M（默认 100m）：
 //   → 403 { "code": 403101, "message": "Too far from shop: 150m > 100m",
 //            "data": { "distanceM": 150, "radiusM": 100,
 //                      "shopLat": 22.2989, "shopLng": 114.1723 } }
 // 缺 lat/lng：→ 400 { "code": 400100,
 //   "data": { "jobNumber": "J2026-91001", "fields": ["lat","lng"] } }
-// 门店定位不到 / geocode 精度过粗 / GEOFENCE_ENABLED=false → 不校验，正常写库
+// 门店定位不到 / geocode 精度过粗 → fail-open，不校验距离，正常写库
 
 // 取消前往
 { "status": "PENDING" }
@@ -589,7 +589,7 @@ PATCH /api/jobs/{jobNumber}/staff-status
   - 与门店坐标系不一致时**当前 fail-open**（跳过距离校验），坐标转换是 TODO
 - `clientTs`（ISO-8601）为兼容字段，可传但当前忽略
 
-**到場地理围栏（`GEOFENCE_ENABLED=true` 时生效）**
+**到場地理围栏（强制校验）**
 
 | 情况 | 结果 |
 | --- | --- |
@@ -600,7 +600,6 @@ PATCH /api/jobs/{jobNumber}/staff-status
 | 门店 geocode 精度过粗（道路 / 城市级） | **fail-open**：同上，避免误拒 |
 
 - 坐标统一 **GCJ-02**（高德地图 / 定位 SDK 返回的坐标系）；门店坐标由后端用高德 Web 服务 geocode，结果缓存在 `li_app_shop_location`
-- `GEOFENCE_ENABLED=false`（开发默认）时不校验距离，`lat/lng` 可缺省
 - 超距示例：
 
 ```jsonc
@@ -624,7 +623,7 @@ PATCH /api/jobs/{jobNumber}/staff-status
 - `message` 里的 `150m > 100m` 主要给调试看，用户侧建议用 App 自己的本地化文案
 - `shopLat/shopLng` 可用于排查「门店标错 vs 人没到」，也可在地图上画门店位置和围栏圈——但底图必须是高德系坐标，叠在 Google/WGS-84 底图上会偏
 - 被拒时**什么都不写库**：`arrivedAt`/`arrivedLat/Lng` 不落，状态仍是 `EN_ROUTE`，走近后重发同一请求即可
-- 仅 `GEOFENCE_ENABLED=true` 时会出现；`false` 时该接口永不返回 `403101`
+- 该响应在门店可定位时必然生效（门店定位失败时 fail-open 放行，见上表）
 
 成功返回（`data` 是更新后的工单，下面是 `ON_SITE` 的关键字段）：
 

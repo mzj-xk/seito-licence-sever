@@ -605,7 +605,7 @@ export class JobsService {
    * 状态存在新表 `li_app_job_staff_status`，不改旧表。
    * 迁移规则与 backup 一致：PENDING↔EN_ROUTE↔ON_SITE，目标与当前相同视为幂等。
    *
-   * 到場（`EN_ROUTE → ON_SITE`）在 `GEOFENCE_ENABLED=true` 时：
+   * 到場（`EN_ROUTE → ON_SITE`）强制校验地理围栏：
    * - 缺少 lat/lng → 400 + 400100
    * - 距门店 > `GEOFENCE_RADIUS_M` → 403 + 403101
    * - 门店无法定位（无坐标 / 无地址 / geocode 失败）→ fail-open，记 warn 后放行
@@ -671,7 +671,7 @@ export class JobsService {
       arrivedLng: current?.arrivedLng ?? null,
     };
 
-    if (this.geofence.enabled && from === 'EN_ROUTE' && to === 'ON_SITE') {
+    if (from === 'EN_ROUTE' && to === 'ON_SITE') {
       await this.geofence.assertArrival(number, job.client_code ?? '', input);
     }
 

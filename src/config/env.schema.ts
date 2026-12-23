@@ -37,14 +37,7 @@ export const EnvSchema = z.object({
   OTP_RESEND_COOLDOWN_SEC: z.coerce.number().int().positive().default(60),
   /** 登录 token 有效期（小时） */
   SESSION_TTL_HOURS: z.coerce.number().int().positive().default(24),
-  /**
-   * 到場地理围栏：true 时 `ON_SITE` 必须带 lat/lng，且距门店超过
-   * `GEOFENCE_RADIUS_M` 返回 403 + 403101。开发默认关闭。
-   */
-  GEOFENCE_ENABLED: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((value) => value === 'true'),
+  /** 到場地理围栏半径（米）：`ON_SITE` 必须带 lat/lng，超出半径返回 403 + 403101 */
   GEOFENCE_RADIUS_M: z.coerce.number().int().positive().max(10_000).default(100),
   /** 高德 Web 服务 Key（geocode 用）；不配时围栏按 fail-open 放行并告警 */
   AMAP_WEB_KEY: z.string().min(1).optional(),

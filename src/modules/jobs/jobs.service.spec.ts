@@ -49,12 +49,10 @@ const baseRow = {
 
 function createGeofence(
   overrides: {
-    enabled?: boolean;
     assertArrival?: ReturnType<typeof vi.fn>;
   } = {},
 ): GeofenceService {
   return {
-    enabled: overrides.enabled ?? false,
     radiusM: 100,
     assertArrival: overrides.assertArrival ?? vi.fn().mockResolvedValue(undefined),
   } as unknown as GeofenceService;
@@ -395,7 +393,7 @@ describe('JobsService', () => {
           arrivedLng: null,
         },
         { ...baseRow, st_status: 'ON_SITE' },
-        createGeofence({ enabled: true, assertArrival }),
+        createGeofence({ assertArrival }),
       );
 
       await service.updateStaffStatus(
@@ -427,7 +425,7 @@ describe('JobsService', () => {
           arrivedLng: null,
         },
         { ...baseRow, st_status: 'ON_SITE' },
-        createGeofence({ enabled: true, assertArrival }),
+        createGeofence({ assertArrival }),
       );
 
       await expect(
@@ -440,24 +438,24 @@ describe('JobsService', () => {
       expect(prisma.appJobStaffStatus.upsert).not.toHaveBeenCalled();
     });
 
-    it('围栏关闭时不校验距离', async () => {
+    it('非到場迁移不触发围栏校验', async () => {
       const assertArrival = vi.fn();
       const { service } = createStatusService(
         [{ job_number: '2505-01017', status: 'O', client_code: 'S00982' }],
         {
-          status: 'EN_ROUTE',
-          departedAt: new Date(),
+          status: 'PENDING',
+          departedAt: null,
           arrivedAt: null,
           arrivedLat: null,
           arrivedLng: null,
         },
-        { ...baseRow, st_status: 'ON_SITE' },
-        createGeofence({ enabled: false, assertArrival }),
+        { ...baseRow, st_status: 'EN_ROUTE' },
+        createGeofence({ assertArrival }),
       );
 
       await service.updateStaffStatus(
         '2505-01017',
-        { status: 'ON_SITE', lat: 22.2989, lng: 114.1723 },
+        { status: 'EN_ROUTE' },
         '0021322',
       );
 

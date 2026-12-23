@@ -76,10 +76,6 @@ export class GeofenceService {
     private readonly amap: AmapGeocodingClient,
   ) {}
 
-  get enabled(): boolean {
-    return this.config.get<boolean>('GEOFENCE_ENABLED') === true;
-  }
-
   get radiusM(): number {
     return this.config.get<number>('GEOFENCE_RADIUS_M') ?? 100;
   }

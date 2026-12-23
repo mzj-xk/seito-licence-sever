@@ -40,7 +40,6 @@ function createService(
       addressHash: string;
     } | null;
     geocoded?: { lat: number; lng: number; level?: string | null } | null;
-    enabled?: boolean;
     radiusM?: number;
   } = {},
 ) {
@@ -54,7 +53,6 @@ function createService(
   };
   const config = {
     get: vi.fn((name: string) => {
-      if (name === 'GEOFENCE_ENABLED') return options.enabled ?? true;
       if (name === 'GEOFENCE_RADIUS_M') return options.radiusM ?? 100;
       return undefined;
     }),
