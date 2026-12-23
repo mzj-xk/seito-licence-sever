@@ -17,6 +17,7 @@
 | PATCH | `/api/jobs/{jobNumber}/staff-status` | 更新负责人进度（我現在過去 / 到場確認） | 需要（仅 App） |
 | GET | `/api/shops` | 门店列表（建单/选择用） | 需要 |
 | GET | `/api/shops/{shopCode}` | 门店资料 | 需要 |
+| GET | `/api/shops/{shopCode}/location` | 门店坐标（缓存优先，首次 geocode） | 需要 |
 | GET | `/api/shops/{shopCode}/hardware` | 门店已登记设备（P07） | 需要 |
 | GET | `/api/hardware/{sn}` | 扫 SN 查设备 + 维修记录（P08/P09） | 需要 |
 | GET | `/api/shops/{shopCode}/records` | 门店维修记录（P11，默认最近 10 条） | 需要 |
@@ -745,6 +746,41 @@ GET /api/shops/S20479
 | `createdAt` / `updatedAt` | 无值时是空字符串 `""` |
 
 不存在 → `404` + `404107`。
+
+### 7.2.1 门店坐标（P05 / P06）
+
+```
+GET /api/shops/{shopCode}/location
+```
+
+- 缓存优先：`li_app_shop_location` 有记录且地址未变时直接返回
+- 首次调用会用门店地址 geocode，并写入缓存
+- 门店不存在 → `404` + `404107`
+- 门店无地址 / geocode 失败 → `200`，坐标字段为 `null`
+
+```jsonc
+{
+  "code": 200000,
+  "message": "OK",
+  "data": {
+    "shopCode": "S93001",
+    "lat": 23.121108,
+    "lng": 113.405504,
+    "coordSystem": "GCJ02",
+    "accuracy": "兴趣点"
+  },
+  "traceId": "…",
+  "timestamp": "…"
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `lat` / `lng` | GCJ-02 坐标；没有时为 `null` |
+| `coordSystem` | `GCJ02` / `WGS84`；没有坐标时为 `null` |
+| `accuracy` | 高德 `level`（门址 / 兴趣点 / 道路…） |
+
+App 在 P05/P06 打开时先调这个接口，拿到店舖坐标后再画地图、算距离。
 
 ### 7.3 门店已登记设备（P07）
 

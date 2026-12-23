@@ -144,6 +144,38 @@ describe('GeofenceService', () => {
     expect(amap.geocode).not.toHaveBeenCalled();
   });
 
+  it('getShopLocation 门店不存在抛 404107', async () => {
+    const { service, prisma } = createService();
+    prisma.$queryRaw.mockResolvedValueOnce([]);
+
+    await expect(service.getShopLocation('S00000')).rejects.toMatchObject({
+      code: 404107,
+    });
+  });
+
+  it('getShopLocation 门店存在时返回缓存坐标', async () => {
+    const { service, prisma } = createService({
+      cached: {
+        lat: SHOP_POINT.lat,
+        lng: SHOP_POINT.lng,
+        coordSystem: 'GCJ02',
+        accuracy: '门址',
+        addressHash: sha256(JOINED_ADDRESS),
+      },
+    });
+    prisma.$queryRaw.mockResolvedValueOnce([{ code: SHOP_CODE }]);
+
+    const location = await service.getShopLocation(SHOP_CODE);
+
+    expect(location).toEqual({
+      shopCode: SHOP_CODE,
+      lat: SHOP_POINT.lat,
+      lng: SHOP_POINT.lng,
+      coordSystem: 'GCJ02',
+      accuracy: '门址',
+    });
+  });
+
   it('geocodeAddress 拼接三行地址并返回坐标', async () => {
     const { service, amap } = createService({
       geocoded: { ...SHOP_POINT, level: '门址' },

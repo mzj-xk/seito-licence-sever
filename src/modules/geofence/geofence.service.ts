@@ -5,6 +5,7 @@ import {
   BusinessException,
   GeofenceLocationRequiredException,
   GeofenceRejectedException,
+  ShopNotFoundException,
 } from '../../common/http/business.exception.js';
 import { ErrorCode } from '../../common/http/error-codes.js';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -121,6 +122,27 @@ export class GeofenceService {
       );
       throw new GeofenceRejectedException(distanceM, this.radiusM, shop);
     }
+  }
+
+  /**
+   * 门店坐标（App / Web 可用）：缓存优先，缺失时 geocode 并写缓存。
+   * 门店不存在抛 404 + 404107；门店无地址或 geocode 失败返回 null。
+   */
+  async getShopLocation(shopCode: string): Promise<ShopLocation | null> {
+    const code = shopCode.trim();
+
+    const shops = await this.prisma.$queryRaw<{ code: string }[]>(Prisma.sql`
+      SELECT btrim(code) AS code
+      FROM li_client
+      WHERE btrim(code) = ${code} AND type = 'S'
+      LIMIT 1
+    `);
+
+    if (!shops[0]) {
+      throw new ShopNotFoundException(code);
+    }
+
+    return this.resolveShopLocation(code);
   }
 
   /**

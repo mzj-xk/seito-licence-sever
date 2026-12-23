@@ -182,6 +182,7 @@
 | GET | `/api/clients/{clientCode}/shops` | — | 客户名下门店 |
 | GET | `/api/shops` | `kw?`（≤64） | 全部门店（建单下拉用） |
 | GET | `/api/shops/{shopCode}` | — | 门店资料（地址、联系人、保养状态、远程支援） |
+| GET | `/api/shops/{shopCode}/location` | — | 门店坐标（GCJ-02，缓存优先；首次 geocode；无坐标返回 null） |
 | GET | `/api/shops/{shopCode}/hardware` | `limit?`（1..500）、`offset?` | 门店已登记硬件（PRD §4.1）；不传 `limit` 返回全部，响应带 `total` |
 | GET | `/api/shops/{shopCode}/records` | `type?`（`SR`/`RM`）、`limit?`（1..50，默认 10） | 门店维修记录（PRD §4.5）：默认最近 10 条，可按现场/遥控过滤 |
 | GET | `/api/records/{srNo}` | — | 维修单只读详情（PRD §4.3 / §6.5）：头部 + 每台设备的 5 个问题字段 |
