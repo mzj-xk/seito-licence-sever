@@ -22,7 +22,7 @@
 | `li_app_delivery_token` | P23 QR 下载时限 | `token` PK、`sr_number`、`expires_at`、`used_at`、`created_at` | `li_service_record` |
 | `li_app_delivery_log` | 交付发送记录 | `id`、`sr_number`、`channel`、`target`、`sent_by`、`sent_at`、`result` | `li_service_record` |
 | `li_app_sr_fee` | 特别费用（運輸費/借機費等，PRD 5.1） | `id`、`sr_number`、`type`、`amount`、`currency`、`remark`、`created_at` | `li_service_record` |
-| `li_app_sync_op` | 离线幂等（`/sync/batch` 现为 501，是否恢复待定） | `op_id` PK、`type`、`payload_hash`、`result_code`、`created_at` | 无 |
+| `li_app_sync_op` | 离线幂等（`/sync/batch` 已移除，是否恢复待定） | `op_id` PK、`type`、`payload_hash`、`result_code`、`created_at` | 无 |
 
 `li_app_sr_fee.type` 枚举（对应 PRD 五个类别）：
 `NON_MA_CLIENT`（非保養客戶費用）/ `NON_MA_TIME`（非保養時間費用）/ `TRANSPORT`（運輸費）/ `LOAN`（借機費）/ `OTHER`。
@@ -44,5 +44,5 @@
 4. **签名**：旧软件是否已有签名图/签署人字段？没有就按上表建 `li_app_signature`
 5. **02:00 强制登出**：PRD 要求，做的话逻辑放 `li_app_session`（按 HKT 日切），当前会话是 24h 滑动过期
 6. **生产库**：本地 `seito_licence_legacy` 是 RDS `seitoLicence` 的副本；上线时新后端是直连还是给只读副本，账号权限建议只授目标表 DML
-7. **`/sync/batch`**：已停用（501），离线队列现在逐条重放直连接口；`li_app_sync_op` 建不建取决于是否恢复 batch
+7. **`/sync/batch`**：已移除，离线队列现在逐条重放直连接口；`li_app_sync_op` 建不建取决于是否恢复 batch
 8. **`li_mobile_*`**：XML 有、真实库没有，已确认不復用——推送走了 `li_app_device_token` + FCM

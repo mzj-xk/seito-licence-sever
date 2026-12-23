@@ -49,14 +49,6 @@ export const EnvSchema = z.object({
   /** 高德 Web 服务 Key（geocode 用）；不配时围栏按 fail-open 放行并告警 */
   AMAP_WEB_KEY: z.string().min(1).optional(),
   /**
-   * 旧库迁移熔断：true 时除 `/api/health` 外的业务接口统一返回 501。
-   * 迁移完成后设为 false，或按接口逐个放行（见 legacy-mode.middleware.ts）。
-   */
-  LEGACY_MODE: z
-    .enum(['true', 'false'])
-    .default('true')
-    .transform((value) => value === 'true'),
-  /**
    * 数据库变更监听（PostgreSQL 逻辑复制）：
    * 桌面端直连数据库写工单，后端通过 pgoutput 感知变更并推送 WS 事件。
    */

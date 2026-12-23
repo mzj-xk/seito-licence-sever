@@ -24,8 +24,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
 
 /**
- * 旧库迁移阶段：业务模块已全部移除，只保留健康检查与只读数据库浏览器。
- * 其余接口由 `legacyModeMiddleware` 统一返回 501（见 src/common/http）。
+ * 旧库模式：业务模块直连 `seito_licence_legacy`，旧表走 raw SQL，
+ * `li_app_*` 新表由 Prisma 管理（见 docs/legacy-todo.md）。
  */
 @Module({
   imports: [
