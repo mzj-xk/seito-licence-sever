@@ -1,4 +1,4 @@
-import { Controller, Param, Post, Req } from '@nestjs/common';
+import { Controller, Param, Post, Query, Req } from '@nestjs/common';
 import { SessionInvalidException } from '../../common/http/business.exception.js';
 import type { RequestWithTrace } from '../../common/http/request-with-trace.js';
 import { DeliveryService } from './delivery.service.js';
@@ -35,9 +35,12 @@ export class DeliveryController {
     );
   }
 
-  /** 生成/重新生成电子工单 JPG（提交成功后由服务端调用；Web 调试也可手动触发） */
+  /** 生成/重新生成电子工单 JPG（提交成功后由服务端调用；Web 调试也可手动触发，`?blank=1` 只印 SR 单号的空白模板） */
   @Post(':srNo/document')
-  generateDocument(@Param('srNo') srNo: string): Promise<SrDocumentResult> {
-    return this.documents.generate(srNo);
+  generateDocument(
+    @Param('srNo') srNo: string,
+    @Query('blank') blank?: string,
+  ): Promise<SrDocumentResult> {
+    return this.documents.generate(srNo, { blank: blank === '1' || blank === 'true' });
   }
 }
