@@ -1,3 +1,13 @@
+/**
+ * 【纸质维修单版 · 备份】
+ *
+ * 按现有纸质《Service Record 上门维修检查服务记录》1:1 还原的渲染器：
+ * 版面、三色（黑/蓝/红）、世通手写 logo、各区块位置都以纸质单为准。
+ *
+ * 正式接入的是 sr-document-electronic.service.ts（电子维修单版）；
+ * 本文件保留作为对照与回滚备份，不再被 DeliveryModule 注册。
+ * 纸质单如果改版，先改这里做对照，再同步到电子版。
+ */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
@@ -95,7 +105,6 @@ const L = 30;
 const R = 1210;
 const T = 40;
 const B = 1712;
-const W = R - L;
 
 /** 内容区（表格边框，模板中内缩于外框） */
 const CL = 103;

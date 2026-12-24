@@ -3,8 +3,8 @@ import { SessionInvalidException } from '../../common/http/business.exception.js
 import type { RequestWithTrace } from '../../common/http/request-with-trace.js';
 import { DeliveryService } from './delivery.service.js';
 import type { DeliveryToken } from './delivery.service.js';
-import { SrDocumentService } from './sr-document.service.js';
-import type { SrDocumentResult } from './sr-document.service.js';
+import { SrDocumentElectronicService } from './sr-document-electronic.service.js';
+import type { SrDocumentResult } from './sr-document-electronic.service.js';
 
 /**
  * SR 交付令牌：App 拿 token 拼下载链接并渲染二维码，客户扫码下载电子维修单。
@@ -14,7 +14,7 @@ import type { SrDocumentResult } from './sr-document.service.js';
 export class DeliveryController {
   constructor(
     private readonly delivery: DeliveryService,
-    private readonly documents: SrDocumentService,
+    private readonly documents: SrDocumentElectronicService,
   ) {}
 
   @Post(':srNo/delivery-token')
@@ -41,6 +41,8 @@ export class DeliveryController {
     @Param('srNo') srNo: string,
     @Query('blank') blank?: string,
   ): Promise<SrDocumentResult> {
-    return this.documents.generate(srNo, { blank: blank === '1' || blank === 'true' });
+    return this.documents.generate(srNo, {
+      blank: blank === '1' || blank === 'true',
+    });
   }
 }
