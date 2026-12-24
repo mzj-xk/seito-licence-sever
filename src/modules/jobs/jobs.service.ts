@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  BusinessException,
   ClientNotFoundException,
   JobNotFoundException,
   JobNotOpenException,
@@ -7,6 +8,7 @@ import {
   SessionInvalidException,
   StaffNotFoundException,
 } from '../../common/http/business.exception.js';
+import { ErrorCode } from '../../common/http/error-codes.js';
 import {
   HKT_OFFSET,
   hktTodayKey,
@@ -149,6 +151,17 @@ export interface JobPage {
   limit: number;
   offset: number;
 }
+
+/** 维修草稿（`li_app_job_draft`）；payload 结构由客户端定义 */
+export interface JobDraft {
+  jobNumber: string;
+  staffCode: string;
+  payload: unknown;
+  updatedAt: string;
+}
+
+/** 草稿上限 512KB：防止把大对象塞进 jsonb */
+const DRAFT_MAX_BYTES = 512 * 1024;
 
 /** 新建工单入参（Web 调试端专用） */
 export interface CreateJobInput {
@@ -709,6 +722,84 @@ export class JobsService {
   }
 
   /**
+   * 维修草稿（整单）：App 维修过程中「儲存」的内容，断点续修用。
+   * payload 结构由客户端定义，服务端不解析；上限 512KB。
+   * `record.submit` 成功或「取消維修」后删除。
+   */
+  async getDraft(jobNumber: string): Promise<JobDraft | null> {
+    const number = jobNumber.trim();
+    await this.assertJobOpen(number);
+
+    const draft = await this.prisma.appJobDraft.findUnique({
+      where: { jobNumber: number },
+    });
+
+    return draft
+      ? {
+          jobNumber: draft.jobNumber.trim(),
+          staffCode: draft.staffCode.trim(),
+          payload: draft.payload,
+          updatedAt: draft.updatedAt.toISOString(),
+        }
+      : null;
+  }
+
+  /** 保存/覆盖维修草稿（同一个工单只有一份，整包覆盖） */
+  async saveDraft(
+    jobNumber: string,
+    payload: Record<string, unknown>,
+    currentStaffId?: string,
+  ): Promise<JobDraft> {
+    const staffId = currentStaffId?.trim();
+    const number = jobNumber.trim();
+
+    if (!staffId) {
+      throw new SessionInvalidException();
+    }
+
+    await this.assertJobOpen(number);
+
+    const size = Buffer.byteLength(JSON.stringify(payload), 'utf8');
+
+    if (size > DRAFT_MAX_BYTES) {
+      throw new BusinessException(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        `draft payload too large (${size} bytes, max ${DRAFT_MAX_BYTES})`,
+      );
+    }
+
+    const row = await this.prisma.appJobDraft.upsert({
+      where: { jobNumber: number },
+      create: {
+        jobNumber: number,
+        staffCode: staffId,
+        payload: payload as Prisma.InputJsonValue,
+      },
+      update: {
+        staffCode: staffId,
+        payload: payload as Prisma.InputJsonValue,
+      },
+    });
+
+    return {
+      jobNumber: row.jobNumber.trim(),
+      staffCode: row.staffCode.trim(),
+      payload: row.payload,
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  /** 删除草稿（取消維修 / 提交成功后清理）；没有草稿时 deleted=false */
+  async deleteDraft(jobNumber: string): Promise<{ deleted: boolean }> {
+    const result = await this.prisma.appJobDraft.deleteMany({
+      where: { jobNumber: jobNumber.trim() },
+    });
+
+    return { deleted: result.count > 0 };
+  }
+
+  /**
    * 修改工单状态（**仅 Web 调试端调用**，App 不得调用）。
    * `OPEN` → `O`、`CLOSED` → `C`、`FINISHED` → `F`；关闭/完成时写 `closed_by` / `closed_on`。
    */
@@ -779,6 +870,26 @@ export class JobsService {
 
     if (!rows[0]) {
       throw new JobNotFoundException(jobNumber);
+    }
+  }
+
+  /** 工单必须存在且为 open（旧库 `O`）——维修草稿只在进行中的工单上有效 */
+  private async assertJobOpen(jobNumber: string): Promise<void> {
+    const rows = await this.prisma.$queryRaw<{ status: string | null }[]>(
+      Prisma.sql`
+      SELECT status FROM li_job_order
+      WHERE btrim(job_number) = ${jobNumber}
+      LIMIT 1
+    `,
+    );
+    const row = rows[0];
+
+    if (!row) {
+      throw new JobNotFoundException(jobNumber);
+    }
+
+    if (row.status?.trim() !== 'O') {
+      throw new JobNotOpenException(jobNumber, row.status?.trim() ?? null);
     }
   }
 

@@ -15,6 +15,9 @@
 | GET | `/api/jobs` | 我的开放工单列表 | 需要 |
 | GET | `/api/jobs/{jobNumber}` | 工单详情 | 需要 |
 | PATCH | `/api/jobs/{jobNumber}/staff-status` | 更新负责人进度（我現在過去 / 到場確認） | 需要（仅 App） |
+| GET | `/api/jobs/{jobNumber}/draft` | 读取维修草稿（断点续修） | 需要 |
+| PUT | `/api/jobs/{jobNumber}/draft` | 保存维修草稿（整包覆盖） | 需要 |
+| DELETE | `/api/jobs/{jobNumber}/draft` | 删除维修草稿（取消維修） | 需要 |
 | GET | `/api/shops` | 门店列表（建单/选择用） | 需要 |
 | GET | `/api/shops/{shopCode}` | 门店资料 | 需要 |
 | GET | `/api/shops/{shopCode}/location` | 门店坐标（缓存优先，首次 geocode） | 需要 |
@@ -647,6 +650,34 @@ PATCH /api/jobs/{jobNumber}/staff-status
 ```
 
 > 省略了 `shop` / `client` / `assignee` 等字段，完整结构同 §6.1 的 `JobListItem`。
+
+### 6.4 维修草稿（P12–P19 的「儲存」）
+
+```
+GET    /api/jobs/{jobNumber}/draft    → { "draft": {…} | null }
+PUT    /api/jobs/{jobNumber}/draft    { "payload": { … } }   // 整包覆盖
+DELETE /api/jobs/{jobNumber}/draft    → { "deleted": true | false }
+```
+
+- **用途**：App 维修过程中每个「儲存」按钮把整张草稿落库，换设备 / 重装 / 被顶号后可恢复继续修
+- **payload 结构由 App 定义**（设备、5 个问题字段、零件、借机、费用、照片 URL、送货单号等），服务端**不解析**，只校验：
+  - 必须是 JSON 对象
+  - **≤512KB**（超限 `400` + `400100`）
+- 一张工单只有一份草稿，`PUT` 整包覆盖；`updatedAt` 由服务端维护
+- 只有 `OPEN` 工单可以读写草稿；已关闭 → `403` + `403102`
+- `record.submit` 成功或「取消維修」后删除草稿
+- 响应示例：
+
+```jsonc
+// PUT 成功
+{ "code": 200000, "message": "OK",
+  "data": { "jobNumber": "2612-01017", "staffCode": "0001234",
+            "payload": { "devices": [ … ], "parts": [ … ] },
+            "updatedAt": "2026-12-24T02:00:00.000Z" }, … }
+
+// 无草稿
+{ "code": 200000, "message": "OK", "data": { "draft": null }, … }
+```
 
 ## 7. 门店与硬件（P07 / P08 / P09）
 

@@ -598,4 +598,83 @@ describe('JobsService', () => {
       ).rejects.toBeInstanceOf(ClientNotFoundException);
     });
   });
+
+  describe('维修草稿', () => {
+    function createDraftService(
+      jobStatus: string | null,
+      draft: unknown = null,
+    ) {
+      const prisma = {
+        $queryRaw: vi
+          .fn()
+          .mockResolvedValue(jobStatus === null ? [] : [{ status: jobStatus }]),
+        appJobDraft: {
+          findUnique: vi.fn().mockResolvedValue(draft),
+          upsert: vi.fn().mockImplementation((args: {
+            where: { jobNumber: string };
+            create?: { staffCode: string; payload: unknown };
+            update: { staffCode: string; payload: unknown };
+          }) =>
+            Promise.resolve({
+              jobNumber: args.where.jobNumber,
+              staffCode: args.create?.staffCode ?? args.update.staffCode,
+              payload: args.create?.payload ?? args.update.payload,
+              updatedAt: new Date('2026-12-24T02:00:00.000Z'),
+            }),
+          ),
+          deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+        },
+      };
+      return {
+        service: new JobsService(
+          prisma as unknown as PrismaService,
+          createGeofence(),
+        ),
+        prisma,
+      };
+    }
+
+    it('保存草稿走 upsert 并返回草稿内容', async () => {
+      const { service, prisma } = createDraftService('O');
+      const payload = { devices: [{ serialNo: 'SN1' }], parts: [] };
+
+      const draft = await service.saveDraft('2505-01017', payload, '0021322');
+
+      expect(prisma.appJobDraft.upsert).toHaveBeenCalledTimes(1);
+      expect(draft.payload).toEqual(payload);
+      expect(draft.staffCode).toBe('0021322');
+      expect(draft.updatedAt).toBe('2026-12-24T02:00:00.000Z');
+    });
+
+    it('工单不是 open 时拒绝保存草稿', async () => {
+      const { service } = createDraftService('C');
+
+      await expect(
+        service.saveDraft('2505-01017', { a: 1 }, '0021322'),
+      ).rejects.toBeInstanceOf(JobNotOpenException);
+    });
+
+    it('payload 超过 512KB 时返回 400 + 400100', async () => {
+      const { service } = createDraftService('O');
+      const big = { blob: 'x'.repeat(600 * 1024) };
+
+      await expect(
+        service.saveDraft('2505-01017', big, '0021322'),
+      ).rejects.toMatchObject({ code: 400100 });
+    });
+
+    it('没有草稿时 getDraft 返回 null', async () => {
+      const { service } = createDraftService('O', null);
+
+      await expect(service.getDraft('2505-01017')).resolves.toBeNull();
+    });
+
+    it('删除草稿返回 deleted 标记', async () => {
+      const { service } = createDraftService('O');
+
+      await expect(service.deleteDraft('2505-01017')).resolves.toEqual({
+        deleted: true,
+      });
+    });
+  });
 });

@@ -155,3 +155,15 @@ model AppSignature {
 
   @@map("li_app_signature")
 }
+
+/// 维修草稿（新表）：App 维修过程中的整单草稿，断点续修用。
+/// payload 由客户端定义结构（设备/问题/零件/费用/照片URL），服务端不解析；
+/// record.submit 成功或「取消維修」后删除。
+model AppJobDraft {
+  jobNumber String   @id @db.Char(10)
+  staffCode String   @db.Char(7)
+  payload   Json     @db.JsonB
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("li_app_job_draft")
+}

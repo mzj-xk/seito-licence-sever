@@ -1,12 +1,14 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
@@ -23,8 +25,9 @@ import {
   ListAllJobsQueryDto,
   ListJobsQueryDto,
 } from './dto/list-jobs-query.dto.js';
+import { SaveDraftDto } from './dto/sr-draft.dto.js';
 import { JobsService } from './jobs.service.js';
-import type { JobListItem, JobPage } from './jobs.service.js';
+import type { JobListItem, JobPage, JobDraft } from './jobs.service.js';
 
 /**
  * 工单接口。
@@ -78,6 +81,32 @@ export class JobsController {
   ): Promise<JobListItem> {
     assertAppOnly(req);
     return this.jobs.updateStaffStatus(jobNumber, dto, req.staffId);
+  }
+
+  /** 读取维修草稿（App 断点续修；无草稿时 draft=null） */
+  @Get(':jobNumber/draft')
+  async getDraft(
+    @Param('jobNumber') jobNumber: string,
+  ): Promise<{ draft: JobDraft | null }> {
+    return { draft: await this.jobs.getDraft(jobNumber) };
+  }
+
+  /** 保存/覆盖维修草稿（整包覆盖；payload 结构由 App 定义，≤512KB） */
+  @Put(':jobNumber/draft')
+  saveDraft(
+    @Param('jobNumber') jobNumber: string,
+    @Body() dto: SaveDraftDto,
+    @Req() req: RequestWithTrace,
+  ): Promise<JobDraft> {
+    return this.jobs.saveDraft(jobNumber, dto.payload, req.staffId);
+  }
+
+  /** 删除维修草稿（取消維修；提交成功后由提交接口清理） */
+  @Delete(':jobNumber/draft')
+  deleteDraft(
+    @Param('jobNumber') jobNumber: string,
+  ): Promise<{ deleted: boolean }> {
+    return this.jobs.deleteDraft(jobNumber);
   }
 
   /** 修改工单内容（**Web 调试端专用**，App 不得调用；不发 WS 事件） */
