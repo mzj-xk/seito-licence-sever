@@ -58,7 +58,13 @@ function createService(options: Options = {}) {
 
 const DOCUMENT = { srNo: 'SR240233', imageUrl: 'abc.jpg' };
 
-function tokenRow(overrides: Partial<{ expiresAt: Date; revokedAt: Date | null; usedAt: Date | null }> = {}) {
+function tokenRow(
+  overrides: Partial<{
+    expiresAt: Date;
+    revokedAt: Date | null;
+    usedAt: Date | null;
+  }> = {},
+) {
   return {
     token: 'tk',
     srNo: 'SR240233',
@@ -150,6 +156,42 @@ describe('DeliveryService', () => {
     });
   });
 
+  describe('resolveDocument', () => {
+    it('SR 不存在 → 404 + 404102', async () => {
+      const { service } = createService({ srExists: false });
+
+      await expect(service.resolveDocument('SR999999')).rejects.toMatchObject({
+        code: 404102,
+      });
+    });
+
+    it('文档未生成 → 409 + 409000', async () => {
+      const { service } = createService({ document: null });
+
+      await expect(service.resolveDocument('SR240233')).rejects.toMatchObject({
+        code: 409000,
+      });
+    });
+
+    it('文件丢失 → 409 + 409000', async () => {
+      const { service } = createService({ document: DOCUMENT, docDir: dir });
+
+      await expect(service.resolveDocument('SR240233')).rejects.toMatchObject({
+        code: 409000,
+      });
+    });
+
+    it('文件存在时返回路径', async () => {
+      await writeFile(join(dir, 'abc.jpg'), Buffer.from([0xff, 0xd8]));
+      const { service } = createService({ document: DOCUMENT, docDir: dir });
+
+      await expect(service.resolveDocument('SR240233')).resolves.toEqual({
+        filePath: join(dir, 'abc.jpg'),
+        srNo: 'SR240233',
+      });
+    });
+  });
+
   describe('resolveDownload', () => {
     it('令牌不存在 → 404', async () => {
       const { service } = createService({ tokenRow: null });
@@ -200,7 +242,10 @@ describe('DeliveryService', () => {
 
       const result = await service.resolveDownload('tk');
 
-      expect(result).toEqual({ filePath: join(dir, 'abc.jpg'), srNo: 'SR240233' });
+      expect(result).toEqual({
+        filePath: join(dir, 'abc.jpg'),
+        srNo: 'SR240233',
+      });
       expect(prisma.appSrDeliveryToken.update).toHaveBeenCalledTimes(1);
     });
 

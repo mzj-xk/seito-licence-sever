@@ -1149,8 +1149,18 @@ POST /api/records/{srNo}/document
 - 服务端按 PRD P24 的紧凑版面渲染（表头 / 设备卡片含 5 个问题字段 / 零件表 / 特别费用 / 签名与总额）
 - 输出 **JPG**（1240px 宽），存私有目录（`SR_DOCUMENT_DIR`），记录写入 `li_app_sr_document`
 - 同一 SR 重复调用会**覆盖**文件与记录（改数据后重新生成即可）
-- 返回 `{ srNo, sizeBytes, generatedAt }`；维修单不存在 → `404` + `404102`
+- `?blank=1` 只印表头/表尾的空白模板（Web 校对版面用）
+- 返回 `{ srNo, pages, sizeBytes, generatedAt }`；维修单不存在 → `404` + `404102`
 - 正式流程中由 `record.submit` 成功后自动调用；Web 调试页可手动触发
+
+### 7.7.2 预览电子工单（Web 交付测试页）
+
+```
+GET /api/records/{srNo}/document
+```
+
+- 需要登录，直接返回已生成的 JPG（`image/jpeg`），供 Web 交付测试页预览
+- 维修单不存在 → `404` + `404102`；文档未生成或文件丢失 → `409` + `409000`
 
 ### 7.8 公开下载（客户扫码）
 

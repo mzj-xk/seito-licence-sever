@@ -85,6 +85,54 @@ export class DeliveryService {
   }
 
   /**
+   * SR → 电子工单文件路径（Web 交付测试页预览用，需登录）。
+   * 404 SR 不存在 / 409 文档未生成或文件丢失
+   */
+  async resolveDocument(
+    srNo: string,
+  ): Promise<{ filePath: string; srNo: string }> {
+    const number = srNo.trim();
+
+    const rows = await this.prisma.$queryRaw<{ sr_number: string }[]>(
+      Prisma.sql`
+        SELECT btrim(sr_number) AS sr_number FROM li_service_record
+        WHERE btrim(sr_number) = ${number}
+        LIMIT 1
+      `,
+    );
+
+    if (!rows[0]) {
+      throw new ServiceRecordNotFoundException(number);
+    }
+
+    const document = await this.prisma.appSrDocument.findUnique({
+      where: { srNo: number },
+    });
+
+    if (!document) {
+      throw new BusinessException(
+        409,
+        ErrorCode.CONFLICT,
+        'Electronic document has not been generated yet',
+      );
+    }
+
+    const filePath = join(this.documentDir(), document.imageUrl);
+
+    try {
+      await access(filePath);
+    } catch {
+      throw new BusinessException(
+        409,
+        ErrorCode.CONFLICT,
+        'Electronic document file is missing',
+      );
+    }
+
+    return { filePath, srNo: number };
+  }
+
+  /**
    * 令牌 → 电子工单文件路径。首次成功下载写 `usedAt`。
    * 404 令牌不存在 / 410 过期或作废 / 409 文档缺失（渲染器未就绪或文件丢失）
    */

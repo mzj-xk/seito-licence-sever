@@ -1,10 +1,21 @@
-import { Controller, Param, Post, Query, Req } from '@nestjs/common';
+import { createReadStream } from 'node:fs';
+import {
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+  Res,
+  StreamableFile,
+} from '@nestjs/common';
+import type { Response } from 'express';
 import { SessionInvalidException } from '../../common/http/business.exception.js';
 import type { RequestWithTrace } from '../../common/http/request-with-trace.js';
 import { DeliveryService } from './delivery.service.js';
 import type { DeliveryToken } from './delivery.service.js';
-import { SrDocumentElectronicService } from './sr-document-electronic.service.js';
-import type { SrDocumentResult } from './sr-document-electronic.service.js';
+import { SrDocumentPhoneService } from './sr-document-phone.service.js';
+import type { PhoneDocumentResult } from './sr-document-phone.service.js';
 
 /**
  * SR 交付令牌：App 拿 token 拼下载链接并渲染二维码，客户扫码下载电子维修单。
@@ -14,7 +25,7 @@ import type { SrDocumentResult } from './sr-document-electronic.service.js';
 export class DeliveryController {
   constructor(
     private readonly delivery: DeliveryService,
-    private readonly documents: SrDocumentElectronicService,
+    private readonly documents: SrDocumentPhoneService,
   ) {}
 
   @Post(':srNo/delivery-token')
@@ -35,12 +46,30 @@ export class DeliveryController {
     );
   }
 
+  /** 读取已生成的电子工单 JPG（Web 交付测试页预览用） */
+  @Get(':srNo/document')
+  async getDocument(
+    @Param('srNo') srNo: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const { filePath, srNo: number } =
+      await this.delivery.resolveDocument(srNo);
+
+    res.set({
+      'Content-Type': 'image/jpeg',
+      'Content-Disposition': `inline; filename="${number}.jpg"`,
+      'Cache-Control': 'private, no-store',
+    });
+
+    return new StreamableFile(createReadStream(filePath));
+  }
+
   /** 生成/重新生成电子工单 JPG（提交成功后由服务端调用；Web 调试也可手动触发，`?blank=1` 只印 SR 单号的空白模板） */
   @Post(':srNo/document')
   generateDocument(
     @Param('srNo') srNo: string,
     @Query('blank') blank?: string,
-  ): Promise<SrDocumentResult> {
+  ): Promise<PhoneDocumentResult> {
     return this.documents.generate(srNo, {
       blank: blank === '1' || blank === 'true',
     });
