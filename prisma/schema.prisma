@@ -136,3 +136,22 @@ model AppSrFee {
   @@index([srNo])
   @@map("li_app_sr_fee")
 }
+
+/// SR 客户签名（新表）：一张 SR 一条，签署后不可修改（PRD P21/P26）。
+/// 图片存 /uploads/... URL（POST /api/uploads）；坐标只做审计，
+/// 与 li_app_job_staff_status.arrivedLat/Lng 同口径（不存精度/坐标系）。
+model AppSignature {
+  srNo       String   @id @db.Char(8)
+  signerName String   @db.VarChar(100)
+  signerRole String   @db.VarChar(100)
+  imageUrl   String   @db.Text
+  staffCode  String?  @db.Char(7)
+  lat        Float    @db.DoublePrecision
+  lng        Float    @db.DoublePrecision
+  /// 客户实际签名时间（离线补传时由客户端提供）
+  signedAt   DateTime @default(now()) @db.Timestamptz(6)
+  /// 服务端收到时间
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("li_app_signature")
+}

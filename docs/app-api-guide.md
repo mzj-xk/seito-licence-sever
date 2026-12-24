@@ -33,6 +33,7 @@
 | GET | `/api/parts/{code}` | 零件详情 | 需要 |
 | GET | `/api/parts/{code}/models` | 该零件适用的设备型号 | 需要 |
 | GET | `/api/charge-rates` | 按次收费价目（现行版本，含检查费） | 需要 |
+| POST | `/api/uploads` | 上传图片（维修照片 / 手写签名） | 需要 |
 | GET | `/api/shop-locations` | 门店坐标缓存全表（**仅 Web 调试**，App 不要用） | 需要（仅 Web 调试） |
 | WS | `ws://<host>:3000/ws` | 实时推送（Socket.IO，namespace `/ws`） | 握手带 token |
 
@@ -1544,7 +1545,29 @@ GET /api/charge-rates
 - `HARDWARE_REPAIR` 与 `INSPECTION_FEE` 目前同价，但是**两个独立 category**，按名取价即可
 - 时段窗口（办公 / 非办公 / 深宵的具体时间）和计费算法（先加 30 分钟交通时间、超过整点 5 分钟进位）**不在接口里**，见 `docs/per-call-charge-rate.md` §4 / §5
 
-## 11. 健康检查
+## 11. 上传图片（维修照片 / 签名）
+
+```
+POST /api/uploads        multipart/form-data，字段名 file
+```
+
+- 只接受 `png` / `jpeg` / `webp` / `gif`，**≤5MB**
+- 返回 `/uploads/<uuid>.<ext>` 相对路径，数据库只存这个 URL；展示时拼 Base URL
+- 维修照片（P15-P17）与手写签名（P21）都走这个接口；签名建议导出**透明背景 PNG**
+- 超限：`413` + `413100`；类型不支持：`415` + `415100`；没带文件：`400` + `400100`
+- 限流：10 次/分钟/IP
+
+```jsonc
+{
+  "code": 200000,
+  "message": "OK",
+  "data": { "url": "/uploads/6f1c2f6a-…-b2c3.png", "size": 18432, "mimeType": "image/png" },
+  "traceId": "…",
+  "timestamp": "…"
+}
+```
+
+## 12. 健康检查
 
 ```
 GET /api/health
@@ -1581,11 +1604,11 @@ GET /api/health
 
 启动时建议先打一次，`status=ok` 且 `db=up` 再进入登录流程。
 
-## 12. 未实现 / App 不使用
+## 13. 未实现 / App 不使用
 
 | 项 | 现状 |
 | --- | --- |
-| 建单 / 改单 / 改派 / 改状态 | 已实现，但**仅 Web 调试端**，App 不得调用（见 §12.1） |
+| 建单 / 改单 / 改派 / 改状态 | 已实现，但**仅 Web 调试端**，App 不得调用（见 §13.1） |
 | 删除工单 | 未实现 |
 | 维修单提交（`record.submit`） | 未实现（维修记录只读，见 §7.5 / §7.6） |
 | 照片上传 `POST /api/uploads` | 未实现（接口不存在，返回 `404` + `404000`） |
@@ -1597,7 +1620,7 @@ GET /api/health
 
 `/api/db/*` 是 Web 调试用的只读数据库浏览器，App 不要用。
 
-### 12.1 App 禁止调用的接口（Web 调试端专用）
+### 13.1 App 禁止调用的接口（Web 调试端专用）
 
 下面这些接口已经实现，但**只允许 Web 调试端调用，App 端不得调用**：
 
@@ -1619,7 +1642,7 @@ GET /api/health
 
 App 只需要 §6.1 / §6.2 / §6.3 三个工单接口；`/api/jobs/all` 仅供 Web 调试端。
 
-## 13. 联调 checklist
+## 14. 联调 checklist
 
 1. `GET /api/health` → `status=ok`、`db=up`
 2. `POST /api/auth/otp/send {staffId}` → 拿到 `emailMasked`、`expiresAt`；收邮件拿 6 位码

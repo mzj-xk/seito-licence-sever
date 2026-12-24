@@ -22,6 +22,7 @@ import { PartsModule } from './modules/parts/parts.module.js';
 import { PushModule } from './modules/push/push.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
+import { UploadsModule } from './modules/uploads/uploads.module.js';
 
 /**
  * 旧库模式：业务模块直连 `seito_licence_legacy`，旧表走 raw SQL，
@@ -56,6 +57,7 @@ import { StaffModule } from './modules/staff/staff.module.js';
     PushModule,
     PartsModule,
     StaffModule,
+    UploadsModule,
     DbBrowserModule,
   ],
   controllers: [AppController],
