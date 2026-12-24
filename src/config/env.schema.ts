@@ -37,6 +37,10 @@ export const EnvSchema = z.object({
   OTP_RESEND_COOLDOWN_SEC: z.coerce.number().int().positive().default(60),
   /** 登录 token 有效期（小时） */
   SESSION_TTL_HOURS: z.coerce.number().int().positive().default(24),
+  /** 交付令牌有效期（天）：客户扫码下载电子维修单的链接有效期，默认 7 天 */
+  DELIVERY_TOKEN_TTL_DAYS: z.coerce.number().int().positive().max(365).default(7),
+  /** 交付链接的对外基地址（二维码里的域名）；不配时用请求的 Origin */
+  PUBLIC_BASE_URL: z.string().url().optional(),
   /** 到場地理围栏半径（米）：`ON_SITE` 必须带 lat/lng，超出半径返回 403 + 403101 */
   GEOFENCE_RADIUS_M: z.coerce.number().int().positive().max(10_000).default(100),
   /** 高德 Web 服务 Key（geocode 用）；不配时围栏按 fail-open 放行并告警 */

@@ -167,3 +167,23 @@ model AppJobDraft {
 
   @@map("li_app_job_draft")
 }
+
+/// SR 交付令牌（新表）：客户扫码下载电子维修单 JPG。
+/// 二维码内容为 PUBLIC_BASE_URL + /d/<token>（随机串，不可枚举 SR 号）；
+/// 失效 = expiresAt < now() OR revokedAt 非空；重新生成不作废旧码。
+model AppSrDeliveryToken {
+  /// 32 字节随机串（base64url）
+  token     String    @id @db.Text
+  srNo      String    @db.Char(8)
+  /// 服务端在 record.submit 时生成的 JPG（/uploads/...）；JPG 渲染落地前为 null
+  imageUrl  String?   @db.Text
+  createdBy String?   @db.Char(7)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  expiresAt DateTime  @db.Timestamptz(6)
+  revokedAt DateTime? @db.Timestamptz(6)
+  /// 首次下载时间（审计）
+  usedAt    DateTime? @db.Timestamptz(6)
+
+  @@index([srNo])
+  @@map("li_app_sr_delivery_token")
+}

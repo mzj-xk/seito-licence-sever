@@ -25,6 +25,7 @@
 | GET | `/api/hardware/{sn}` | 扫 SN 查设备 + 维修记录（P08/P09） | 需要 |
 | GET | `/api/shops/{shopCode}/records` | 门店维修记录（P11，默认最近 10 条） | 需要 |
 | GET | `/api/records/{srNo}` | 维修单只读详情（P09，5 个问题字段） | 需要 |
+| POST | `/api/records/{srNo}/delivery-token` | 生成客户扫码下载令牌（P23，App 渲染二维码） | 需要 |
 | GET | `/api/clients` | 客户列表 | 需要 |
 | GET | `/api/clients/{clientCode}` | 客户资料 | 需要 |
 | GET | `/api/clients/{clientCode}/shops` | 客户名下门店 | 需要 |
@@ -1120,6 +1121,34 @@ GET /api/records/SR240622
 - `solution` 固定 `null`
 - 维修单不存在 → `404` + `404102`
 - 只读，没有修改/重签接口
+
+### 7.7 交付令牌（P23 二维码）
+
+```
+POST /api/records/{srNo}/delivery-token
+```
+
+生成一个**随机令牌**，App 用返回的 `downloadUrl` 渲染二维码；客户扫码即可下载电子维修单（JPG 下载端点随维修单提交功能一起落地）。
+
+- 令牌 32 字节随机串（base64url，43 字符），**不可枚举**——二维码里绝不放 SR 号
+- 有效期默认 **7 天**（`DELIVERY_TOKEN_TTL_DAYS`），过期后扫码返回 `410`
+- **重新生成不作废旧令牌**：旧二维码在到期前仍可用
+- 下载域名：`PUBLIC_BASE_URL` 优先，未配置时用请求的 Origin（局域网联调直接可用）
+- 维修单不存在 → `404` + `404102`
+
+```jsonc
+{
+  "code": 200000,
+  "message": "OK",
+  "data": {
+    "token": "8f3c…（43 字符）",
+    "downloadUrl": "http://192.168.6.106:3000/api/d/8f3c…",
+    "expiresAt": "2026-12-31T03:00:00.000Z"
+  },
+  "traceId": "…",
+  "timestamp": "…"
+}
+```
 
 ## 8. 客户
 

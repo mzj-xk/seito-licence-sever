@@ -22,6 +22,7 @@ import { PartsModule } from './modules/parts/parts.module.js';
 import { PushModule } from './modules/push/push.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
+import { DeliveryModule } from './modules/delivery/delivery.module.js';
 import { UploadsModule } from './modules/uploads/uploads.module.js';
 
 /**
@@ -58,6 +59,7 @@ import { UploadsModule } from './modules/uploads/uploads.module.js';
     PartsModule,
     StaffModule,
     UploadsModule,
+    DeliveryModule,
     DbBrowserModule,
   ],
   controllers: [AppController],
