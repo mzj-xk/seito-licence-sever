@@ -25,6 +25,7 @@
 | GET | `/api/hardware/{sn}` | 扫 SN 查设备 + 维修记录（P08/P09） | 需要 |
 | GET | `/api/shops/{shopCode}/records` | 门店维修记录（P11，默认最近 10 条） | 需要 |
 | GET | `/api/records/{srNo}` | 维修单只读详情（P09，5 个问题字段） | 需要 |
+| POST | `/api/records/{srNo}/document` | 生成/重新生成电子工单 JPG（P24 渲染） | 需要 |
 | POST | `/api/records/{srNo}/delivery-token` | 生成客户扫码下载令牌（P23，App 渲染二维码） | 需要 |
 | GET | `/api/d/{token}` | 公开下载电子工单 JPG（客户扫码，无需登录） | 公开 |
 | GET | `/api/clients` | 客户列表 | 需要 |
@@ -1137,7 +1138,19 @@ POST /api/records/{srNo}/delivery-token
 - **重新生成不作废旧令牌**：旧二维码在到期前仍可用
 - 下载域名：`PUBLIC_BASE_URL` 优先，未配置时用请求的 Origin（局域网联调直接可用）
 - 维修单不存在 → `404` + `404102`
-- **电子工单未生成**（`li_app_sr_document` 无记录，如历史单）→ `409` + `409000`，等提交功能生成后再请求
+- **电子工单未生成**（`li_app_sr_document` 无记录，如历史单）→ `409` + `409000`，先调 `POST /api/records/{srNo}/document` 生成
+
+### 7.7.1 生成电子工单（P24 版面）
+
+```
+POST /api/records/{srNo}/document
+```
+
+- 服务端按 PRD P24 的紧凑版面渲染（表头 / 设备卡片含 5 个问题字段 / 零件表 / 特别费用 / 签名与总额）
+- 输出 **JPG**（1240px 宽），存私有目录（`SR_DOCUMENT_DIR`），记录写入 `li_app_sr_document`
+- 同一 SR 重复调用会**覆盖**文件与记录（改数据后重新生成即可）
+- 返回 `{ srNo, sizeBytes, generatedAt }`；维修单不存在 → `404` + `404102`
+- 正式流程中由 `record.submit` 成功后自动调用；Web 调试页可手动触发
 
 ### 7.8 公开下载（客户扫码）
 
