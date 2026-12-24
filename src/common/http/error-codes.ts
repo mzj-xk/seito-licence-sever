@@ -34,6 +34,9 @@ export const ErrorCode = {
   /** 该工号已有活跃会话：登录需要二次确认（force=true）才能顶掉旧会话 */
   SESSION_ACTIVE: 409200,
 
+  /** 交付链接已过期 / 已作废（客户扫码下载电子工单） */
+  DELIVERY_LINK_EXPIRED: 410100,
+
   FILE_TOO_LARGE: 413100,
   UNSUPPORTED_MEDIA_TYPE: 415100,
   RATE_LIMITED: 429100,
@@ -55,6 +58,7 @@ export const DEFAULT_CODE_BY_STATUS: Readonly<Record<number, number>> = {
   403: ErrorCode.FORBIDDEN,
   404: ErrorCode.NOT_FOUND,
   409: ErrorCode.CONFLICT,
+  410: ErrorCode.DELIVERY_LINK_EXPIRED,
   413: ErrorCode.FILE_TOO_LARGE,
   415: ErrorCode.UNSUPPORTED_MEDIA_TYPE,
   422: ErrorCode.VALIDATION_FAILED,

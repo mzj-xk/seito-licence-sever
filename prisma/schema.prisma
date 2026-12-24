@@ -175,8 +175,6 @@ model AppSrDeliveryToken {
   /// 32 字节随机串（base64url）
   token     String    @id @db.Text
   srNo      String    @db.Char(8)
-  /// 服务端在 record.submit 时生成的 JPG（/uploads/...）；JPG 渲染落地前为 null
-  imageUrl  String?   @db.Text
   createdBy String?   @db.Char(7)
   createdAt DateTime  @default(now()) @db.Timestamptz(6)
   expiresAt DateTime  @db.Timestamptz(6)
@@ -186,4 +184,17 @@ model AppSrDeliveryToken {
 
   @@index([srNo])
   @@map("li_app_sr_delivery_token")
+}
+
+/// SR 电子工单（新表）：客户扫码下载的 JPG，一张 SR 一份。
+/// 文件存私有目录（默认 <repo>/private/sr-docs，不静态暴露），
+/// imageUrl 存相对路径（sr-docs/<uuid>.jpg），由 SR_DOCUMENT_DIR 解析；
+/// JPG 是派生数据，丢失/清理后可重新渲染。
+model AppSrDocument {
+  srNo        String   @id @db.Char(8)
+  imageUrl    String   @db.Text
+  generatedAt DateTime @default(now()) @db.Timestamptz(6)
+  sizeBytes   Int?
+
+  @@map("li_app_sr_document")
 }

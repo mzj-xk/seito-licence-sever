@@ -12,6 +12,9 @@ export class PrismaService
     super({
       adapter: new PrismaPg({
         connectionString: config.getOrThrow<string>('DATABASE_URL'),
+        // 会话时区强制 UTC：驱动把 timestamptz 的墙钟当 UTC 解析，
+        // 若会话时区是 +08，读出来的时间会偏移 8 小时（影响 OTP/会话/令牌过期）
+        options: '-c timezone=UTC',
       }),
     });
   }

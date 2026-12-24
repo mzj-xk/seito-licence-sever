@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   Injectable,
   NestInterceptor,
+  StreamableFile,
 } from '@nestjs/common';
 import type { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -22,13 +23,20 @@ export class TransformInterceptor<T> implements NestInterceptor<
     const req = context.switchToHttp().getRequest<RequestWithTrace>();
 
     return next.handle().pipe(
-      map((data) => ({
-        code: ErrorCode.OK,
-        message: 'OK',
-        data: data ?? null,
-        traceId: req.traceId,
-        timestamp: new Date().toISOString(),
-      })),
+      map((data) => {
+        // 文件流不套信封：下载接口直接返回二进制
+        if (data instanceof StreamableFile) {
+          return data as unknown as ApiEnvelope<T>;
+        }
+
+        return {
+          code: ErrorCode.OK,
+          message: 'OK',
+          data: data ?? null,
+          traceId: req.traceId,
+          timestamp: new Date().toISOString(),
+        };
+      }),
     );
   }
 }

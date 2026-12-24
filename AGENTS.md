@@ -37,6 +37,7 @@ Read `docs/legacy-todo.md` first: the `li_app_*` naming convention, tables still
 
 ## This project
 
+- **Time zone gotcha**: `PrismaService` passes `options: '-c timezone=UTC'` to the pg adapter. Without it, the driver parses `timestamptz` wall-clock values as UTC and every Date read is shifted by the server's offset (broke OTP/session/token expiry). Never remove it; compare dates in JS only after this is in place.
 - **Legacy DB mode**: the backend sits on `seito_licence_legacy`, a copy of the 世通 production schema, and coexists with the old desktop software writing the same tables. Rules: never alter legacy table structure; new features only add tables; every new table is named `li_app_*` and owned by Prisma migrations; legacy tables (`mn_*`, `li_*`) are accessed via `PrismaService.$queryRaw` with hand-written row interfaces and are **not** in `schema.prisma`. `li_app_*` FK widths follow legacy `char` types: staff `char(7)`, client/shop `char(6)`, SR `char(8)`, job `char(10)`.
 
 - `src/app.setup.ts` holds the app-wide configuration — the global `/api` prefix, CORS, the trace-id middleware, the global `ValidationPipe`, shutdown hooks — and is reused by `src/main.ts` and the e2e test. Add new global pipes, interceptors, filters and middleware there so tests and production stay in sync.
