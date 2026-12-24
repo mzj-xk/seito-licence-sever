@@ -46,7 +46,7 @@ describe('buildSvg（电子维修单版面，当前与纸质单一致）', () =>
   it('包含纸质单各区块标题与数据', () => {
     const svg = buildSvg(data);
 
-    expect(svg).toContain('Service Record 上门维修检查服务记录');
+    expect(svg).toContain('Seito Licence 电子维修单');
     expect(svg).toContain('深圳世通电脑有限公司');
     expect(svg).toContain('Client Name');
     expect(svg).toContain('世通机器');

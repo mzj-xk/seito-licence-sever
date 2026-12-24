@@ -673,7 +673,7 @@ export function buildSvg(data: DocData): string {
     seitoCjk(1062, 106, 72, 37, BLUE),
     `<text x="${refX}" y="181" font-size="14" fill="${INK}">Ref: <tspan font-size="22" fill="${RED}">${esc(data.srNo)}</tspan></text>`,
     text(refX, 212, jobLine, { size: 14 }),
-    text(WIDTH / 2, 221, 'Service Record 上门维修检查服务记录', {
+    text(WIDTH / 2, 221, 'Seito Licence 电子维修单', {
       size: 24,
       weight: 700,
       anchor: 'middle',
