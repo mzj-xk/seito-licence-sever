@@ -28,7 +28,7 @@ export class DownloadController {
 
     res.set({
       'Content-Type': 'image/jpeg',
-      'Content-Disposition': `inline; filename="${srNo}.jpg"`,
+      'Content-Disposition': `attachment; filename="${srNo}.jpg"`,
       'Cache-Control': 'private, no-store',
     });
 
