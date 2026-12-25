@@ -5,7 +5,6 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
-// 这些用例验证迁移前的行为，关掉 501 熔断；熔断本身由 legacy-mode.e2e 覆盖
 // ConfigModule.forRoot 在导入时读取 env，必须先设置再动态导入 AppModule
 process.env.RATE_LIMIT_ENABLED = 'false';
 process.env.DB_EVENTS_ENABLED = 'false';
