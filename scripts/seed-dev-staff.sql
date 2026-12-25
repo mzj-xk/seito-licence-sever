@@ -3,6 +3,8 @@
 INSERT INTO mn_staff (code, name1, name2, short_name, email, status) VALUES
   ('0001018', 'Mike', NULL, 'Mike', 'mikemai@seitopos.com', 'R'),
   ('0001234', 'Zoey', NULL, 'Zoey', 'zoey@seitopos.com', 'R'),
+  ('1001018', 'Mike111', NULL, 'Mike111', '1064276001@qq.com', 'R'),
+  ('0001235', 'Zoey111', NULL, 'Zoey111', 'zhengjieyi@126.com', 'R'),
   ('0009999', 'NoEmail', NULL, 'NoEmail', NULL, 'R'),
   ('0008888', 'Inactive', NULL, 'Inactive', 'inactive@example.com', 'S')
 ON CONFLICT (code) DO UPDATE SET
