@@ -31,6 +31,7 @@ function createHarness(session: unknown) {
     sessionEvents,
     middleware: use.mock.calls[0]?.[0] as Middleware,
     to,
+    emit,
   };
 }
 
@@ -104,5 +105,21 @@ describe('RealtimeGateway', () => {
     sessionEvents.revoked('0001018');
 
     expect(to).toHaveBeenCalledWith('staff:0001018');
+  });
+
+  it('每日截点到点时向所有连接广播 session.expired', () => {
+    const { sessionEvents, emit } = createHarness(null);
+    const cutoff = new Date('2026-12-24T18:00:00.000Z');
+
+    sessionEvents.expired(cutoff);
+
+    expect(emit).toHaveBeenCalledWith(
+      'session.expired',
+      expect.objectContaining({
+        type: 'session.expired',
+        subject: cutoff.toISOString(),
+        data: { reason: 'daily_cutoff', cutoffAt: cutoff.toISOString() },
+      }),
+    );
   });
 });

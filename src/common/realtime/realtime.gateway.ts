@@ -9,6 +9,7 @@ import type { Namespace, Server, Socket } from 'socket.io';
 import { bearerToken } from '../http/bearer-token.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import {
+  buildSessionExpiredEvent,
   buildSessionRevokedEvent,
   SessionEvents,
 } from '../../modules/auth/session-events.js';
@@ -33,7 +34,8 @@ export function staffRoom(staffCode: string): string {
 
 /**
  * 通用实时通道（namespace `/ws`）：握手用 `li_app_session` 校验，
- * 连接后加入 `staff:<staffCode>` 房间，用于定向推送（当前只有 session.revoked）。
+ * 连接后加入 `staff:<staffCode>` 房间，用于定向推送（session.revoked / job.*）；
+ * `session.expired` 是全局广播（每日截点，所有在线连接）。
  */
 @WebSocketGateway({ namespace: 'ws', cors: { origin: true } })
 export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
@@ -81,6 +83,10 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     this.sessionEvents.onRevoked((payload) => {
       this.emitToStaff(payload.staffId, buildSessionRevokedEvent(payload));
     });
+
+    this.sessionEvents.onExpired((payload) => {
+      this.emitToAll(buildSessionExpiredEvent(payload));
+    });
   }
 
   handleConnection(client: Socket): void {
@@ -98,6 +104,16 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     }
 
     this.server.to(staffRoom(staffCode)).emit(event.type, event);
+  }
+
+  /** 全局广播（session.expired）：所有在线连接都会收到 */
+  emitToAll(event: RealtimeEvent): void {
+    if (!this.server) {
+      this.logger.warn(`WebSocket server not ready, dropped ${event.type}`);
+      return;
+    }
+
+    this.server.emit(event.type, event);
   }
 
   @SubscribeMessage('ping')

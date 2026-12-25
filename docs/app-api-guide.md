@@ -312,7 +312,7 @@ IO.io('ws://<host>:3000/ws', <String, dynamic>{
 ```
 
 - 缺 token / token 无效 / 已被顶掉 / 已过期 → 握手失败，客户端收到 `connect_error: unauthorized`
-- 连接成功后服务端把 socket 加入 `staff:<staffId>` 房间，只收该工号的事件
+- 连接成功后服务端把 socket 加入 `staff:<staffId>` 房间，收该工号的事件；`session.expired` 是全局广播
 - 断线重连由 Socket.IO 自动处理；重连成功后建议重拉一次 `GET /api/jobs`
 
 ### 5.1 `session.revoked`（账号在别处登录）
@@ -332,7 +332,29 @@ IO.io('ws://<host>:3000/ws', <String, dynamic>{
 收到后：弹「此帳號已在其他裝置登入」→ 清本地 token → 回登录页。
 没收到时，下一次 HTTP 请求会返回 `401101` 兜底。
 
-### 5.2 心跳（可选）
+### 5.2 `session.expired`（每日 02:00 强制下线）
+
+每天 `SESSION_CUTOFF_HOUR`（默认 02:00，香港时间）到点时，服务端向**所有在线连接**广播：
+
+```jsonc
+{
+  "specversion": "1.0",
+  "id": "…",
+  "source": "seito-licence-server",
+  "type": "session.expired",
+  "subject": "2026-12-24T18:00:00.000Z",
+  "time": "…",
+  "data": { "reason": "daily_cutoff", "cutoffAt": "2026-12-24T18:00:00.000Z" }
+}
+```
+
+收到后：清本地 token → 显示「02:00 已到，請重新登入」→ 回登录页。
+
+- 与 `session.revoked` 不同，这个是**全局广播**，所有在线设备都会收到
+- 多实例部署时每个实例都会发一次，**重复收到只处理第一次**即可
+- WS 断线/后台挂起没收到时，下一次 HTTP 请求会返回 `401102` 兜底
+
+### 5.3 心跳（可选）
 
 ```jsonc
 // 客户端 emit 'ping'（带 ack）
@@ -343,7 +365,7 @@ socket.emit('ping', (ack) => { /* ack = { event: 'pong', data: { pong: true, tim
 - **不需要**靠它保活：Socket.IO / engine.io 自带 `pingInterval` / `pingTimeout` 心跳，断线检测与重连由客户端库处理
 - 不实现也不影响任何功能
 
-### 5.3 工单事件（数据库变更驱动）
+### 5.4 工单事件（数据库变更驱动）
 
 桌面端直接写数据库，后端监听数据库变更后推送以下事件：
 
@@ -1754,7 +1776,7 @@ GET /api/health
 | 维修单提交（`record.submit`） | 未实现（维修记录只读，见 §7.5 / §7.6） |
 | 照片上传 `POST /api/uploads` | 已实现：png/jpeg/webp/gif ≤5MB，返回 `/uploads/<uuid>.<ext>`（见 §11） |
 | 离线快照 / 批量同步（`/sync/*`） | 未实现（旧 `/sync/batch` 已停用） |
-| WS 工单事件（`job.*`） | 已实现：`job.created` / `updated` / `reassigned` / `deleted`，见 §5.3 |
+| WS 工单事件（`job.*`） | 已实现：`job.created` / `updated` / `reassigned` / `deleted`，见 §5.4 |
 | FCM 推送 / `POST /devices/push-token` | 已实现：token 注册 + FCM 推送，`FCM_ENABLED=false` 时为 dry-run（见 §8.5） |
 | 02:00 强制登出 | 已实现（登录到期时间 = 下一个 HKT 02:00；跨截点会话由 SessionGuard 拦截） |
 | 远程工单（`type=REMOTE`） | 只有枚举，无流程 |
