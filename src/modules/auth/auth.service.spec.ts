@@ -62,7 +62,7 @@ function createService(overrides: { staff?: StaffFixture | null } = {}) {
     OTP_TTL_MINUTES: 10,
     OTP_MAX_ATTEMPTS: 5,
     OTP_RESEND_COOLDOWN_SEC: 60,
-    SESSION_TTL_HOURS: 24,
+    SESSION_CUTOFF_HOUR: 2,
     AUTH_ACTIVE_STAFF_STATUSES: 'R,N',
   });
 
@@ -161,17 +161,17 @@ describe('AuthService', () => {
       const { service, prisma } = createService();
       prisma.appOtp.findUnique.mockResolvedValue(null);
 
-      await expect(
-        service.verifyOtp('0001018', code),
-      ).rejects.toBeInstanceOf(OtpExpiredException);
+      await expect(service.verifyOtp('0001018', code)).rejects.toBeInstanceOf(
+        OtpExpiredException,
+      );
     });
 
     it('已核销返回 OtpExpiredException', async () => {
       const { service } = seedOtp({ usedAt: new Date() });
 
-      await expect(
-        service.verifyOtp('0001018', code),
-      ).rejects.toBeInstanceOf(OtpExpiredException);
+      await expect(service.verifyOtp('0001018', code)).rejects.toBeInstanceOf(
+        OtpExpiredException,
+      );
     });
 
     it('验证码错误时累加次数并返回 OtpInvalidException', async () => {
@@ -201,13 +201,30 @@ describe('AuthService', () => {
       });
     });
 
+    it('到期时间设为下一个每日截点（02:00）', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-24T03:00:00+08:00'));
+
+      try {
+        const { service } = seedOtp();
+
+        const result = await service.verifyOtp('0001018', code);
+
+        expect(result.expiresAt).toBe(
+          new Date('2026-12-25T02:00:00+08:00').toISOString(),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('已有活跃会话且未确认时返回 SessionActiveException', async () => {
       const { service, prisma } = seedOtp();
       prisma.appSession.count.mockResolvedValue(1);
 
-      await expect(
-        service.verifyOtp('0001018', code),
-      ).rejects.toBeInstanceOf(SessionActiveException);
+      await expect(service.verifyOtp('0001018', code)).rejects.toBeInstanceOf(
+        SessionActiveException,
+      );
       expect(prisma.appSession.create).not.toHaveBeenCalled();
     });
 

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import {
   SessionExpiredException,
@@ -9,6 +10,7 @@ import {
 import { bearerToken } from './bearer-token.js';
 import { IS_PUBLIC_KEY } from './public.decorator.js';
 import type { RequestWithTrace } from './request-with-trace.js';
+import { currentSessionWindowStart } from './session-window.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
 /**
@@ -17,14 +19,19 @@ import { PrismaService } from '../../prisma/prisma.service.js';
  *
  * - 无/无效 token → 401100
  * - 被新登录顶掉 → 401101
- * - 自然过期 → 401102（顺手删除该行）
+ * - 自然过期 / 跨过每日截点 → 401102（顺手删除该行）
  */
 @Injectable()
 export class SessionGuard implements CanActivate {
+  private readonly cutoffHour: number;
+
   constructor(
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.cutoffHour = config.get<number>('SESSION_CUTOFF_HOUR') ?? 2;
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
@@ -50,7 +57,12 @@ export class SessionGuard implements CanActivate {
 
     const session = await this.prisma.appSession.findUnique({
       where: { token },
-      select: { staffCode: true, expiresAt: true, revokedAt: true },
+      select: {
+        staffCode: true,
+        expiresAt: true,
+        revokedAt: true,
+        createdAt: true,
+      },
     });
 
     if (!session) {
@@ -62,6 +74,14 @@ export class SessionGuard implements CanActivate {
     }
 
     if (session.expiresAt.getTime() <= Date.now()) {
+      await this.prisma.appSession.deleteMany({ where: { token } });
+      throw new SessionExpiredException();
+    }
+
+    // PRD 2.3：跨过最近一个每日截点的会话一律失效（兼容上线前发出的旧 token）
+    const windowStart = currentSessionWindowStart(new Date(), this.cutoffHour);
+
+    if (session.createdAt.getTime() < windowStart.getTime()) {
       await this.prisma.appSession.deleteMany({ where: { token } });
       throw new SessionExpiredException();
     }

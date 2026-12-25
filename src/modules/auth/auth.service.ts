@@ -14,6 +14,7 @@ import {
   StaffNotFoundException,
 } from '../../common/http/business.exception.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { nextSessionCutoff } from '../../common/http/session-window.js';
 import { MailService } from './mail.service.js';
 import { generateOtp, hashOtp, maskEmail } from './otp.js';
 import { resolveMailLanguage } from './otp-mail.js';
@@ -54,7 +55,7 @@ export class AuthService {
   private readonly otpTtlMinutes: number;
   private readonly maxAttempts: number;
   private readonly cooldownSec: number;
-  private readonly sessionTtlHours: number;
+  private readonly sessionCutoffHour: number;
   private readonly activeStatuses: Set<string>;
 
   constructor(
@@ -66,7 +67,7 @@ export class AuthService {
     this.otpTtlMinutes = config.get<number>('OTP_TTL_MINUTES') ?? 10;
     this.maxAttempts = config.get<number>('OTP_MAX_ATTEMPTS') ?? 5;
     this.cooldownSec = config.get<number>('OTP_RESEND_COOLDOWN_SEC') ?? 60;
-    this.sessionTtlHours = config.get<number>('SESSION_TTL_HOURS') ?? 24;
+    this.sessionCutoffHour = config.get<number>('SESSION_CUTOFF_HOUR') ?? 2;
     this.activeStatuses = new Set(
       (config.get<string>('AUTH_ACTIVE_STAFF_STATUSES') ?? 'R,N')
         .split(',')
@@ -101,7 +102,10 @@ export class AuthService {
       const cooldownMs = this.cooldownSec * 1000;
 
       if (elapsedMs < cooldownMs) {
-        const retryAfterSec = Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000));
+        const retryAfterSec = Math.max(
+          1,
+          Math.ceil((cooldownMs - elapsedMs) / 1000),
+        );
         throw new OtpSendCooldownException(
           retryAfterSec,
           new Date(existing.sentAt.getTime() + cooldownMs),
@@ -144,7 +148,10 @@ export class AuthService {
       throw new MailSendFailedException(error);
     }
 
-    return { emailMasked: maskEmail(email), expiresAt: expiresAt.toISOString() };
+    return {
+      emailMasked: maskEmail(email),
+      expiresAt: expiresAt.toISOString(),
+    };
   }
 
   async verifyOtp(
@@ -167,7 +174,11 @@ export class AuthService {
       where: { staffCode: staff.code },
     });
 
-    if (!otp || otp.usedAt !== null || otp.expiresAt.getTime() <= now.getTime()) {
+    if (
+      !otp ||
+      otp.usedAt !== null ||
+      otp.expiresAt.getTime() <= now.getTime()
+    ) {
       throw new OtpExpiredException();
     }
 
@@ -201,9 +212,7 @@ export class AuthService {
     }
 
     const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(
-      now.getTime() + this.sessionTtlHours * 3_600_000,
-    );
+    const expiresAt = nextSessionCutoff(now, this.sessionCutoffHour);
 
     await this.prisma.$transaction([
       this.prisma.appSession.updateMany({

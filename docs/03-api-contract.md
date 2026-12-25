@@ -57,7 +57,7 @@ Entra `idToken` 换 App session。**幂等**：同 device 重复登录返回当�
 // res.data
 {
   "accessToken": "...", "refreshToken": "...",
-  "expiresAt": "2026-12-15T02:00:00.000Z",   // 恒为次日02:00(HKT)
+  "expiresAt": "2026-12-15T02:00:00.000Z",   // 下一个 02:00(HKT)，最长 24 小时
   "staff": { "staffId": "1000001", "name": "陳大文", "nameEn": "Frankie Chan",
              "position": "現場支援工程師", "initials": "FC" }
 }

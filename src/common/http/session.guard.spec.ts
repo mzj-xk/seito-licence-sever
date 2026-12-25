@@ -1,4 +1,5 @@
 import type { ExecutionContext } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import type { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -21,9 +22,18 @@ function createGuard(options: { isPublic?: boolean; session?: unknown }) {
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
   };
+  const config = {
+    get: vi.fn((name: string) =>
+      name === 'SESSION_CUTOFF_HOUR' ? 2 : undefined,
+    ),
+  } as unknown as ConfigService;
 
   return {
-    guard: new SessionGuard(reflector, prisma as unknown as PrismaService),
+    guard: new SessionGuard(
+      reflector,
+      prisma as unknown as PrismaService,
+      config,
+    ),
     prisma,
   };
 }
@@ -49,9 +59,9 @@ describe('SessionGuard', () => {
   it('@Public 接口直接放行', async () => {
     const { guard, prisma } = createGuard({ isPublic: true });
 
-    await expect(guard.canActivate(createContext(createRequest()))).resolves.toBe(
-      true,
-    );
+    await expect(
+      guard.canActivate(createContext(createRequest())),
+    ).resolves.toBe(true);
     expect(prisma.appSession.findUnique).not.toHaveBeenCalled();
   });
 
@@ -77,6 +87,7 @@ describe('SessionGuard', () => {
         staffCode: '0001018',
         expiresAt: new Date(Date.now() + 60_000),
         revokedAt: new Date(),
+        createdAt: new Date(),
       },
     });
 
@@ -91,6 +102,25 @@ describe('SessionGuard', () => {
         staffCode: '0001018',
         expiresAt: new Date(Date.now() - 1),
         revokedAt: null,
+        createdAt: new Date(),
+      },
+    });
+
+    await expect(
+      guard.canActivate(createContext(createRequest('Bearer token-1'))),
+    ).rejects.toBeInstanceOf(SessionExpiredException);
+    expect(prisma.appSession.deleteMany).toHaveBeenCalledWith({
+      where: { token: 'token-1' },
+    });
+  });
+
+  it('跨过每日截点的旧会话抛 401102（即使 expiresAt 未到）', async () => {
+    const { guard, prisma } = createGuard({
+      session: {
+        staffCode: '0001018',
+        expiresAt: new Date(Date.now() + 60_000),
+        revokedAt: null,
+        createdAt: new Date(Date.now() - 25 * 3_600_000),
       },
     });
 
@@ -108,6 +138,7 @@ describe('SessionGuard', () => {
         staffCode: '0001018 ',
         expiresAt: new Date(Date.now() + 60_000),
         revokedAt: null,
+        createdAt: new Date(),
       },
     });
     const request = createRequest('Bearer token-1');

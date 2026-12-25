@@ -41,7 +41,7 @@
 2. **MA 判定**：用 `warranty_start_date/end_date`、`stop_service` 还是 `warranty_type`？
 3. **问题字段**：App 端「选代码 + 备注」能否满足（见上），还是仍要自由文本映射
 4. ~~签名~~：`li_app_signature` 已建；待 `record.submit` 时与 SR 同事务写入
-5. **02:00 强制登出**：PRD 要求，做的话逻辑放 `li_app_session`（按 HKT 日切），当前会话是 24h 滑动过期
+5. ~~02:00 强制登出~~：已实现——登录时 `expiresAt` 设为下一个 HKT 02:00，`SessionGuard` 拦截跨截点的旧会话，启动任务把存量会话压缩到截点
 6. **生产库**：本地 `seito_licence_legacy` 是 RDS `seitoLicence` 的副本；上线时新后端是直连还是给只读副本，账号权限建议只授目标表 DML
 7. **`/sync/batch`**：已移除，离线队列现在逐条重放直连接口；`li_app_sync_op` 建不建取决于是否恢复 batch
 8. **`li_mobile_*`**：XML 有、真实库没有，已确认不復用——推送走了 `li_app_device_token` + FCM
