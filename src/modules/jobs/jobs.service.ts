@@ -43,24 +43,16 @@ const API_STATUS: Record<string, JobStatus> = {
 };
 
 export type JobStatus =
-  | 'OPEN'
-  | 'SCHEDULE'
-  | 'FOLLOWING'
-  | 'CLOSED'
-  | 'UNKNOWN';
+  'OPEN' | 'SCHEDULE' | 'FOLLOWING' | 'CLOSED' | 'UNKNOWN';
 
-export type JobCategory = 'urgent' | 'booked_today' | 'normal';
+export type JobCategory =
+  'urgent' | 'booked_today' | 'booked_future' | 'normal';
 
 /** 负责人进度（App P05）：存储用大写，API 输出 camelCase */
 export type JobStaffStatus = 'PENDING' | 'EN_ROUTE' | 'ON_SITE';
 
 export type MyStatus =
-  | 'pending'
-  | 'enRoute'
-  | 'onSite'
-  | 'repairing'
-  | 'awaitingSign'
-  | 'completed';
+  'pending' | 'enRoute' | 'onSite' | 'repairing' | 'awaitingSign' | 'completed';
 
 const MY_STATUS: Record<string, MyStatus> = {
   PENDING: 'pending',
@@ -294,12 +286,20 @@ function toCategory(row: JobRow, now: Date): JobCategory {
     return 'urgent';
   }
 
-  if (row.arr_est_time && legacyDateKey(row.arr_est_time) === hktTodayKey(now)) {
-    return 'booked_today';
+  if (row.arr_est_time) {
+    const bookingDate = legacyDateKey(row.arr_est_time);
+    const today = hktTodayKey(now);
+
+    if (bookingDate === today) {
+      return 'booked_today';
+    }
+
+    if (bookingDate > today) {
+      return 'booked_future';
+    }
   }
 
-  // TODO: 旧库客户保养状态（li_client.warranty_* / stop_service）尚未映射，
-  // 暂时只区分 urgent / booked_today / normal；no_ma / booked_future 待补。
+  // TODO: 旧库客户保养状态（li_client.warranty_* / stop_service）尚未映射，no_ma 待补。
   return 'normal';
 }
 
@@ -545,7 +545,9 @@ export class JobsService {
 
     if (input.clientCode !== undefined) {
       const clientCode = input.clientCode.trim();
-      const clients = await this.prisma.$queryRaw<{ code: string }[]>(Prisma.sql`
+      const clients = await this.prisma.$queryRaw<
+        { code: string }[]
+      >(Prisma.sql`
         SELECT btrim(code) AS code FROM li_client
         WHERE btrim(code) = ${clientCode}
         LIMIT 1
@@ -638,7 +640,11 @@ export class JobsService {
     }
 
     const jobs = await this.prisma.$queryRaw<
-      { job_number: string; status: string | null; client_code: string | null }[]
+      {
+        job_number: string;
+        status: string | null;
+        client_code: string | null;
+      }[]
     >(Prisma.sql`
       SELECT btrim(job_number) AS job_number, status,
              btrim(client_code) AS client_code
@@ -862,7 +868,9 @@ export class JobsService {
   }
 
   private async assertJob(jobNumber: string): Promise<void> {
-    const rows = await this.prisma.$queryRaw<{ job_number: string }[]>(Prisma.sql`
+    const rows = await this.prisma.$queryRaw<
+      { job_number: string }[]
+    >(Prisma.sql`
       SELECT btrim(job_number) AS job_number FROM li_job_order
       WHERE btrim(job_number) = ${jobNumber}
       LIMIT 1

@@ -54,7 +54,8 @@ function createGeofence(
 ): GeofenceService {
   return {
     radiusM: 100,
-    assertArrival: overrides.assertArrival ?? vi.fn().mockResolvedValue(undefined),
+    assertArrival:
+      overrides.assertArrival ?? vi.fn().mockResolvedValue(undefined),
   } as unknown as GeofenceService;
 }
 
@@ -184,7 +185,25 @@ describe('JobsService', () => {
     expect(result.jobs[2]?.status).toBe('FOLLOWING');
   });
 
+  it('预约在未来的单返回 booked_future，过期预约回落到 normal', async () => {
+    const { service } = createService([
+      {
+        ...baseRow,
+        job_number: '2505-01020',
+        arr_est_time: new Date(Date.now() + 2 * 86_400_000),
+      },
+      {
+        ...baseRow,
+        job_number: '2505-01021',
+        arr_est_time: new Date(Date.now() - 2 * 86_400_000),
+      },
+    ]);
 
+    const result = await service.list({}, '0021322');
+
+    expect(result.jobs[0]?.category).toBe('booked_future');
+    expect(result.jobs[1]?.category).toBe('normal');
+  });
 
   it('listAll 不按工号过滤，返回分页信息', async () => {
     const { service } = createServiceRaw([
@@ -323,7 +342,11 @@ describe('JobsService', () => {
       );
 
       await expect(
-        service.updateStaffStatus('2505-01017', { status: 'PENDING' }, '0021322'),
+        service.updateStaffStatus(
+          '2505-01017',
+          { status: 'PENDING' },
+          '0021322',
+        ),
       ).rejects.toBeInstanceOf(JobStateInvalidException);
     });
 
@@ -358,7 +381,11 @@ describe('JobsService', () => {
       );
 
       await expect(
-        service.updateStaffStatus('2505-01017', { status: 'EN_ROUTE' }, '0021322'),
+        service.updateStaffStatus(
+          '2505-01017',
+          { status: 'EN_ROUTE' },
+          '0021322',
+        ),
       ).rejects.toBeInstanceOf(JobNotOpenException);
     });
 
@@ -376,7 +403,11 @@ describe('JobsService', () => {
       );
 
       await expect(
-        service.updateStaffStatus('2505-01017', { status: 'ON_SITE' }, '0021322'),
+        service.updateStaffStatus(
+          '2505-01017',
+          { status: 'ON_SITE' },
+          '0021322',
+        ),
       ).rejects.toBeInstanceOf(JobNotOpenException);
       expect(prisma.appJobStaffStatus.upsert).not.toHaveBeenCalled();
     });
@@ -610,18 +641,21 @@ describe('JobsService', () => {
           .mockResolvedValue(jobStatus === null ? [] : [{ status: jobStatus }]),
         appJobDraft: {
           findUnique: vi.fn().mockResolvedValue(draft),
-          upsert: vi.fn().mockImplementation((args: {
-            where: { jobNumber: string };
-            create?: { staffCode: string; payload: unknown };
-            update: { staffCode: string; payload: unknown };
-          }) =>
-            Promise.resolve({
-              jobNumber: args.where.jobNumber,
-              staffCode: args.create?.staffCode ?? args.update.staffCode,
-              payload: args.create?.payload ?? args.update.payload,
-              updatedAt: new Date('2026-12-24T02:00:00.000Z'),
-            }),
-          ),
+          upsert: vi
+            .fn()
+            .mockImplementation(
+              (args: {
+                where: { jobNumber: string };
+                create?: { staffCode: string; payload: unknown };
+                update: { staffCode: string; payload: unknown };
+              }) =>
+                Promise.resolve({
+                  jobNumber: args.where.jobNumber,
+                  staffCode: args.create?.staffCode ?? args.update.staffCode,
+                  payload: args.create?.payload ?? args.update.payload,
+                  updatedAt: new Date('2026-12-24T02:00:00.000Z'),
+                }),
+            ),
           deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
         },
       };
