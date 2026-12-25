@@ -14,6 +14,11 @@ INSERT INTO li_client (
   'CHA', NULL, '2024-09-01', '2026-12-01', '种子客户：瑞幸咖啡'
 ) ON CONFLICT (code) DO NOTHING;
 
+-- 保养状态（no_ma 分类联调）：保养已过期（2026-05-01），应显示蓝色 no_ma
+UPDATE li_client
+SET warranty_type = 'SH', warranty_end_date = '2026-05-01'
+WHERE code = 'C93003';
+
 -- 门店
 INSERT INTO li_client (
   code, type, status, office_code, name1, name2, bill_name,
@@ -26,5 +31,9 @@ INSERT INTO li_client (
   'CHA', NULL, '2024-09-15', '2026-12-01',
   '种子门店：地址用于 geofence / geocode 联调'
 ) ON CONFLICT (code) DO NOTHING;
+
+UPDATE li_client
+SET warranty_type = 'SH', warranty_end_date = '2026-05-01'
+WHERE code = 'S93003';
 
 COMMIT;

@@ -14,6 +14,11 @@ INSERT INTO li_client (
   'CHA', NULL, '2024-03-01', '2026-12-01', '种子客户：广州办事处所属公司'
 ) ON CONFLICT (code) DO NOTHING;
 
+-- 保养状态（no_ma 分类联调）：保养合同，到期 2027-12-31
+UPDATE li_client
+SET warranty_type = 'SH', warranty_end_date = '2027-12-31'
+WHERE code = 'C93001';
+
 -- 门店
 INSERT INTO li_client (
   code, type, status, office_code, name1, name2, bill_name,
@@ -26,6 +31,10 @@ INSERT INTO li_client (
   'CHA', NULL, '2024-03-15', '2026-12-01',
   '种子门店：前台 1 台收银机、2 台打印机、1 台 KDS、1 台办公电脑'
 ) ON CONFLICT (code) DO NOTHING;
+
+UPDATE li_client
+SET warranty_type = 'SH', warranty_end_date = '2027-12-31'
+WHERE code = 'S93001';
 
 -- 硬件（li_item）
 INSERT INTO li_item (
