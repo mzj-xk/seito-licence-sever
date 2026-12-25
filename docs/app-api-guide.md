@@ -470,7 +470,7 @@ GET /api/jobs?status=OPEN&limit=100
 | `status` | `OPEN` \| `SCHEDULE` \| `FOLLOWING` \| `CLOSED` \| `UNKNOWN` | 工单业务状态：开放 / 已排期 / 跟进中 / 已关闭 |
 | `myStatus` | `pending` \| `enRoute` \| `onSite` \| `repairing` \| `awaitingSign` \| `completed` | 负责人进度（§6.3 写入）；工单已结束一律 `completed` |
 | `priority` | `NORMAL` \| `URGENT` | 来自 `li_job_order.urgent` |
-| `category` | `urgent` \| `booked_today` \| `booked_future` \| `normal` | 服务端算好，可直接映射颜色 |
+| `category` | `urgent` \| `booked_today` \| `no_ma` \| `booked_future` \| `normal` | 服务端算好，可直接映射颜色 |
 | `shop.shopCode` | string | 当工单挂在**客户**而非门店时为空字符串，此时 `shop.name` 回退为客户名 |
 | `shop.contact` / `tel` | string \| null | 取工单 `contact`、`tel`，`tel` 缺失时回退门店电话 |
 | `shop.lat` / `lng` | number \| null | 门店坐标，用于画店舖 Pin；没有坐标时为 `null`，客户类型工单恒为 `null` |
@@ -491,11 +491,18 @@ GET /api/jobs?status=OPEN&limit=100
 ```
 urgent        → urgent = true
 booked_today  → arr_est_time 落在今天（HKT）
+no_ma         → 客户没有有效保养（见下）
 booked_future → arr_est_time 落在今天之后（HKT）
 normal        → 其他
 ```
 
-> `no_ma`（沒有保養客戶）目前**不会出现**（保养状态尚未映射），App 按「未知分类」兜底即可。
+`no_ma`（沒有保養客戶）的判定，满足任一条件即视为没有保养：
+
+- `li_client.warranty_type` 不是 `SH`（`SH` = 保养合同；`PC` / `NS` 待桌面端最终确认）
+- `warranty_end_date` 为空，或 `warranty_end_date + 宽限期天数 < 今天`
+  （宽限期取 `li_grace_period.grace_day`，按 `warranty_grace_period_code` 关联）
+- `li_client_stop_service_hist` 最新一条记录未结束（停服务中）
+
 > 分类每次请求实时计算，跨天后重新拉列表会变成新的分类。
 
 ### 6.2 工单详情

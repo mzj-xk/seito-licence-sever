@@ -30,6 +30,10 @@ const baseRow = {
   shop_contact: '陳生',
   shop_tel: '+852 2123 4567',
   client_type: 'S',
+  client_warranty_end: '2099-12-31' as string | null,
+  client_warranty_type: 'SH' as string | null,
+  client_grace_days: 0 as number | null,
+  client_stop_service_open: false as boolean | null,
   office_code: 'C001',
   office_name1: '稻香集團',
   office_name2: null,
@@ -183,6 +187,50 @@ describe('JobsService', () => {
     expect(result.jobs[0]?.category).toBe('urgent');
     expect(result.jobs[1]?.category).toBe('booked_today');
     expect(result.jobs[2]?.status).toBe('FOLLOWING');
+  });
+
+  it('没有保养的客户返回 no_ma，且优先于 booked_future', async () => {
+    const { service } = createService([
+      { ...baseRow, client_warranty_end: null },
+      {
+        ...baseRow,
+        job_number: '2505-01022',
+        client_warranty_end: '2020-01-01',
+      },
+      { ...baseRow, job_number: '2505-01023', client_stop_service_open: true },
+      {
+        ...baseRow,
+        job_number: '2505-01024',
+        client_warranty_type: 'PC',
+        arr_est_time: new Date(Date.now() + 2 * 86_400_000),
+      },
+    ]);
+
+    const result = await service.list({}, '0021322');
+
+    expect(result.jobs.map((job) => job.category)).toEqual([
+      'no_ma',
+      'no_ma',
+      'no_ma',
+      'no_ma',
+    ]);
+  });
+
+  it('保养期内到期日加宽限期仍算有效', async () => {
+    const yesterday = new Date(Date.now() - 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const { service } = createService([
+      {
+        ...baseRow,
+        client_warranty_end: yesterday,
+        client_grace_days: 30,
+      },
+    ]);
+
+    const result = await service.list({}, '0021322');
+
+    expect(result.jobs[0]?.category).toBe('normal');
   });
 
   it('预约在未来的单返回 booked_future，过期预约回落到 normal', async () => {

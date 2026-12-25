@@ -46,7 +46,7 @@ export type JobStatus =
   'OPEN' | 'SCHEDULE' | 'FOLLOWING' | 'CLOSED' | 'UNKNOWN';
 
 export type JobCategory =
-  'urgent' | 'booked_today' | 'booked_future' | 'normal';
+  'urgent' | 'booked_today' | 'no_ma' | 'booked_future' | 'normal';
 
 /** 负责人进度（App P05）：存储用大写，API 输出 camelCase */
 export type JobStaffStatus = 'PENDING' | 'EN_ROUTE' | 'ON_SITE';
@@ -213,6 +213,14 @@ interface JobRow {
   shop_contact: string | null;
   shop_tel: string | null;
   client_type: string | null;
+  /** 保养合同到期日（YYYY-MM-DD，date 列由 SQL 格式化，避免时区偏移） */
+  client_warranty_end: string | null;
+  /** li_client.warranty_type：SH / PC / NS */
+  client_warranty_type: string | null;
+  /** 宽限期天数（li_grace_period.grace_day，按 warranty_grace_period_code 关联） */
+  client_grace_days: number | null;
+  /** 最新一条停服务记录是否未结束（未结束 = 停服务中） */
+  client_stop_service_open: boolean | null;
   office_code: string | null;
   office_name1: string | null;
   office_name2: string | null;
@@ -231,6 +239,14 @@ const JOB_SELECT = Prisma.sql`
   c.address3 AS shop_address3, j.contact AS shop_contact,
   COALESCE(j.tel, c.tel) AS shop_tel,
   c.type AS client_type, c.office_code,
+  -- 保养状态（no_ma 判定，见 hasMaintenance 注释）：
+  -- date 列用 to_char 出字符串，避免 node-pg 按服务器本地时区解析成午夜后再转 ISO 少一天
+  to_char(c.warranty_end_date, 'YYYY-MM-DD') AS client_warranty_end,
+  btrim(c.warranty_type) AS client_warranty_type,
+  -- 宽限期天数；li_grace_period 缺行时为 null，按 0 天处理
+  gp.grace_day AS client_grace_days,
+  -- 最新停服务记录：true = 停服务中；历史表为空时为 null
+  stop.is_open AS client_stop_service_open,
   oc.name1 AS office_name1, oc.name2 AS office_name2,
   s.name1 AS staff_name1, s.name2 AS staff_name2,
   cs.name1 AS creator_name1, cs.name2 AS creator_name2,
@@ -251,6 +267,16 @@ const JOB_JOINS = Prisma.sql`
     ON btrim(st."jobNumber") = btrim(j.job_number)
   LEFT JOIN li_app_shop_location sl
     ON btrim(sl."shopCode") = btrim(j.client_code)
+  -- 保养宽限期：warranty_grace_period_code（A/B/C/D）→ li_grace_period.grace_day
+  LEFT JOIN li_grace_period gp ON gp.code = c.warranty_grace_period_code
+  -- 停服务历史：取该客户最新一条；stop_service_end 为空 = 停服务中
+  LEFT JOIN LATERAL (
+    SELECT (h.stop_service_end IS NULL) AS is_open
+    FROM li_client_stop_service_hist h
+    WHERE h.client_code = c.code
+    ORDER BY h.stop_service_start DESC NULLS LAST
+    LIMIT 1
+  ) stop ON true
 `;
 
 function deriveInitials(name: string | null, nameEn: string | null): string {
@@ -281,25 +307,77 @@ function bookingStartInMin(
   return minutes > 0 && minutes <= 60 ? minutes : null;
 }
 
+/**
+ * 客户保养状态（PRD §3.1 蓝色「沒有保養客戶」）→ `category = 'no_ma'`。
+ *
+ * 判定规则（任一条件成立 = 没有保养）：
+ * 1. 停服务中：`li_client_stop_service_hist` 最新一条 `stop_service_end` 为空
+ * 2. 合同类型不是 SH：`li_client.warranty_type`（⚠️ 见下）
+ * 3. 到期日为空，或 `warranty_end_date + 宽限期天数 < 今天`（HKT）
+ *
+ * ⚠️ 待桌面端确认的假设（排查 no_ma 不对时先看这里）：
+ * - `li_client.warranty_type` 的 `SH` / `PC` / `NS` 含义尚未由桌面端确认。
+ *   当前假设：`SH` = 保养合同（有保养）；`PC` = 按次收费、`NS` = 不服务（都算没有保养）。
+ *   如果确认结果不同，只改 `MAINTENANCE_WARRANTY_TYPES` 这一个集合即可。
+ * - 宽限期：`warranty_grace_period_code`（A/B/C/D）→ `li_grace_period.grace_day`。
+ *   本地库 `li_grace_period` 是空表，取不到时按 0 天处理；
+ *   生产库这张表有数据时宽限期会自动生效，不需要改代码。
+ * - 停服务：本地库 `li_client_stop_service_hist` 也是空表；
+ *   生产环境需要确认「未结束的停服务」是否存在、是否真的应按 no_ma 处理。
+ *
+ * 数据来源注意：
+ * - `warranty_end_date` 是 `date` 列，SQL 里用 `to_char(..., 'YYYY-MM-DD')` 取字符串；
+ *   不能直接读成 Date——node-pg 按服务器本地时区解析成午夜，在 UTC+8 机器上再
+ *   `toISOString()` 会少一天（和 `timestamp` 列的处理不同）。
+ * - 「今天」用 `hktTodayKey(now)`（香港日期），和 `booked_today` 同一口径。
+ * - 本地数据观察：所有客户的 `warranty_end_date` 都是空或已过期，
+ *   所以本地大多数开放单都会是 no_ma；生产环境如不是这样，先核对这份数据。
+ */
+const MAINTENANCE_WARRANTY_TYPES = new Set(['SH']);
+
+/** 客户是否在保养期内：未停服务、合同类型有效、到期日 + 宽限期 ≥ 今天（HKT） */
+function hasMaintenance(row: JobRow, today: string): boolean {
+  if (row.client_stop_service_open === true) {
+    return false;
+  }
+
+  if (
+    !row.client_warranty_type ||
+    !MAINTENANCE_WARRANTY_TYPES.has(row.client_warranty_type)
+  ) {
+    return false;
+  }
+
+  if (!row.client_warranty_end) {
+    return false;
+  }
+
+  const end = new Date(`${row.client_warranty_end}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() + (row.client_grace_days ?? 0));
+
+  return end.toISOString().slice(0, 10) >= today;
+}
+
 function toCategory(row: JobRow, now: Date): JobCategory {
   if (row.urgent) {
     return 'urgent';
   }
 
-  if (row.arr_est_time) {
-    const bookingDate = legacyDateKey(row.arr_est_time);
-    const today = hktTodayKey(now);
+  const today = hktTodayKey(now);
+  const bookingDate = row.arr_est_time ? legacyDateKey(row.arr_est_time) : null;
 
-    if (bookingDate === today) {
-      return 'booked_today';
-    }
-
-    if (bookingDate > today) {
-      return 'booked_future';
-    }
+  if (bookingDate === today) {
+    return 'booked_today';
   }
 
-  // TODO: 旧库客户保养状态（li_client.warranty_* / stop_service）尚未映射，no_ma 待补。
+  if (!hasMaintenance(row, today)) {
+    return 'no_ma';
+  }
+
+  if (bookingDate && bookingDate > today) {
+    return 'booked_future';
+  }
+
   return 'normal';
 }
 
