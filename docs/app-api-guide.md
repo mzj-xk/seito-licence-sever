@@ -1736,17 +1736,17 @@ GET /api/health
 
 启动时建议先打一次，`status=ok` 且 `db=up` 再进入登录流程。
 
-## 13. 未实现 / App 不使用
+## 13. 实现状态 / App 限制
 
 | 项 | 现状 |
 | --- | --- |
 | 建单 / 改单 / 改派 / 改状态 | 已实现，但**仅 Web 调试端**，App 不得调用（见 §13.1） |
 | 删除工单 | 未实现 |
 | 维修单提交（`record.submit`） | 未实现（维修记录只读，见 §7.5 / §7.6） |
-| 照片上传 `POST /api/uploads` | 未实现（接口不存在，返回 `404` + `404000`） |
+| 照片上传 `POST /api/uploads` | 已实现：png/jpeg/webp/gif ≤5MB，返回 `/uploads/<uuid>.<ext>`（见 §11） |
 | 离线快照 / 批量同步（`/sync/*`） | 未实现（旧 `/sync/batch` 已停用） |
-| WS 工单事件（`job.*`） | 不会推送，只有 `session.revoked` 与 `ping/pong` |
-| FCM 推送 / `POST /devices/push-token` | 未实现 |
+| WS 工单事件（`job.*`） | 已实现：`job.created` / `updated` / `reassigned` / `deleted`，见 §5.3 |
+| FCM 推送 / `POST /devices/push-token` | 已实现：token 注册 + FCM 推送，`FCM_ENABLED=false` 时为 dry-run（见 §8.5） |
 | 02:00 强制登出 | 已实现（登录到期时间 = 下一个 HKT 02:00；跨截点会话由 SessionGuard 拦截） |
 | 远程工单（`type=REMOTE`） | 只有枚举，无流程 |
 
