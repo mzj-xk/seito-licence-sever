@@ -1133,7 +1133,7 @@ GET /api/records/SR240622
 POST /api/records/{srNo}/delivery-token
 ```
 
-生成一个**随机令牌**，App 用返回的 `downloadUrl` 渲染二维码；客户扫码即可下载电子维修单（JPG 下载端点随维修单提交功能一起落地）。
+生成一个**随机令牌**，App 用返回的 `downloadUrl` 渲染二维码；客户扫码即可下载电子维修单（下载端点见 §7.8）。
 
 - 令牌 32 字节随机串（base64url，43 字符），**不可枚举**——二维码里绝不放 SR 号
 - 有效期默认 **7 天**（`DELIVERY_TOKEN_TTL_DAYS`），过期后扫码返回 `410` + `410100`
@@ -1141,6 +1141,22 @@ POST /api/records/{srNo}/delivery-token
 - 下载域名：`PUBLIC_BASE_URL` 优先，未配置时用请求的 Origin（局域网联调直接可用）
 - 维修单不存在 → `404` + `404102`
 - **电子工单未生成**（`li_app_sr_document` 无记录，如历史单）→ `409` + `409000`，先调 `POST /api/records/{srNo}/document` 生成
+
+响应示例（`res.data` 是二维码要用的三个字段）：
+
+```jsonc
+{
+  "code": 200000,
+  "message": "OK",
+  "data": {
+    "token": "3q2-7wJ9…（32 字节随机串，43 字符 base64url）",
+    "downloadUrl": "https://licence.example.com/api/d/3q2-7wJ9…",
+    "expiresAt": "2026-12-31T03:00:00.000Z"
+  },
+  "traceId": "…",
+  "timestamp": "…"
+}
+```
 
 ### 7.7.1 生成电子工单（P24 版面）
 
@@ -1152,8 +1168,25 @@ POST /api/records/{srNo}/document
 - 输出 **JPG**（1240px 宽），存私有目录（`SR_DOCUMENT_DIR`），记录写入 `li_app_sr_document`
 - 同一 SR 重复调用会**覆盖**文件与记录（改数据后重新生成即可）
 - `?blank=1` 只印表头/表尾的空白模板（Web 校对版面用）
-- 返回 `{ srNo, pages, sizeBytes, generatedAt }`；维修单不存在 → `404` + `404102`
+- 维修单不存在 → `404` + `404102`
 - 正式流程中由 `record.submit` 成功后自动调用；Web 调试页可手动触发
+
+响应示例（`pages` 为总页数，设备过多会自动分页）：
+
+```jsonc
+{
+  "code": 200000,
+  "message": "OK",
+  "data": {
+    "srNo": "SR300011",
+    "pages": 1,
+    "sizeBytes": 86249,
+    "generatedAt": "2026-12-24T06:53:54.000Z"
+  },
+  "traceId": "…",
+  "timestamp": "…"
+}
+```
 
 ### 7.7.2 预览电子工单（Web 交付测试页）
 
