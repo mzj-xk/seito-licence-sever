@@ -89,30 +89,30 @@ model AppDeviceToken {
 /// ⚠️ 仅供 Web 端查看参考，不参与任何业务逻辑：SR 特别费用由 App 手输金额，不查本表。
 /// 设计说明见 docs/per-call-charge-rate.md
 model AppPerCallChargeRate {
-  id            BigInt   @id @default(autoincrement())
+  id            BigInt    @id @default(autoincrement())
   /// CN / HK
-  region        String   @db.VarChar(8)
+  region        String    @db.VarChar(8)
   /// ISO 4217：CNY / HKD
-  currency      String   @db.Char(3)
+  currency      String    @db.Char(3)
   /// ON_SITE_LABOR / REMOTE / LOAN / TRANSPORT / HARDWARE_REPAIR / INSPECTION_FEE / COLLECT_FEE / DELIVERY_FEE / PARTS_SURCHARGE
-  category      String   @db.VarChar(24)
+  category      String    @db.VarChar(24)
   /// OFFICE / NON_OFFICE / MIDNIGHT（非时段类为 null）
-  timeBand      String?  @db.VarChar(16)
+  timeBand      String?   @db.VarChar(16)
   /// 大陆：CORE4 / GUANGDONG / OTHER（香港为 null）
-  area          String?  @db.VarChar(16)
+  area          String?   @db.VarChar(16)
   /// MAIN / TOUCH_PC / PRINTER_OTHER（非设备类为 null）
-  deviceClass   String?  @db.VarChar(24)
+  deviceClass   String?   @db.VarChar(24)
   /// HOUR / CALL / PIECE / TRIP / 3W / PERCENT
-  unit          String   @db.VarChar(8)
-  amount        Decimal  @db.Decimal(10, 2)
+  unit          String    @db.VarChar(8)
+  amount        Decimal   @db.Decimal(10, 2)
   /// 最低计费数量（小时数）
-  minQty        Decimal? @db.Decimal(6, 2)
+  minQty        Decimal?  @db.Decimal(6, 2)
   /// 最低收费金额
-  minAmount     Decimal? @db.Decimal(10, 2)
-  note          String?  @db.Text
-  effectiveFrom DateTime @db.Date
+  minAmount     Decimal?  @db.Decimal(10, 2)
+  note          String?   @db.Text
+  effectiveFrom DateTime  @db.Date
   effectiveTo   DateTime? @db.Date
-  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
 
   @@index([region, category, timeBand, area, deviceClass])
   @@map("li_app_per_call_charge_rate")
@@ -191,10 +191,41 @@ model AppSrDeliveryToken {
 /// imageUrl 存相对路径（sr-docs/<uuid>.jpg），由 SR_DOCUMENT_DIR 解析；
 /// JPG 是派生数据，丢失/清理后可重新渲染。
 model AppSrDocument {
-  srNo        String   @id @db.Char(8)
-  imageUrl    String   @db.Text
-  generatedAt DateTime @default(now()) @db.Timestamptz(6)
-  sizeBytes   Int?
+  srNo         String   @id @db.Char(8)
+  imageUrl     String   @db.Text
+  generatedAt  DateTime @default(now()) @db.Timestamptz(6)
+  sizeBytes    Int?
+  /// App 提交幂等键（record.submit）；同一 submissionId 只生成一张 SR
+  submissionId String?  @unique @db.VarChar(64)
+  /// 总页数（设备过多时分页）
+  pages        Int?
 
   @@map("li_app_sr_document")
+}
+
+/// App 提交的维修单设备明细：每台设备一行，存 5 个文本问题字段（含 Solution）
+/// 与照片引用。桌面客户端读旧表 li_service_record_problem，App/JPG 读这张表。
+model AppSrDevice {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Text
+  srNo         String   @db.Char(8)
+  line         Int?     @db.SmallInt
+  localId      String?  @db.VarChar(64)
+  modelNo      String?  @db.VarChar(32)
+  name         String?  @db.VarChar(100)
+  sn           String?  @db.VarChar(100)
+  /// customer / seito
+  ownership    String?  @db.VarChar(16)
+  finished     Boolean  @default(false)
+  problem      String?  @db.Text
+  problemSet   String?  @db.Text
+  problemCause String?  @db.Text
+  solution     String?  @db.Text
+  remark       String?  @db.Text
+  note         String?  @db.Text
+  /// 照片引用：{ machine: [{ photoId, imageUrl }], before: [...], after: [...], note: [...] }
+  photos       Json?    @db.JsonB
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([srNo])
+  @@map("li_app_sr_device")
 }

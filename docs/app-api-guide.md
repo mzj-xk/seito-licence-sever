@@ -1228,6 +1228,138 @@ GET /api/records/{srNo}/document
 - 需要登录，直接返回已生成的 JPG（`image/jpeg`），供 Web 交付测试页预览
 - 维修单不存在 → `404` + `404102`；文档未生成或文件丢失 → `409` + `409000`
 
+### 7.7.3 提交维修单（`record.submit`，App 一次完成）
+
+```
+POST /api/records/submit          // multipart/form-data
+```
+
+- 一次请求完成：提交维修记录 + 签名/照片 + 生成电子维修单 JPG，**不再单独调 `POST /api/uploads`**
+- 字段：`payload`（JSON 字符串）、`signature`（文件，必填）、`photos`（文件，文件名 = `photoId`）
+- 服务端对设备数据**双写**（旧表 `li_service_record_problem` + `li_app_sr_device`），同时更新工单状态，随后自动生成 JPG
+- `payload.submissionId` 为幂等键：重复提交返回上次结果，不会生成第二张 SR
+- 完整字段、校验规则、错误码见 `docs/record-submit-contract.md`
+
+请求示例（multipart）：
+
+```bash
+curl -X POST http://localhost:3000/api/records/submit \
+  -H "Authorization: Bearer <token>" \
+  -F 'payload=<payload.json;type=application/json' \
+  -F 'signature=@signature.png' \
+  -F 'photos=@ph-m1.jpg'
+```
+
+- `signature`：**签名图片文件**（PNG/JPEG，必填），不放在 JSON 里
+- `photos`：照片文件，**文件名 = payload 里的 `photoId`**（如 `ph-m1.jpg`），按 `machine/before/after/note` 分组引用
+
+multipart 字段一览：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `payload` | 文本字段 | 是 | JSON **字符串**（`jsonEncode(payload)`），不是文件 |
+| `signature` | 文件 | 是 | 签名图片 PNG/JPEG，≤5MB |
+| `photos` | 文件（可多个） | 否 | 照片，文件名必须是 payload 里的 `photoId`；≤20 张、单张 ≤5MB |
+
+Flutter（Dio）调用示例：
+
+```dart
+final form = FormData();
+form.fields.add(MapEntry('payload', jsonEncode(payload)));
+
+form.files.add(MapEntry(
+  'signature',
+  await MultipartFile.fromFile(signaturePath, filename: 'signature.png'),
+));
+
+for (final photo in photos) {
+  form.files.add(MapEntry(
+    'photos',
+    // 文件名 = payload 里的 photoId（如 ph-m1.jpg）
+    await MultipartFile.fromFile(photo.path, filename: '${photo.photoId}.jpg'),
+  ));
+}
+
+final res = await dio.post(
+  '/records/submit',
+  data: form, // data 是 FormData 时，Dio 自动写 multipart boundary，覆盖全局 Content-Type
+  options: Options(
+    sendTimeout: const Duration(seconds: 120),
+    receiveTimeout: const Duration(seconds: 120),
+  ),
+  onSendProgress: (sent, total) => debugPrint('$sent / $total'),
+);
+```
+
+`payload.json`（完整结构）：
+
+```jsonc
+{
+  "submissionId": "8f0d5b0e-…",          // 必填，幂等键：App 生成的 UUID v4
+  "jobNo": "2612-01017",                 // 必填，旧库 job_number（jobId 可传但以 jobNo 为准）
+  "startedAt": "2026-12-23T09:12:33+08:00",   // 必填，到场/开始时间
+  "submittedAt": "2026-12-23T11:47:05+08:00", // 必填，提交时间
+  "submitLocation": { "lat": 22.2989, "lng": 114.1723, "coordSystem": "WGS84" }, // 必填
+  "deliveryNoteNo": "DN-2026-0042",      // 可选
+  "total": 230.0,                        // 必填，App 算好的整单总金额（RMB）
+  "hardwares": [
+    {
+      "localId": "hw-8f3a1c2e",          // 必填，App 本地标识
+      "sn": "PP975500W003260043",        // 必填
+      "modelNo": "PP-9755W",             // 可选，型号代码
+      "name": "輕觸電腦",                 // 可选，型号名称（存 li_app_sr_device.name，JPG 暂不显示）
+      "ownership": "customer",           // customer | seito
+      "finished": true,
+      "photos": {                        // remoteId 不再需要，文件随 multipart 上传
+        "machine": [{ "photoId": "ph-m1" }],
+        "before":  [{ "photoId": "ph-b1" }],
+        "after":   [{ "photoId": "ph-a1" }, { "photoId": "ph-a2" }],
+        "note":    []
+      },
+      "problem": "開機無顯示，電源燈不亮",   // 问题描述
+      "problemSet": "電源問題",            // 问题分类
+      "problemCause": "電源板電容老化",     // 问题原因
+      "solution": "更換電源板，重新測試正常", // 存 li_app_sr_device，JPG 显示
+      "remark": "客戶要求加急處理",         // 备注（JPG 显示）
+      "note": "機身有明顯刮痕（備註相片）",   // 备注文字，与 remark 分开存
+      "parts": [
+        { "partNo": "PWR-BD-9755", "nameZh": "電源板", "nameEn": "Power Board", "qty": 1 }
+      ],
+      "lends": [                        // PRD 未要求日期/备注：只写旧表 model/sn，其余丢弃
+        {
+          "lendId": "lend-5e21",
+          "lentAt": "2026-12-23T10:05:00+08:00",
+          "expectedReturnAt": "2027-01-06T18:00:00+08:00",
+          "returnedAt": null,
+          "note": "借予客戶臨時替用"
+        }
+      ]
+    }
+  ],
+  "fees": [
+    { "feeId": "fee-01", "category": "transport", "amount": 150.0 },
+    { "feeId": "fee-02", "category": "misc", "amount": 80.0 }
+  ],
+  "signature": { "signeeName": "陳大文", "signeeRole": "店長" } // 图片在 multipart 的 signature 字段
+}
+```
+
+响应示例：
+
+```jsonc
+{
+  "code": 200000,
+  "message": "OK",
+  "data": {
+    "srNo": "SR300011",
+    "jobNo": "2612-01017",
+    "pages": 1,
+    "sizeBytes": 142004,
+    "generatedAt": "2026-12-28T02:56:33.556Z"
+  }
+}
+```
+
 ### 7.8 公开下载（客户扫码）
 
 ```

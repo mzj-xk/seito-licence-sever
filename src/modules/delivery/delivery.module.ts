@@ -7,5 +7,6 @@ import { SrDocumentPhoneService } from './sr-document-phone.service.js';
 @Module({
   controllers: [DeliveryController, DownloadController],
   providers: [DeliveryService, SrDocumentPhoneService],
+  exports: [SrDocumentPhoneService],
 })
 export class DeliveryModule {}

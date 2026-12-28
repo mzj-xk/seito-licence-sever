@@ -79,6 +79,16 @@ describe('buildPages（电子维修单 PRD 6.4）', () => {
     expect(svg).not.toContain('<image');
   });
 
+  it('设备区块显示 Solution 内容（App 提交的 5 个字段完整）', () => {
+    const [svg] = buildPages({
+      ...data,
+      signature: null,
+      devices: [{ ...device, solution: '更換電源板，重新測試正常' }],
+    });
+
+    expect(svg).toContain('更換電源板，重新測試正常');
+  });
+
   it('表尾包含费用明细、合计与签署信息', () => {
     const [svg] = buildPages(data);
 

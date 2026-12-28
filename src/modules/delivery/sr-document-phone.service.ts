@@ -32,6 +32,11 @@ export interface PhoneDocumentResult {
 export interface PhoneDocumentOptions {
   /** 空白模板：只印表头/表尾，设备与费用留空（校对版面用） */
   blank?: boolean;
+  /**
+   * 特别费用明细：record.submit 直接传入（不落库）。
+   * 不传时回退到 li_app_sr_fee（历史数据兼容）。
+   */
+  fees?: PhoneFeeLine[];
 }
 
 interface HeaderRow {
@@ -645,7 +650,7 @@ export class SrDocumentPhoneService {
 
     const data = options.blank
       ? blankPhoneDocument(number)
-      : await this.collect(number, header);
+      : await this.collect(number, header, options);
     const svgs = buildPages(data);
 
     const dir = this.documentDir();
@@ -700,8 +705,9 @@ export class SrDocumentPhoneService {
   private async collect(
     number: string,
     header: HeaderRow,
+    options: PhoneDocumentOptions,
   ): Promise<PhoneDocData> {
-    const [devices, parts, fees, signature] = await Promise.all([
+    const [devices, parts, fees, signature, appDevices] = await Promise.all([
       this.prisma.$queryRaw<DeviceRow[]>(Prisma.sql`
         SELECT btrim(coalesce(p.model_num, '')) AS model_num,
                btrim(coalesce(p.serial_num, '')) AS sn,
@@ -732,6 +738,10 @@ export class SrDocumentPhoneService {
         orderBy: { createdAt: 'asc' },
       }),
       this.prisma.appSignature.findUnique({ where: { srNo: number } }),
+      this.prisma.appSrDevice.findMany({
+        where: { srNo: number },
+        orderBy: [{ line: 'asc' }, { id: 'asc' }],
+      }),
     ]);
 
     const signatureImage = signature?.imageUrl
@@ -739,6 +749,16 @@ export class SrDocumentPhoneService {
       : null;
 
     const date = header.create_datetime ?? header.arr_datetime;
+    const specialFees: PhoneFeeLine[] = options.fees
+      ? options.fees
+      : fees.map((fee) => ({
+          label: FEE_LABELS[fee.type] ?? fee.type,
+          detail: fee.remark?.trim() || null,
+          qty: null,
+          unitPrice: null,
+          amount: Number(fee.price),
+          currency: fee.currency?.trim() || 'HKD',
+        }));
     const feeLines: PhoneFeeLine[] = [
       ...parts.map((part) => ({
         label: part.part_name || part.part_code || '零件',
@@ -748,15 +768,29 @@ export class SrDocumentPhoneService {
         amount: (part.qty ?? 0) * (part.price ?? 0),
         currency: 'CNY',
       })),
-      ...fees.map((fee) => ({
-        label: FEE_LABELS[fee.type] ?? fee.type,
-        detail: fee.remark?.trim() || null,
-        qty: null,
-        unitPrice: null,
-        amount: Number(fee.price),
-        currency: fee.currency?.trim() || 'HKD',
-      })),
+      ...specialFees,
     ];
+
+    // App 提交的设备优先读 li_app_sr_device（含 solution）；历史单回退旧表联表
+    const phoneDevices: PhoneDevice[] = appDevices.length
+      ? appDevices.map((device) => ({
+          model: device.modelNo?.trim() || null,
+          sn: device.sn?.trim() || null,
+          problem: device.problem?.trim() || null,
+          problemSet: device.problemSet?.trim() || null,
+          problemCause: device.problemCause?.trim() || null,
+          solution: device.solution?.trim() || null,
+          remark: device.remark?.trim() || null,
+        }))
+      : devices.map((device) => ({
+          model: device.model_num?.trim() || null,
+          sn: device.sn?.trim() || null,
+          problem: device.problem?.trim() || null,
+          problemSet: device.problem_set?.trim() || null,
+          problemCause: device.problem_cause?.trim() || null,
+          solution: null,
+          remark: device.remark?.trim() || null,
+        }));
 
     return {
       srNo: number,
@@ -767,15 +801,7 @@ export class SrDocumentPhoneService {
       departure: formatWallClock(header.dept_datetime),
       staffName:
         header.staff_name?.trim() || header.handle_staff?.trim() || null,
-      devices: devices.map((device) => ({
-        model: device.model_num?.trim() || null,
-        sn: device.sn?.trim() || null,
-        problem: device.problem?.trim() || null,
-        problemSet: device.problem_set?.trim() || null,
-        problemCause: device.problem_cause?.trim() || null,
-        solution: null,
-        remark: device.remark?.trim() || null,
-      })),
+      devices: phoneDevices,
       fees: feeLines,
       total: header.charge_amt,
       signature: signature
