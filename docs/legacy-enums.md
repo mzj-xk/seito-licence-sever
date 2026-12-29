@@ -118,6 +118,15 @@
 需要确认：`DE / IN / UD / IP / IO / IS / CD / IY / PU / IM` 的含义。
 尤其是 `DE`（2,685 台），现在全部显示「闲置」。
 
+### 4.1 `li_item.item_type`（设备归属）
+
+| 值 | 数量 | 含义 | 后端映射 |
+| --- | ---: | --- | --- |
+| `SA` | 793 | 客户设备（都有客户登记） | `ownership: "customer"` |
+| `SE` | 3 | 公司设备/借机库存（2 台无客户、1 台 `OL` 借出中） | `ownership: "seito"` |
+
+> `SE` 的含义由数据推断（公司库存、无客户登记、其中一台状态 `OL`），**待业务确认**；PRD §5.3 的「Seito Equipment」目前按 `item_type = 'SE'` 识别。
+
 ---
 
 ## 5. `mn_staff.status`（员工状态）

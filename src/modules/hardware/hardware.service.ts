@@ -17,11 +17,7 @@ import { legacyIso } from '../../common/legacy-time.js';
 export type WarrantyScope = 'PARTS_AND_LABOUR' | 'LABOUR_ONLY' | 'NONE';
 export type EquipmentStatus = 'CUSTOMER' | 'SEITO_EQUIPMENT';
 export type DeviceStatus =
-  | 'IN_USE'
-  | 'IDLE'
-  | 'UNDER_REPAIR'
-  | 'WRITTEN_OFF'
-  | 'ON_LOAN';
+  'IN_USE' | 'IDLE' | 'UNDER_REPAIR' | 'WRITTEN_OFF' | 'ON_LOAN';
 
 export interface ClientRef {
   clientCode: string;
@@ -92,6 +88,8 @@ export interface HardwareModelSummary {
 export interface HardwareItem {
   id: string;
   sn: string;
+  /** 设备归属：customer = 客户设备；seito = 公司设备（借机） */
+  ownership: 'customer' | 'seito';
   model: HardwareModelSummary;
   equipmentType: EquipmentTypeSummary | null;
   equipmentStatus: EquipmentStatus;
@@ -136,8 +134,9 @@ export interface ServiceRecordItem {
 }
 
 export interface HardwareDetail extends HardwareItem {
-  shop: { shopCode: string; name: string };
-  client: ClientRef;
+  /** 公司库存设备（借机）没有门店/客户，返回 null */
+  shop: { shopCode: string; name: string } | null;
+  client: ClientRef | null;
   records: ServiceRecordItem[];
   /** includeParts=true 时返回该设备型号的合用零件 */
   parts?: PartSummary[];
@@ -270,6 +269,16 @@ interface HardwareRow {
   shop_name: string | null;
   office_code: string | null;
   client_name1: string | null;
+  item_type: string | null;
+  /** li_item.client_code：设备当前归属（借机用，li_client_hardware 是历史安装记录） */
+  item_client_code: string | null;
+}
+
+interface CurrentClientRow {
+  code: string;
+  name: string | null;
+  office_code: string | null;
+  office_name: string | null;
 }
 
 interface RecordRow {
@@ -383,6 +392,7 @@ function toHardwareItem(row: HardwareRow): HardwareItem {
           nameEn: clean(row.type_desc1),
         }
       : null,
+    ownership: row.item_type?.trim() === 'SE' ? 'seito' : 'customer',
     equipmentStatus:
       EQUIPMENT_STATUS[row.provided_by?.trim() ?? ''] ?? 'CUSTOMER',
     status: DEVICE_STATUS[row.item_status?.trim() ?? ''] ?? 'IDLE',
@@ -407,7 +417,8 @@ const HARDWARE_SELECT = Prisma.sql`
   ch.location, ch.location_additional, ch.warranty_start, ch.warranty_end,
   ch.warranty_type, ch.current_warranty_start, ch.current_warranty_end,
   ch.current_warranty_type, ch.provided_by, ch.remark,
-  i.serial_num, i.model_code, i.status AS item_status,
+  i.serial_num, i.model_code, i.status AS item_status, i.item_type,
+  i.client_code AS item_client_code,
   m.desc1 AS model_desc1, m.desc2 AS model_desc2,
   b.desc1 AS brand_name,
   et.code AS type_code, et.desc1 AS type_desc1, et.desc2 AS type_desc2,
@@ -484,11 +495,12 @@ export class HardwareService {
       client: { clientCode, name: clientName },
       lat: row.shop_lat ?? null,
       lng: row.shop_lng ?? null,
-      coordSystem: row.shop_lat === null || row.shop_lng === null
-        ? null
-        : row.shop_coord_system === 'WGS84'
-          ? 'WGS84'
-          : 'GCJ02',
+      coordSystem:
+        row.shop_lat === null || row.shop_lng === null
+          ? null
+          : row.shop_coord_system === 'WGS84'
+            ? 'WGS84'
+            : 'GCJ02',
       broadbandCompany: clean(row.broadband_name),
       broadbandExpiry: legacyIso(row.broadband_expiry),
       fixedIp: row.fix_ip === true,
@@ -582,6 +594,48 @@ export class HardwareService {
     };
   }
 
+  /**
+   * 扫 SN 查公司库存（借机）：`li_client_hardware` 里没有客户登记，
+   * 但 `li_item` 里有（`item_type = 'SE'`，如公司借机）。
+   * PRD §5.2/§5.3：扫到 Seito Equipment 时 App 进入借机流程。
+   */
+  private async findStockBySn(sn: string): Promise<HardwareRow | undefined> {
+    const rows = await this.prisma.$queryRaw<HardwareRow[]>(Prisma.sql`
+      SELECT
+        NULL::varchar AS client_code,
+        i.key_code AS item_key_code,
+        NULL::timestamp AS delivery_date,
+        NULL::timestamp AS start_use_date,
+        NULL::text AS location,
+        NULL::text AS location_additional,
+        NULL::timestamp AS warranty_start,
+        NULL::timestamp AS warranty_end,
+        NULL::varchar AS warranty_type,
+        NULL::timestamp AS current_warranty_start,
+        NULL::timestamp AS current_warranty_end,
+        NULL::varchar AS current_warranty_type,
+        i.provided_by,
+        i.remarks AS remark,
+        i.serial_num, i.model_code, i.status AS item_status, i.item_type,
+  i.client_code AS item_client_code,
+        m.desc1 AS model_desc1, m.desc2 AS model_desc2,
+        b.desc1 AS brand_name,
+        et.code AS type_code, et.desc1 AS type_desc1, et.desc2 AS type_desc2,
+        NULL::varchar AS shop_name,
+        NULL::varchar AS office_code,
+        NULL::varchar AS client_name1
+      FROM li_item i
+      LEFT JOIN li_model m ON m.code = i.model_code
+      LEFT JOIN li_brand b ON b.code = m.brand_code
+      LEFT JOIN li_equipment_type et ON et.code = m.equipment_type_code
+      WHERE btrim(i.serial_num) = ${sn}
+        AND btrim(coalesce(i.item_type, '')) = 'SE'
+      LIMIT 1
+    `);
+
+    return rows[0];
+  }
+
   async getBySn(
     sn: string,
     options: HardwareDetailOptions = {},
@@ -595,7 +649,8 @@ export class HardwareService {
       LIMIT 1
     `);
 
-    const row = rows[0];
+    // 客户登记设备找不到时，回退查公司库存（借机）：PRD §5.2/§5.3 需要识别 Seito Equipment
+    const row = rows[0] ?? (await this.findStockBySn(value));
 
     if (!row) {
       throw new HardwareNotFoundException(value);
@@ -604,6 +659,53 @@ export class HardwareService {
     const item = toHardwareItem(row);
     const shopCode = row.client_code?.trim() ?? '';
     const clientCode = row.office_code?.trim() ?? '';
+
+    let shop: HardwareDetail['shop'] = null;
+    let client: ClientRef | null = null;
+
+    if (item.ownership === 'seito') {
+      // 借机的当前归属以 li_item.client_code 为准：
+      // li_client_hardware 里是历史安装记录，可能指向旧门店（借出/回收后不会更新）
+      const current = row.item_client_code?.trim();
+
+      if (current) {
+        const [currentClient] = await this.prisma.$queryRaw<CurrentClientRow[]>(
+          Prisma.sql`
+            SELECT btrim(c.code) AS code, c.name1 AS name,
+                   btrim(c.office_code) AS office_code, oc.name1 AS office_name
+            FROM li_client c
+            LEFT JOIN li_client oc ON oc.code = c.office_code
+            WHERE btrim(c.code) = ${current}
+            LIMIT 1
+          `,
+        );
+
+        if (currentClient) {
+          shop = {
+            shopCode: currentClient.code,
+            name: clean(currentClient.name) ?? currentClient.code,
+          };
+          const office = currentClient.office_code?.trim();
+
+          client = office
+            ? {
+                clientCode: office,
+                name: clean(currentClient.office_name) ?? office,
+              }
+            : null;
+        } else {
+          // 旧库偶有 li_item.client_code 指向不存在的门店（数据不一致）：至少返回编号
+          shop = { shopCode: current, name: current };
+        }
+      }
+    } else {
+      shop = row.client_code
+        ? { shopCode, name: clean(row.shop_name) ?? shopCode }
+        : null;
+      client = row.office_code
+        ? { clientCode, name: clean(row.client_name1) ?? clientCode }
+        : null;
+    }
 
     const records = await this.prisma.$queryRaw<RecordRow[]>(Prisma.sql`
       SELECT sr.sr_number, sr.job_number, sr.handle_staff, sr.create_datetime,
@@ -625,14 +727,8 @@ export class HardwareService {
 
     const result: HardwareDetail = {
       ...item,
-      shop: {
-        shopCode,
-        name: clean(row.shop_name) ?? shopCode,
-      },
-      client: {
-        clientCode,
-        name: clean(row.client_name1) ?? clientCode,
-      },
+      shop,
+      client,
       records: records.map((record) => this.toRecord(record, value)),
     };
 
@@ -728,7 +824,8 @@ export class HardwareService {
           deviceCount: row.device_count ?? 0,
           problem: clean(row.problem_item_name) ?? clean(row.problem_item),
           problemSet: clean(row.problem_set_name) ?? clean(row.problem_set),
-          problemCause: clean(row.problem_cause_name) ?? clean(row.problem_cause),
+          problemCause:
+            clean(row.problem_cause_name) ?? clean(row.problem_cause),
           remark: clean(row.remark),
         } satisfies ShopRecordSummary;
       }),

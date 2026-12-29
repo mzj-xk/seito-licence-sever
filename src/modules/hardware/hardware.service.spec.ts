@@ -63,6 +63,8 @@ const hardwareRow = {
   shop_name: '稻香-尖沙咀店',
   office_code: 'C001',
   client_name1: '稻香集團',
+  item_type: 'SA',
+  item_client_code: 'S00982',
 };
 
 const recordRow = {
@@ -315,8 +317,70 @@ describe('HardwareService', () => {
     expect(result.parts).toEqual([]);
   });
 
+  it('客户设备的 ownership 为 customer，带门店/客户', async () => {
+    const { service } = createService([[hardwareRow], []]);
+
+    const result = await service.getBySn('TESTSN001');
+
+    expect(result.ownership).toBe('customer');
+    expect(result.shop).toEqual({ shopCode: 'S00982', name: '稻香-尖沙咀店' });
+    expect(result.client).toEqual({ clientCode: 'C001', name: '稻香集團' });
+  });
+
+  it('借机（SE）的门店/客户以 li_item.client_code 为准，不用历史安装记录', async () => {
+    const loanRow = {
+      ...hardwareRow,
+      client_code: 'S00010',
+      item_type: 'SE',
+      item_client_code: 'S20002',
+      item_status: 'OL',
+    };
+    const { service } = createService([
+      [loanRow],
+      [
+        {
+          code: 'S20002',
+          name: '借机门店',
+          office_code: 'C90005',
+          office_name: '借机客户',
+        },
+      ],
+      [],
+    ]);
+
+    const result = await service.getBySn('TESTSN001');
+
+    expect(result.ownership).toBe('seito');
+    expect(result.shop).toEqual({ shopCode: 'S20002', name: '借机门店' });
+    expect(result.client).toEqual({ clientCode: 'C90005', name: '借机客户' });
+  });
+
+  it('客户登记找不到时回退公司库存（借机）：ownership=seito，shop/client 为 null', async () => {
+    const stockRow = {
+      ...hardwareRow,
+      client_code: null,
+      item_key_code: 'STOCKITEM1',
+      serial_num: 'SEITO-SN-001',
+      item_type: 'SE',
+      item_client_code: null,
+      shop_name: null,
+      office_code: null,
+      client_name1: null,
+      item_status: 'OL',
+    };
+    const { service, queryRaw } = createService([[], [stockRow], []]);
+
+    const result = await service.getBySn('SEITO-SN-001');
+
+    expect(result.ownership).toBe('seito');
+    expect(result.shop).toBeNull();
+    expect(result.client).toBeNull();
+    expect(result.records).toEqual([]);
+    expect(String(queryRaw.mock.calls[1]?.[0]?.sql)).toContain('item_type');
+  });
+
   it('SN 不存在返回 HardwareNotFoundException', async () => {
-    const { service } = createService([[]]);
+    const { service } = createService([[], []]);
 
     await expect(service.getBySn('NOPE')).rejects.toBeInstanceOf(
       HardwareNotFoundException,

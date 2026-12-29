@@ -946,6 +946,21 @@ GET /api/hardware/{sn}?limit=all&includeParts=true
 
 > 一条接口同时给出设备、门店/客户、维修记录、合用零件，P08 → P09 不需要二次请求。
 
+`ownership`（设备归属）：
+
+| 值 | 含义 | 来源 |
+| --- | --- | --- |
+| `customer` | 客户设备 | `li_item.item_type = 'SA'` |
+| `seito` | 公司设备（借机） | `li_item.item_type = 'SE'` |
+
+扫到公司借机（PRD §5.3 的 Seito Equipment）时：
+
+- **库存中**（`li_item.client_code` 为空）：`shop` / `client` 返回 `null`
+- **已借出**（状态 `OL`）：`shop` 为当前借出的门店（以 `li_item.client_code` 为准，**不用** `li_client_hardware` 里的历史安装记录）
+- `records` 仍按 SN 返回维修历史
+
+App 据此进入借机流程（显示「替換另一台借機」）。
+
 ```jsonc
 {
   "code": 200000,
@@ -953,6 +968,7 @@ GET /api/hardware/{sn}?limit=all&includeParts=true
   "data": {
     "id": "00023261",
     "sn": "93921241521",
+    "ownership": "customer",
     "model": {
       "code": "I1042",
       "nameZh": "Preh 80 Keyboard",
