@@ -169,6 +169,7 @@ describe('RecordsService.submit', () => {
       sqls.some((sql) => sql.includes('li_service_record_inhouse_col')),
     ).toBe(true);
     expect(sqls.some((sql) => sql.includes("SET status = 'C'"))).toBe(true);
+    expect(sqls.some((sql) => sql.includes('closed_on'))).toBe(true);
 
     // 新表：5 个文本字段 + 照片引用
     expect(tx.appSrDevice.create).toHaveBeenCalledWith({

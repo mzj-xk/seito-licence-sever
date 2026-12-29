@@ -24,6 +24,7 @@ const baseRow = {
   arr_est_time: null as Date | null,
   call_time: new Date('2025-05-18T01:28:00.000Z'),
   create_time: new Date('2025-05-18T01:28:47.411Z'),
+  closed_on: null as Date | null,
   client_name1: '稻香-尖沙咀店',
   client_name2: null,
   shop_address: '尖沙咀彌敦道63號',
@@ -96,6 +97,21 @@ function createServiceRaw(responses: unknown[][]) {
 }
 
 describe('JobsService', () => {
+  it('已关闭工单返回 closedOn（今天已完成）', async () => {
+    const { service } = createService([
+      {
+        ...baseRow,
+        status: 'C',
+        closed_on: new Date('2026-12-28T03:30:00.000Z'),
+      },
+    ]);
+
+    const result = await service.list({ status: 'CLOSED' }, '0021322');
+
+    expect(result.jobs[0]?.status).toBe('CLOSED');
+    expect(result.jobs[0]?.closedOn).toBe('2026-12-27T19:30:00.000Z');
+  });
+
   it('门店工单映射为 OPEN，并带门店/客户名', async () => {
     const { service } = createService([baseRow]);
 
@@ -136,6 +152,7 @@ describe('JobsService', () => {
         myStatus: 'pending',
         priority: 'NORMAL',
         updatedAt: '2025-05-17T17:28:47.411Z',
+        closedOn: null,
         bookingStartInMin: null,
         distanceHintM: null,
         maintenanceType: null,

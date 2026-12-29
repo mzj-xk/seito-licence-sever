@@ -853,23 +853,56 @@ export class HardwareService {
       throw new ServiceRecordNotFoundException(number);
     }
 
-    const devices = await this.prisma.$queryRaw<RecordDeviceRow[]>(Prisma.sql`
-      SELECT p.serial_num, p.model_num, p.problem_item, p.problem_set,
-             p.problem_cause, p.remark,
-             psi.desc1 AS problem_item_name,
-             ps.desc1 AS problem_set_name,
-             pc.desc1 AS problem_cause_name,
-             i.model_code, m.desc1 AS model_desc1, m.desc2 AS model_desc2
-      FROM li_service_record_problem p
-      LEFT JOIN li_item i ON i.key_code = p.item_key_code
-      LEFT JOIN li_model m ON m.code = i.model_code
-      LEFT JOIN li_problem_set ps ON ps.code = p.problem_set
-      LEFT JOIN li_problem_cause pc ON pc.code = p.problem_cause
-      LEFT JOIN li_problem_set_item psi
-        ON psi.problem_set_code = p.problem_set AND psi.problem_code = p.problem_item
-      WHERE btrim(p.sr_number) = ${number}
-      ORDER BY p.line NULLS LAST, p.code
-    `);
+    // App 提交的单据问题字段是自由文本，存 li_app_sr_device（旧表代码列空）；
+    // 有记录时优先读新表，历史单（桌面端创建）回退旧表联表取描述
+    const [devices, appDevices] = await Promise.all([
+      this.prisma.$queryRaw<RecordDeviceRow[]>(Prisma.sql`
+        SELECT p.serial_num, p.model_num, p.problem_item, p.problem_set,
+               p.problem_cause, p.remark,
+               psi.desc1 AS problem_item_name,
+               ps.desc1 AS problem_set_name,
+               pc.desc1 AS problem_cause_name,
+               i.model_code, m.desc1 AS model_desc1, m.desc2 AS model_desc2
+        FROM li_service_record_problem p
+        LEFT JOIN li_item i ON i.key_code = p.item_key_code
+        LEFT JOIN li_model m ON m.code = i.model_code
+        LEFT JOIN li_problem_set ps ON ps.code = p.problem_set
+        LEFT JOIN li_problem_cause pc ON pc.code = p.problem_cause
+        LEFT JOIN li_problem_set_item psi
+          ON psi.problem_set_code = p.problem_set AND psi.problem_code = p.problem_item
+        WHERE btrim(p.sr_number) = ${number}
+        ORDER BY p.line NULLS LAST, p.code
+      `),
+      this.prisma.appSrDevice.findMany({
+        where: { srNo: number },
+        orderBy: [{ line: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
+
+    const recordDevices: RecordDevice[] = appDevices.length
+      ? appDevices.map((device) => ({
+          sn: device.sn?.trim() ?? '',
+          modelCode: device.modelNo?.trim() || null,
+          modelNameZh: device.name?.trim() || null,
+          modelNameEn: null,
+          problem: device.problem?.trim() || null,
+          problemSet: device.problemSet?.trim() || null,
+          problemCause: device.problemCause?.trim() || null,
+          solution: device.solution?.trim() || null,
+          remark: device.remark?.trim() || null,
+        }))
+      : devices.map((row) => ({
+          sn: row.serial_num?.trim() ?? '',
+          modelCode: row.model_code?.trim() || null,
+          modelNameZh: clean(row.model_desc2) ?? clean(row.model_desc1),
+          modelNameEn: clean(row.model_desc1),
+          problem: clean(row.problem_item_name) ?? clean(row.problem_item),
+          problemSet: clean(row.problem_set_name) ?? clean(row.problem_set),
+          problemCause:
+            clean(row.problem_cause_name) ?? clean(row.problem_cause),
+          solution: null,
+          remark: clean(row.remark),
+        }));
 
     const recordNo = header.sr_number.trim();
 
@@ -886,17 +919,7 @@ export class HardwareService {
       arrivedAt: legacyIso(header.arr_datetime),
       departedAt: legacyIso(header.dept_datetime),
       remark: clean(header.remark),
-      devices: devices.map((row) => ({
-        sn: row.serial_num?.trim() ?? '',
-        modelCode: row.model_code?.trim() || null,
-        modelNameZh: clean(row.model_desc2) ?? clean(row.model_desc1),
-        modelNameEn: clean(row.model_desc1),
-        problem: clean(row.problem_item_name) ?? clean(row.problem_item),
-        problemSet: clean(row.problem_set_name) ?? clean(row.problem_set),
-        problemCause: clean(row.problem_cause_name) ?? clean(row.problem_cause),
-        solution: null,
-        remark: clean(row.remark),
-      })),
+      devices: recordDevices,
     };
   }
 

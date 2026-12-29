@@ -112,7 +112,7 @@ Content-Type: multipart/form-data
 | 特别费用 | **不落库**：只在本次渲染 JPG 时使用；合计已含在 `total` 里 |
 | 签名 | 文件存 `UPLOAD_DIR`；`li_app_signature`：`srNo`、`signerName`、`signerRole`、`imageUrl`、`staffCode`、`lat`/`lng`、`signedAt` = `submittedAt` |
 | 照片 | 文件存 `UPLOAD_DIR`；引用写入 `li_app_sr_device.photos`（JSONB，按 machine/before/after/note 分组），不另建表 |
-| 工单状态 | `li_job_order.status` → `C`（已关闭）；`li_app_job_staff_status` → `COMPLETED`（PRD 6.3） |
+| 工单状态 | `li_job_order.status` → `C`，写 `closed_by` / `closed_on`；`li_app_job_staff_status` → `COMPLETED`（PRD 6.3） |
 | 借机 | 只写旧库：`li_service_record_onloan_lend`（model/sn/equ_num）；`returnedAt` 非空时再写 `li_service_record_onloan_ret`。借出/预计归还/备注日期 **PRD 未要求，丢弃** |
 | 收回客人機器 | 旧表 `li_service_record_inhouse_col`：`sr_number`、`code`、`model_num`、`serial_num`、`remark`、`line` |
 | 草稿 | 删除 `li_app_job_draft` |

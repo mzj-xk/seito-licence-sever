@@ -459,6 +459,7 @@ GET /api/jobs?status=OPEN&limit=100
         "problem": "收銀機無法開機",
         "createdAt": "2026-12-21T11:31:49.549Z",
         "updatedAt": "2026-12-21T11:31:49.549Z",
+        "closedOn": null,
         "expectedArriveAt": null,
         "bookingStartInMin": null,
         "distanceHintM": null,
@@ -500,6 +501,7 @@ GET /api/jobs?status=OPEN&limit=100
 | `assignee.position` | null | 暂无职位数据 |
 | `createdAt` | ISO \| null | `li_job_order.create_time` |
 | `updatedAt` | ISO \| null | 暂无独立更新时间，**暂时等于 `createdAt`** |
+| `closedOn` | ISO \| null | 关单时间（`li_job_order.closed_on`），用于「今天已完成」；未关单为 `null` |
 | `expectedArriveAt` | ISO \| null | 预约到场时间 `arr_est_time` |
 | `bookingStartInMin` | int \| null | 距预约时间 **1–60 分钟**时才给值，其余 `null` |
 | `distanceHintM` / `maintenance*` | null | 预留字段，暂未映射 |
@@ -1128,6 +1130,8 @@ GET /api/shops/S20479/records?type=SR&limit=10
 - 门店不存在 → `404` + `404107`
 
 ### 7.6 维修单只读详情（P09 / P26）
+
+> 设备与 5 个问题字段：App 提交的单据优先读 `li_app_sr_device`（自由文本，含 `solution`）；桌面端创建的历史单回退 `li_service_record_problem` 联表取描述。
 
 ```
 GET /api/records/SR240622

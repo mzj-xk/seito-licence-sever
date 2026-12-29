@@ -402,7 +402,10 @@ export class RecordsService {
         // 关单：旧表状态 C + 负责人进度 COMPLETED + 删草稿（PRD 6.3）
         await tx.$executeRaw(Prisma.sql`
           UPDATE li_job_order
-          SET status = 'C', last_modify_by = ${staffId}
+          SET status = 'C',
+              last_modify_by = ${staffId},
+              closed_by = ${staffId},
+              closed_on = timezone('Asia/Hong_Kong', now())
           WHERE btrim(job_number) = ${jobNo}
         `);
 

@@ -82,15 +82,18 @@ const recordRow = {
   problem_cause_name: 'Software Re-install',
 };
 
-function createService(responses: unknown[][]) {
+function createService(responses: unknown[][], appDevices: unknown[] = []) {
   const queryRaw = vi.fn();
   for (const response of responses) queryRaw.mockResolvedValueOnce(response);
+  const findAppDevices = vi.fn().mockResolvedValue(appDevices);
 
   return {
     service: new HardwareService({
       $queryRaw: queryRaw,
+      appSrDevice: { findMany: findAppDevices },
     } as unknown as PrismaService),
     queryRaw,
+    findAppDevices,
   };
 }
 
@@ -296,6 +299,57 @@ describe('HardwareService', () => {
       solution: null,
       remark: '已恢復',
     });
+  });
+
+  it('App 提交的维修单详情优先读 li_app_sr_device（含 solution）', async () => {
+    const { service } = createService(
+      [
+        [
+          {
+            sr_number: 'SR240622 ',
+            job_number: '2505-00691 ',
+            client_code: 'S00982 ',
+            handle_staff: '0022745',
+            create_datetime: new Date('2025-05-13T17:36:56.572Z'),
+            arr_datetime: null,
+            dept_datetime: null,
+            remark: null,
+            client_name: '稻香-尖沙咀店',
+            office_code: 'C001',
+            office_name: '稻香集團',
+          },
+        ],
+        [],
+      ],
+      [
+        {
+          sn: 'APP-SN-001',
+          modelNo: 'I1139',
+          name: 'HP PC T5000',
+          problem: '開機無顯示',
+          problemSet: '電源問題',
+          problemCause: '電容老化',
+          solution: '更換電源板',
+          remark: '加急',
+        },
+      ],
+    );
+
+    const result = await service.getRecord('SR240622');
+
+    expect(result.devices).toEqual([
+      {
+        sn: 'APP-SN-001',
+        modelCode: 'I1139',
+        modelNameZh: 'HP PC T5000',
+        modelNameEn: null,
+        problem: '開機無顯示',
+        problemSet: '電源問題',
+        problemCause: '電容老化',
+        solution: '更換電源板',
+        remark: '加急',
+      },
+    ]);
   });
 
   it('维修单不存在返回 ServiceRecordNotFoundException', async () => {

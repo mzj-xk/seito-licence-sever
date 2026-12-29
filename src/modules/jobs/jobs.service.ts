@@ -109,6 +109,8 @@ export interface JobListItem {
   createdAt: string | null;
   /** 旧库没有 updated_at；暂用 create_time */
   updatedAt: string | null;
+  /** 关单时间（li_job_order.closed_on），用于「今天已完成」 */
+  closedOn: string | null;
   expectedArriveAt: string | null;
   bookingStartInMin: number | null;
   distanceHintM: number | null;
@@ -205,6 +207,7 @@ interface JobRow {
   arr_est_time: Date | null;
   call_time: Date | null;
   create_time: Date | null;
+  closed_on: Date | null;
   client_name1: string | null;
   client_name2: string | null;
   shop_address: string | null;
@@ -233,7 +236,7 @@ interface JobRow {
 const JOB_SELECT = Prisma.sql`
   j.job_number, j.job_type, j.action_type, j.status, j.act_staff,
   j.create_staff, j.client_code,
-  j.problem, j.urgent, j.arr_est_time, j.call_time, j.create_time,
+  j.problem, j.urgent, j.arr_est_time, j.call_time, j.create_time, j.closed_on,
   c.name1 AS client_name1, c.name2 AS client_name2,
   c.address1 AS shop_address, c.address2 AS shop_address2,
   c.address3 AS shop_address3, j.contact AS shop_contact,
@@ -1041,6 +1044,7 @@ export class JobsService {
       },
       // 旧库没有 updated_at；先用 create_time 兜底
       updatedAt: legacyIso(row.create_time),
+      closedOn: legacyIso(row.closed_on),
       bookingStartInMin: bookingStartInMin(row.arr_est_time, now),
       distanceHintM: null,
       maintenanceType: null,
