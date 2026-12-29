@@ -177,9 +177,12 @@ export class RecordsService {
     // 5. 型号 / 零件校验（旧表有外键）+ 零件单价（旧表快照）
     const modelCodes = [
       ...new Set(
-        payload.hardwares
-          .map((hw) => hw.modelNo?.trim())
-          .filter((code): code is string => !!code),
+        [
+          ...payload.hardwares.map((hw) => hw.modelNo?.trim()),
+          ...payload.collectedCustomerHardware.map((item) =>
+            item.modelNo?.trim(),
+          ),
+        ].filter((code): code is string => !!code),
       ),
     ];
     const modelRows = modelCodes.length
@@ -346,6 +349,22 @@ export class RecordsService {
           }
 
           line += 1;
+        }
+
+        // 收回客人機器（PRD 5.7）：写旧表 li_service_record_inhouse_col
+        let inhouseLine = 1;
+
+        for (const item of payload.collectedCustomerHardware) {
+          await tx.$executeRaw(Prisma.sql`
+            INSERT INTO li_service_record_inhouse_col (
+              sr_number, code, model_num, serial_num, remark, line
+            ) VALUES (
+              ${number}, ${`I${String(inhouseLine).padStart(7, '0')}`},
+              ${item.modelNo?.trim() || null}, ${item.sn.trim()},
+              ${item.note?.trim() || null}, ${inhouseLine}
+            )
+          `);
+          inhouseLine += 1;
         }
 
         await tx.appSignature.upsert({

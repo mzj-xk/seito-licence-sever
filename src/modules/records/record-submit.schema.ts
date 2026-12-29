@@ -51,6 +51,13 @@ const hardwareSchema = z.object({
   lends: z.array(lendSchema).default([]),
 });
 
+/** 收回客人機器（PRD 5.7）：写旧表 li_service_record_inhouse_col */
+const inhouseCollectionSchema = z.object({
+  modelNo: z.string().max(32).optional().nullable(),
+  sn: z.string().min(1).max(100),
+  note: z.string().max(2000).optional().nullable(),
+});
+
 const feeSchema = z.object({
   feeId: z.string().max(64).optional(),
   category: z.enum([
@@ -78,6 +85,8 @@ export const recordSubmitSchema = z.object({
   total: z.number().nonnegative(),
   hardwares: z.array(hardwareSchema).min(1),
   fees: z.array(feeSchema).default([]),
+  /** 收回客人機器：每台一条，随单写旧表 inhouse_col */
+  collectedCustomerHardware: z.array(inhouseCollectionSchema).default([]),
   signature: z.object({
     signeeName: z.string().min(1).max(100),
     signeeRole: z.string().min(1).max(100),

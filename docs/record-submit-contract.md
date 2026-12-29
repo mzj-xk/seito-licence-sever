@@ -77,6 +77,9 @@ Content-Type: multipart/form-data
     { "feeId": "fee-01", "category": "transport", "amount": 150.0 },
     { "feeId": "fee-02", "category": "misc", "amount": 80.0 }
   ],
+  "collectedCustomerHardware": [              // 收回客人機器（PRD 5.7），写旧表 inhouse_col
+    { "modelNo": "I1139", "sn": "CUST-SN-001", "note": "客機取回維修" }
+  ],
   "signature": { "signeeName": "陳大文", "signeeRole": "店長" } // 图片在 multipart 的 signature 字段
 }
 ```
@@ -92,6 +95,7 @@ Content-Type: multipart/form-data
 | `submitLocation` | 必填；按门店 100m 围栏校验（`403` + `403101`，复用现有 geofence） |
 | `total` | 必填，≥0；写入 `li_service_record.charge_amt` |
 | `hardwares` | 至少 1 条；`sn` 必填；`modelNo` 必须在 `li_model`（旧表外键）；`parts[].partNo` 必须在 `li_part`、`qty` ≥1 |
+| `collectedCustomerHardware` | 可选；每台 `sn` 必填；`modelNo` 必须在 `li_model` |
 | `fees[].category` | 枚举：`non_ma_client` / `non_ma_time` / `transport` / `loan` / `misc`（→ `OTHER`） |
 | `signature` | `signeeName` / `signeeRole` 必填；文件必填 |
 
@@ -110,6 +114,7 @@ Content-Type: multipart/form-data
 | 照片 | 文件存 `UPLOAD_DIR`；引用写入 `li_app_sr_device.photos`（JSONB，按 machine/before/after/note 分组），不另建表 |
 | 工单状态 | `li_job_order.status` → `C`（已关闭）；`li_app_job_staff_status` → `COMPLETED`（PRD 6.3） |
 | 借机 | 只写旧库：`li_service_record_onloan_lend`（model/sn/equ_num）；`returnedAt` 非空时再写 `li_service_record_onloan_ret`。借出/预计归还/备注日期 **PRD 未要求，丢弃** |
+| 收回客人機器 | 旧表 `li_service_record_inhouse_col`：`sr_number`、`code`、`model_num`、`serial_num`、`remark`、`line` |
 | 草稿 | 删除 `li_app_job_draft` |
 
 ### 4.1 新表 `li_app_sr_device`

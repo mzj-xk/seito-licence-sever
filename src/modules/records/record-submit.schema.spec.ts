@@ -37,6 +37,9 @@ const example = {
     { feeId: 'fee-01', category: 'transport', amount: 150 },
     { feeId: 'fee-02', category: 'misc', amount: 80 },
   ],
+  collectedCustomerHardware: [
+    { modelNo: 'I1139', sn: 'CUST-SN-001', note: '客機取回' },
+  ],
   signature: { signeeName: '陳大文', signeeRole: '店長' },
 };
 
@@ -50,6 +53,7 @@ describe('recordSubmitSchema', () => {
       expect(parsed.data.hardwares).toHaveLength(1);
       expect(parsed.data.hardwares[0]?.solution).toContain('更換電源板');
       expect(parsed.data.fees).toHaveLength(2);
+      expect(parsed.data.collectedCustomerHardware).toHaveLength(1);
     }
   });
 
@@ -63,6 +67,15 @@ describe('recordSubmitSchema', () => {
       recordSubmitSchema.safeParse({
         ...example,
         fees: [{ category: 'unknown', amount: 1 }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('收回客人機器缺少 sn 时拒绝', () => {
+    expect(
+      recordSubmitSchema.safeParse({
+        ...example,
+        collectedCustomerHardware: [{ modelNo: 'I1139' }],
       }).success,
     ).toBe(false);
   });

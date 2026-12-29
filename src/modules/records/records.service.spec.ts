@@ -47,6 +47,9 @@ const payload: RecordSubmitPayload = {
     },
   ],
   fees: [{ category: 'transport', amount: 150 }],
+  collectedCustomerHardware: [
+    { modelNo: 'M1', sn: 'CUST-SN-001', note: '客機取回' },
+  ],
   signature: { signeeName: '陳大文', signeeRole: '店長' },
 };
 
@@ -162,6 +165,9 @@ describe('RecordsService.submit', () => {
     expect(sqls.some((sql) => sql.includes('li_service_record_part'))).toBe(
       true,
     );
+    expect(
+      sqls.some((sql) => sql.includes('li_service_record_inhouse_col')),
+    ).toBe(true);
     expect(sqls.some((sql) => sql.includes("SET status = 'C'"))).toBe(true);
 
     // 新表：5 个文本字段 + 照片引用

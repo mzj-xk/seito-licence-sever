@@ -1340,6 +1340,9 @@ final res = await dio.post(
     { "feeId": "fee-01", "category": "transport", "amount": 150.0 },
     { "feeId": "fee-02", "category": "misc", "amount": 80.0 }
   ],
+  "collectedCustomerHardware": [              // 收回客人機器（PRD 5.7），写旧表 inhouse_col
+    { "modelNo": "I1139", "sn": "CUST-SN-001", "note": "客機取回維修" }
+  ],
   "signature": { "signeeName": "陳大文", "signeeRole": "店長" } // 图片在 multipart 的 signature 字段
 }
 ```
