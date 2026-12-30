@@ -1885,6 +1885,32 @@ POST /api/uploads        multipart/form-data，字段名 file
 }
 ```
 
+## 11.1 日志查看（Web 调试端）
+
+服务端按 HKT 日期写 `logs/app-YYYY-MM-DD.log`，一行一条：
+
+```
+2026-12-30 09:00:00.001 [LOG] [HTTP] GET /api/jobs 200 12ms {"traceId":"…","staff":"0001018"}
+2026-12-30 09:00:02.003 [ERROR] [RecordsService] record.submit failed
+```
+
+级别：`error` / `warn` / `log` / `debug` / `verbose`；写入文件的最低级别由 `LOG_LEVEL` 控制，保留 `LOG_RETENTION_DAYS` 天（默认 14）。
+
+```
+GET /api/logs/dates
+→ { "dates": ["2026-12-30", "2026-12-29"] }
+
+GET /api/logs?date=2026-12-30&level=error,warn&tail=1000
+→ { "date": "…", "lines": [{ "time": "…", "level": "ERROR", "context": "…", "message": "…" }], "totalLines": 38421, "truncated": true }
+
+GET /api/logs/download?date=2026-12-30
+→ text/plain 附件，流式返回整个文件
+```
+
+- 查看器用 `tail`（默认 1000，最大 5000）+ `level` 服务端过滤，避免大响应
+- 完整文件走下载接口（流式，不进 JSON 信封）
+- 仅登录用户可访问
+
 ## 12. 健康检查
 
 ```

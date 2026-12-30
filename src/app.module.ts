@@ -24,6 +24,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
 import { DeliveryModule } from './modules/delivery/delivery.module.js';
 import { RecordsModule } from './modules/records/records.module.js';
+import { LogsModule } from './modules/logs/logs.module.js';
 import { UploadsModule } from './modules/uploads/uploads.module.js';
 
 /**
@@ -62,6 +63,7 @@ import { UploadsModule } from './modules/uploads/uploads.module.js';
     UploadsModule,
     DeliveryModule,
     RecordsModule,
+    LogsModule,
     DbBrowserModule,
   ],
   controllers: [AppController],

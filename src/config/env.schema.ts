@@ -46,6 +46,19 @@ export const EnvSchema = z.object({
     .default(7),
   /** 电子工单 JPG 私有目录；默认 <repo>/private/sr-docs，不静态暴露 */
   SR_DOCUMENT_DIR: z.string().optional(),
+  /** 日志目录（按日期分文件 app-YYYY-MM-DD.log）；默认 <repo>/logs */
+  LOG_DIR: z.string().optional(),
+  /** 写入文件的最低级别：error / warn / log / debug / verbose */
+  LOG_LEVEL: z
+    .enum(['error', 'warn', 'log', 'debug', 'verbose'])
+    .default('log'),
+  /** false 时只打控制台，不写文件（测试/本地可关） */
+  LOG_TO_FILE: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  /** 日志保留天数，超期文件在启动/切日时删除 */
+  LOG_RETENTION_DAYS: z.coerce.number().int().positive().max(365).default(14),
   /** 交付链接的对外基地址（二维码里的域名）；不配时用请求的 Origin */
   PUBLIC_BASE_URL: z.string().url().optional(),
   /** 到場地理围栏半径（米）：`ON_SITE` 必须带 lat/lng，超出半径返回 403 + 403101 */
