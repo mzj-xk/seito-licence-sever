@@ -352,6 +352,8 @@ depart/arrive/submit 等写操作一律走 `/sync/batch`（在线时 batch 立�
 > 客户端可用 `job.cancelled` / `job.completed` 直接把该单从列表移除，无需重拉；
 > `job.reopened` / `job.created` / `job.updated` 建议重拉列表。
 
+> 事件只推给该工单的负责人（`staff:<assigneeId>` 房间），改派时同时通知原负责人；**不是全局广播**。
+
 推送统一使用 **CloudEvents 1.0** 信封，WebSocket 与 FCM 复用同一结构：
 
 ```jsonc

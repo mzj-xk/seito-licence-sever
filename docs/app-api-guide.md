@@ -376,6 +376,10 @@ socket.emit('ping', (ack) => { /* ack = { event: 'pong', data: { pong: true, tim
 | `job.reassigned` | 负责人被改派 |
 | `job.deleted` | 工单被删除 |
 
+- 服务端**只推给该工单的负责人**（`staff:<assigneeId>` 房间）；`job.reassigned` 会同时推给原负责人和新负责人
+- 不是全局广播，App 不需要再按工号过滤（保留判断也无害）
+- 事件由数据库变更驱动：Web 调试端、桌面端、后端自身的写操作走同一条链路
+
 载荷（CloudEvents 1.0，只有结构化字段）：
 
 ```jsonc
