@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { DevicesService } from './devices.service.js';
 
@@ -8,12 +9,20 @@ function createService() {
     appDeviceToken: {
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
       upsert: vi.fn().mockResolvedValue({}),
-      findMany: vi.fn().mockResolvedValue([{ token: 't1' }, { token: 't2' }]),
+      findMany: vi.fn().mockResolvedValue([
+        { token: 't1', provider: 'fcm' },
+        { token: 't2', provider: 'jpush' },
+      ]),
     },
   };
 
+  const config = {
+    get: (key: string) =>
+      key === 'PUSH_DEFAULT_PROVIDER' ? 'jpush' : undefined,
+  } as unknown as ConfigService;
+
   return {
-    service: new DevicesService(prisma as unknown as PrismaService),
+    service: new DevicesService(prisma as unknown as PrismaService, config),
     prisma,
   };
 }
@@ -29,9 +38,48 @@ describe('DevicesService', () => {
     });
     expect(prisma.appDeviceToken.upsert).toHaveBeenCalledWith({
       where: { token: 't1' },
-      create: { token: 't1', staffCode: '0001018', platform: 'android' },
-      update: { staffCode: '0001018', platform: 'android' },
+      create: {
+        token: 't1',
+        staffCode: '0001018',
+        platform: 'android',
+        provider: 'jpush',
+      },
+      update: {
+        staffCode: '0001018',
+        platform: 'android',
+        provider: 'jpush',
+      },
     });
+  });
+
+  it('可显式指定 fcm 渠道上报', async () => {
+    const { service, prisma } = createService();
+
+    await service.register('t1', '0001018', 'android', 'fcm');
+
+    expect(prisma.appDeviceToken.upsert).toHaveBeenCalledWith({
+      where: { token: 't1' },
+      create: {
+        token: 't1',
+        staffCode: '0001018',
+        platform: 'android',
+        provider: 'fcm',
+      },
+      update: {
+        staffCode: '0001018',
+        platform: 'android',
+        provider: 'fcm',
+      },
+    });
+  });
+
+  it('devicesOf 返回 token 与渠道', async () => {
+    const { service } = createService();
+
+    await expect(service.devicesOf(['0001018'])).resolves.toEqual([
+      { token: 't1', provider: 'fcm' },
+      { token: 't2', provider: 'jpush' },
+    ]);
   });
 
   it('tokensOf 去重并过滤空工号', async () => {

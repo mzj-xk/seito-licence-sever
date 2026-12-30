@@ -32,8 +32,8 @@
 | GET | `/api/clients/{clientCode}` | 客户资料 | 需要 |
 | GET | `/api/clients/{clientCode}/shops` | 客户名下门店 | 需要 |
 | GET | `/api/staff` | 员工目录（建单/改派下拉） | 需要 |
-| POST | `/api/devices/push-token` | 上报 FCM 推送 token | 需要 |
-| DELETE | `/api/devices/push-token` | 删除 FCM 推送 token | 需要 |
+| POST | `/api/devices/push-token` | 上报推送 token（FCM / 极光） | 需要 |
+| DELETE | `/api/devices/push-token` | 删除推送 token | 需要 |
 | GET | `/api/models` | 设备型号目录（零件筛选下拉） | 需要 |
 | GET | `/api/parts` | 零件搜索 | 需要 |
 | GET | `/api/parts/{code}` | 零件详情 | 需要 |
@@ -1557,20 +1557,27 @@ GET /api/staff?kw=Mike&limit=50
 - 工号保留前导零
 - 只读，App 可用于展示负责人，不要用它做权限判断
 
-### 8.5 推送 token（FCM）
+### 8.5 推送 token（FCM / 极光）
 
-登录成功后把设备的 FCM token 上报给后端，用于 App 在后台/关闭时接收工单变更。
+登录成功后把设备的推送 token 上报给后端，用于 App 在后台/关闭时接收工单变更。
 
 ```
 POST /api/devices/push-token
-{ "token": "fcm-device-token", "platform": "android" }
+{ "token": "fcm-device-token", "platform": "android", "provider": "fcm" }
 → { "code": 200000, "data": { "registered": true } }
 ```
 
 | 字段 | 说明 |
 | --- | --- |
-| `token` | FCM 注册 token（`firebase_messaging` 获取），1..4096 |
+| `token` | `provider=fcm` 时为 FCM 注册 token（`firebase_messaging`）；`provider=jpush` 时为极光 `registrationId`（`jpush_flutter`）。1..4096 |
 | `platform` | `android` / `ios` / `web`，默认 `android` |
+| `provider` | `fcm` / `jpush`，不传用服务端 `PUSH_DEFAULT_PROVIDER`（默认 `jpush`） |
+
+推送渠道按设备选择：
+
+- **港澳/海外**：`fcm`（Android 需 GMS；iOS 走 APNs）
+- **大陆**：`jpush`（Android 可接厂商通道；iOS 走 APNs）
+- 同一工号只保留一台设备，所以一个工号只会有一个 token、一个 provider
 
 登出或换设备时删除：
 
@@ -1584,15 +1591,22 @@ DELETE /api/devices/push-token
 
 - **一个工号只保留一个 token**：上报新 token 会删除该工号其它 token（配合单设备登录）
 - 登录成功、登出时服务端也会清理该工号的旧 token
-- 推送消息是 **data-only**，字段与 WS 事件一致（`eventId` / `type` / `jobNo` / `fromAssigneeId` / `toAssigneeId` …），文案由 App 本地化
+- 推送消息是 **data-only**（FCM）或 `extras` 结构化字段（极光），字段与 WS 事件一致（`eventId` / `type` / `jobNo` / `fromAssigneeId` / `toAssigneeId` …），文案由 App 本地化
 - 收到推送后请调 `GET /api/jobs` 取最新数据
 
 测试接口（**仅供测试使用**，App 不得依赖）：
 
 ```
 POST /api/push/test
-{ "token": "可选" }
-→ { "enabled": true, "dryRun": false, "tokens": 1, "successCount": 1, "failureCount": 0 }
+{ "token": "可选", "provider": "可选（fcm / jpush）" }
+→ {
+  "enabled": true,
+  "dryRun": false,
+  "tokens": 1,
+  "successCount": 1,
+  "failureCount": 0,
+  "providers": { "fcm": { "tokens": 1, "successCount": 1, "failureCount": 0 } }
+}
 ```
 
 ## 9. 零件与型号

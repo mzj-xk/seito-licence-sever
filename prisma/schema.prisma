@@ -77,6 +77,8 @@ model AppDeviceToken {
   token     String   @id @db.Text
   staffCode String   @db.Char(7)
   platform  String   @default("android") @db.VarChar(10)
+  /// 推送渠道：fcm = Firebase token；jpush = 极光 registrationId
+  provider  String   @default("fcm") @db.VarChar(16)
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
   @@index([staffCode])

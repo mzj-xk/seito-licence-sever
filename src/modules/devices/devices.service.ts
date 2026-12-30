@@ -1,11 +1,22 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
 export type DevicePlatform = 'android' | 'ios' | 'web';
+export type PushProviderName = 'fcm' | 'jpush';
+
+/** 设备推送 token（provider 决定用 FCM 还是极光发送） */
+export interface DeviceRow {
+  token: string;
+  provider: string;
+}
 
 @Injectable()
 export class DevicesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
 
   /**
    * 上报推送 token：一个工号只保留一个有效 token（单设备登录），
@@ -15,21 +26,43 @@ export class DevicesService {
     token: string,
     staffCode: string,
     platform: DevicePlatform,
+    provider?: PushProviderName,
   ): Promise<void> {
+    const pushProvider =
+      provider ??
+      this.config.get<PushProviderName>('PUSH_DEFAULT_PROVIDER') ??
+      'fcm';
+
     await this.prisma.$transaction([
       this.prisma.appDeviceToken.deleteMany({
         where: { staffCode, NOT: { token } },
       }),
       this.prisma.appDeviceToken.upsert({
         where: { token },
-        create: { token, staffCode, platform },
-        update: { staffCode, platform },
+        create: { token, staffCode, platform, provider: pushProvider },
+        update: { staffCode, platform, provider: pushProvider },
       }),
     ]);
   }
 
   async remove(token: string): Promise<void> {
     await this.prisma.appDeviceToken.deleteMany({ where: { token } });
+  }
+
+  /** 设备 token + 渠道（推送按 provider 分组发送） */
+  async devicesOf(staffCodes: string[]): Promise<DeviceRow[]> {
+    const codes = [...new Set(staffCodes.filter(Boolean))];
+
+    if (codes.length === 0) {
+      return [];
+    }
+
+    const rows = await this.prisma.appDeviceToken.findMany({
+      where: { staffCode: { in: codes } },
+      select: { token: true, provider: true },
+    });
+
+    return rows.map((row) => ({ token: row.token, provider: row.provider }));
   }
 
   async tokensOf(staffCodes: string[]): Promise<string[]> {

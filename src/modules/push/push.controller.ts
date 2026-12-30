@@ -1,5 +1,12 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
-import { IsOptional, IsString, Length } from 'class-validator';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+} from '@nestjs/common';
+import { IsIn, IsOptional, IsString, Length } from 'class-validator';
 import { SessionInvalidException } from '../../common/http/business.exception.js';
 import type { RequestWithTrace } from '../../common/http/request-with-trace.js';
 import { PushService } from './push.service.js';
@@ -11,6 +18,11 @@ class PushTestDto {
   @IsString()
   @Length(1, 4096)
   readonly token?: string;
+
+  /** 指定渠道（不传用 PUSH_DEFAULT_PROVIDER；仅 token 有值时生效） */
+  @IsOptional()
+  @IsIn(['fcm', 'jpush'])
+  readonly provider?: 'fcm' | 'jpush';
 }
 
 /**
@@ -33,6 +45,6 @@ export class PushController {
       throw new SessionInvalidException();
     }
 
-    return this.push.sendTest(req.staffId, dto.token);
+    return this.push.sendTest(req.staffId, dto.token, dto.provider);
   }
 }

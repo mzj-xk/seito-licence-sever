@@ -92,6 +92,26 @@ export const EnvSchema = z.object({
   FCM_PROJECT_ID: z.string().min(1).optional(),
   FCM_CLIENT_EMAIL: z.string().min(1).optional(),
   FCM_PRIVATE_KEY: z.string().min(1).optional(),
+  /** App 未显式上报 provider 时的默认推送渠道 */
+  PUSH_DEFAULT_PROVIDER: z.enum(['fcm', 'jpush']).default('jpush'),
+  /** 极光推送（大陆 Android / 港澳通用）：默认关闭 */
+  JPUSH_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  JPUSH_DRY_RUN: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  JPUSH_APP_KEY: z.string().min(1).optional(),
+  JPUSH_MASTER_SECRET: z.string().min(1).optional(),
+  /** 极光通知的兜底 alert 文案（默认空，App 从 extras 本地化） */
+  JPUSH_ALERT: z.string().optional(),
+  /** iOS 推送环境：true = 生产 APNs，false = 开发（沙盒） */
+  JPUSH_APNS_PRODUCTION: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
   DB_EVENTS_PUBLICATION: z.string().min(1).default('li_app_pub'),
   /**
    * 调试用的只读数据库浏览器（`GET /api/db/*`）。

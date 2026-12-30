@@ -22,6 +22,11 @@ class RegisterDeviceDto {
   @IsOptional()
   @IsIn(['android', 'ios', 'web'])
   readonly platform?: DevicePlatform;
+
+  /** 推送渠道：不传时用 PUSH_DEFAULT_PROVIDER */
+  @IsOptional()
+  @IsIn(['fcm', 'jpush'])
+  readonly provider?: 'fcm' | 'jpush';
 }
 
 class RemoveDeviceDto {
@@ -51,8 +56,13 @@ export class DevicesController {
       dto.token,
       req.staffId,
       dto.platform ?? 'android',
+      dto.provider,
     );
-    this.logger.log(`push.token ${req.staffId} ${dto.platform ?? 'android'}`);
+    this.logger.log(
+      `push.token ${req.staffId} ${dto.platform ?? 'android'} ${
+        dto.provider ?? 'default'
+      }`,
+    );
     return { registered: true };
   }
 
