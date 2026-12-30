@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs';
+import { Logger } from '@nestjs/common';
 import {
   Controller,
   Get,
@@ -23,13 +24,15 @@ import type { PhoneDocumentResult } from './sr-document-phone.service.js';
  */
 @Controller('records')
 export class DeliveryController {
+  private readonly logger = new Logger(DeliveryController.name);
+
   constructor(
     private readonly delivery: DeliveryService,
     private readonly documents: SrDocumentPhoneService,
   ) {}
 
   @Post(':srNo/delivery-token')
-  createToken(
+  async createToken(
     @Param('srNo') srNo: string,
     @Req() req: RequestWithTrace,
   ): Promise<DeliveryToken> {
@@ -39,11 +42,15 @@ export class DeliveryController {
       throw new SessionInvalidException();
     }
 
-    return this.delivery.createToken(
+    const token = await this.delivery.createToken(
       srNo,
       staffId,
       `${req.protocol}://${req.get('host') ?? 'localhost'}`,
     );
+
+    this.logger.log(`delivery.token ${srNo} expires=${token.expiresAt}`);
+
+    return token;
   }
 
   /** 读取已生成的电子工单 JPG（Web 交付测试页预览用） */

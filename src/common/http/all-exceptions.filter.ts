@@ -57,6 +57,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
         { traceId: req.traceId, path: req.originalUrl, message: error.message },
         exception instanceof Error ? exception.stack : undefined,
       );
+    } else {
+      this.logger.warn(
+        `${error.code} ${req.method} ${req.originalUrl} staff=${
+          req.staffId?.trim() || '-'
+        } trace=${req.traceId}`,
+      );
     }
 
     const retryAfter = res.getHeader('Retry-After');

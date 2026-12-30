@@ -2,11 +2,13 @@ import { createReadStream } from 'node:fs';
 import {
   Controller,
   Get,
+  Logger,
   Param,
+  Req,
   Res,
   StreamableFile,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { Public } from '../../common/http/public.decorator.js';
 import { DeliveryService } from './delivery.service.js';
 
@@ -16,15 +18,20 @@ import { DeliveryService } from './delivery.service.js';
  */
 @Controller('d')
 export class DownloadController {
+  private readonly logger = new Logger(DownloadController.name);
+
   constructor(private readonly delivery: DeliveryService) {}
 
   @Public()
   @Get(':token')
   async download(
     @Param('token') token: string,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
     const { filePath, srNo } = await this.delivery.resolveDownload(token);
+
+    this.logger.log(`delivery.download ${srNo} ip=${req.ip ?? '-'}`);
 
     res.set({
       'Content-Type': 'image/jpeg',

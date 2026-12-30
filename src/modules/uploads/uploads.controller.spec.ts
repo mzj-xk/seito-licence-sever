@@ -38,7 +38,9 @@ describe('UploadsController', () => {
   });
 
   it('保存 PNG 并返回 /uploads/<uuid>.png', async () => {
-    const result = await controller.upload(pngFile());
+    const result = await controller.upload(pngFile(), {
+      staffId: '0001018',
+    } as never);
 
     expect(result.url).toMatch(/^\/uploads\/[0-9a-f-]{36}\.png$/);
     expect(result.size).toBe(3);
@@ -51,7 +53,9 @@ describe('UploadsController', () => {
   });
 
   it('没有文件时返回 400 + 400100', async () => {
-    await expect(controller.upload(undefined)).rejects.toMatchObject({
+    await expect(
+      controller.upload(undefined, { staffId: '0001018' } as never),
+    ).rejects.toMatchObject({
       code: 400100,
     });
   });

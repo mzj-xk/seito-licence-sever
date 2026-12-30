@@ -59,7 +59,9 @@ export class JobsDbEventsService implements OnModuleInit, OnModuleDestroy {
 
   private async ensureSlot(): Promise<void> {
     const slot = this.config.get<string>('DB_EVENTS_SLOT') ?? 'li_app_slot';
-    const rows = await this.prisma.$queryRaw<{ slot_name: string }[]>(Prisma.sql`
+    const rows = await this.prisma.$queryRaw<
+      { slot_name: string }[]
+    >(Prisma.sql`
       SELECT slot_name FROM pg_replication_slots WHERE slot_name = ${slot}
     `);
 
@@ -119,7 +121,14 @@ export class JobsDbEventsService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const job = await this.jobs.detail(change.jobNo).catch(() => null);
+    const job = await this.jobs.detail(change.jobNo).catch((error: unknown) => {
+      this.logger.warn(
+        `job.detail ${change.jobNo} 失败，category 置空：${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return null;
+    });
     const event = {
       specversion: '1.0',
       id: randomUUID(),
@@ -145,18 +154,15 @@ export class JobsDbEventsService implements OnModuleInit, OnModuleDestroy {
       this.realtime.emitToStaff(change.assigneeId, event);
     }
 
-    if (
-      change.fromAssigneeId &&
-      change.fromAssigneeId !== change.assigneeId
-    ) {
+    if (change.fromAssigneeId && change.fromAssigneeId !== change.assigneeId) {
       this.realtime.emitToStaff(change.fromAssigneeId, event);
     }
 
     // 后台唤醒：按工号查设备 token，和 WS 用同一个事件 id 便于客户端去重
     void this.push.sendJobEvent(
       event,
-      [change.assigneeId, change.fromAssigneeId].filter(
-        (id): id is string => Boolean(id),
+      [change.assigneeId, change.fromAssigneeId].filter((id): id is string =>
+        Boolean(id),
       ),
     );
 

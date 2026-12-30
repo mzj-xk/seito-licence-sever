@@ -104,6 +104,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     }
 
     this.server.to(staffRoom(staffCode)).emit(event.type, event);
+    this.logger.log(`ws.emit ${event.type} → staff:${staffCode}`);
   }
 
   /** 全局广播（session.expired）：所有在线连接都会收到 */
@@ -114,6 +115,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     }
 
     this.server.emit(event.type, event);
+    this.logger.log(`ws.broadcast ${event.type}`);
   }
 
   @SubscribeMessage('ping')

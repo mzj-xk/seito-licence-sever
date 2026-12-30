@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'node:crypto';
 import {
@@ -52,6 +52,8 @@ export interface SendOtpResult {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   private readonly otpTtlMinutes: number;
   private readonly maxAttempts: number;
   private readonly cooldownSec: number;
@@ -81,10 +83,20 @@ export class AuthService {
     const staff = await this.findStaff(staffId);
 
     if (!staff) {
+      this.logger.warn(
+        `auth.login.failed staff=${staffId} reason=staff_not_found`,
+      );
       throw new StaffNotFoundException(staffId);
     }
 
-    this.assertActive(staff);
+    try {
+      this.assertActive(staff);
+    } catch (error) {
+      this.logger.warn(
+        `auth.login.blocked staff=${staff.code.trim()} reason=inactive`,
+      );
+      throw error;
+    }
 
     const email = staff.email?.trim();
 
@@ -148,6 +160,8 @@ export class AuthService {
       throw new MailSendFailedException(error);
     }
 
+    this.logger.log(`auth.otp.sent staff=${staff.code.trim()}`);
+
     return {
       emailMasked: maskEmail(email),
       expiresAt: expiresAt.toISOString(),
@@ -164,10 +178,20 @@ export class AuthService {
     const staff = await this.findStaff(staffId);
 
     if (!staff) {
+      this.logger.warn(
+        `auth.login.failed staff=${staffId} reason=staff_not_found`,
+      );
       throw new StaffNotFoundException(staffId);
     }
 
-    this.assertActive(staff);
+    try {
+      this.assertActive(staff);
+    } catch (error) {
+      this.logger.warn(
+        `auth.login.blocked staff=${staff.code.trim()} reason=inactive`,
+      );
+      throw error;
+    }
 
     const now = new Date();
     const otp = await this.prisma.appOtp.findUnique({
@@ -179,10 +203,12 @@ export class AuthService {
       otp.usedAt !== null ||
       otp.expiresAt.getTime() <= now.getTime()
     ) {
+      this.logger.warn(`auth.otp.expired staff=${staff.code.trim()}`);
       throw new OtpExpiredException();
     }
 
     if (otp.attempts >= this.maxAttempts) {
+      this.logger.warn(`auth.otp.attempts_exceeded staff=${staff.code.trim()}`);
       throw new OtpAttemptsExceededException();
     }
 
@@ -194,6 +220,11 @@ export class AuthService {
         data: { attempts },
       });
 
+      this.logger.warn(
+        `auth.otp.invalid staff=${staff.code.trim()} remaining=${
+          this.maxAttempts - attempts
+        }`,
+      );
       throw new OtpInvalidException(this.maxAttempts - attempts);
     }
 
@@ -207,6 +238,9 @@ export class AuthService {
       });
 
       if (active > 0) {
+        this.logger.warn(
+          `auth.login.blocked staff=${staff.code.trim()} reason=session_active`,
+        );
         throw new SessionActiveException(staffId);
       }
     }
@@ -237,6 +271,10 @@ export class AuthService {
         where: { staffCode: staff.code },
       }),
     ]);
+
+    this.logger.log(
+      `auth.login staff=${staff.code.trim()} ip=${meta.ip ?? '-'}`,
+    );
 
     // 通知该工号的旧连接：会话已被新登录顶掉
     this.sessionEvents.revoked(staff.code);
@@ -269,6 +307,8 @@ export class AuthService {
           ]
         : []),
     ]);
+
+    this.logger.log(`auth.logout staff=${session?.staffCode?.trim() ?? '-'}`);
   }
 
   private async findStaff(staffId: string): Promise<StaffRow | null> {

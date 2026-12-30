@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   BusinessException,
   ClientNotFoundException,
@@ -386,6 +386,8 @@ function toCategory(row: JobRow, now: Date): JobCategory {
 
 @Injectable()
 export class JobsService {
+  private readonly logger = new Logger(JobsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly geofence: GeofenceService,
@@ -572,6 +574,10 @@ export class JobsService {
       return number;
     });
 
+    this.logger.log(
+      `job.create ${jobNumber} staff=${staffId} client=${clientCode}`,
+    );
+
     return this.detail(jobNumber);
   }
 
@@ -601,6 +607,8 @@ export class JobsService {
           last_modify_by = ${staffId}
       WHERE btrim(job_number) = ${number}
     `);
+
+    this.logger.log(`job.reassign ${number} → ${target} by ${staffId}`);
 
     return this.detail(number);
   }
@@ -692,6 +700,10 @@ export class JobsService {
       SET ${Prisma.join(sets, ', ')}
       WHERE btrim(job_number) = ${number}
     `);
+
+    this.logger.log(
+      `job.update ${number} fields=${Object.keys(input).join(',')} by ${staffId}`,
+    );
 
     return this.detail(number);
   }
@@ -869,6 +881,8 @@ export class JobsService {
       },
     });
 
+    this.logger.log(`draft.save ${number} staff=${staffId} bytes=${size}`);
+
     return {
       jobNumber: row.jobNumber.trim(),
       staffCode: row.staffCode.trim(),
@@ -882,6 +896,10 @@ export class JobsService {
     const result = await this.prisma.appJobDraft.deleteMany({
       where: { jobNumber: jobNumber.trim() },
     });
+
+    this.logger.log(
+      `draft.delete ${jobNumber.trim()} deleted=${result.count > 0}`,
+    );
 
     return { deleted: result.count > 0 };
   }
@@ -939,6 +957,8 @@ export class JobsService {
         });
       }
     }
+
+    this.logger.log(`job.status ${number} → ${status} by ${staffId}`);
 
     return this.detail(number);
   }

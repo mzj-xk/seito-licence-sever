@@ -3,7 +3,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   Controller,
+  Logger,
   Post,
+  Req,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -12,6 +14,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { BusinessException } from '../../common/http/business.exception.js';
 import { ErrorCode } from '../../common/http/error-codes.js';
+import type { RequestWithTrace } from '../../common/http/request-with-trace.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -36,6 +39,8 @@ export interface UploadResult {
  */
 @Controller('uploads')
 export class UploadsController {
+  private readonly logger = new Logger(UploadsController.name);
+
   constructor(private readonly config: ConfigService) {}
 
   @Post()
@@ -46,7 +51,8 @@ export class UploadsController {
     }),
   )
   async upload(
-    @UploadedFile() file?: Express.Multer.File,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Req() req: RequestWithTrace,
   ): Promise<UploadResult> {
     if (!file) {
       throw new BusinessException(
@@ -72,6 +78,12 @@ export class UploadsController {
 
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, name), file.buffer);
+
+    this.logger.log(
+      `upload staff=${req.staffId?.trim() || '-'} ${file.mimetype} ${
+        file.size
+      }B → ${name}`,
+    );
 
     return {
       url: `/uploads/${name}`,
