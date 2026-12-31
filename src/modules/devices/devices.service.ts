@@ -45,6 +45,10 @@ export class DevicesService {
     ]);
   }
 
+  /**
+   * 删除推送 token（内部用：推送返回失效 token 时清理）。
+   * 对外 DELETE 接口暂不暴露给 App；登录/登出/会话过期由后端自动清理。
+   */
   async remove(token: string): Promise<void> {
     await this.prisma.appDeviceToken.deleteMany({ where: { token } });
   }

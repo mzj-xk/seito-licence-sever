@@ -17,8 +17,12 @@ function createGuard(options: { isPublic?: boolean; session?: unknown }) {
   } as unknown as Reflector;
 
   const prisma = {
+    $transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
     appSession: {
       findUnique: vi.fn().mockResolvedValue(options.session ?? null),
+      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    appDeviceToken: {
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
   };
@@ -112,6 +116,9 @@ describe('SessionGuard', () => {
     expect(prisma.appSession.deleteMany).toHaveBeenCalledWith({
       where: { token: 'token-1' },
     });
+    expect(prisma.appDeviceToken.deleteMany).toHaveBeenCalledWith({
+      where: { staffCode: '0001018' },
+    });
   });
 
   it('跨过每日截点的旧会话抛 401102（即使 expiresAt 未到）', async () => {
@@ -129,6 +136,9 @@ describe('SessionGuard', () => {
     ).rejects.toBeInstanceOf(SessionExpiredException);
     expect(prisma.appSession.deleteMany).toHaveBeenCalledWith({
       where: { token: 'token-1' },
+    });
+    expect(prisma.appDeviceToken.deleteMany).toHaveBeenCalledWith({
+      where: { staffCode: '0001018' },
     });
   });
 

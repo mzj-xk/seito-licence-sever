@@ -122,4 +122,28 @@ describe('RealtimeGateway', () => {
       }),
     );
   });
+
+  describe('前台状态（推送决策）', () => {
+    it('app.foreground / app.background 记录状态，断线清除', () => {
+      const { gateway } = createHarness(null);
+      const client = fakeSocket();
+      (client.data as Record<string, unknown>).staffCode = '0001018';
+
+      gateway.handleForeground(client);
+      expect(gateway.isStaffForeground('0001018')).toBe(true);
+
+      gateway.handleBackground(client);
+      expect(gateway.isStaffForeground('0001018')).toBe(false);
+
+      gateway.handleForeground(client);
+      gateway.handleDisconnect(client);
+      expect(gateway.isStaffForeground('0001018')).toBe(false);
+    });
+
+    it('未知工号按非前台处理', () => {
+      const { gateway } = createHarness(null);
+
+      expect(gateway.isStaffForeground('9999999')).toBe(false);
+    });
+  });
 });

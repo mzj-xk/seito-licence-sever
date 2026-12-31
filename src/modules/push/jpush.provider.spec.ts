@@ -87,8 +87,12 @@ describe('JpushProvider', () => {
       platform: string;
       audience: { registration_id: string[] };
       notification: {
-        android: { extras: Record<string, string> };
-        ios: { extras: Record<string, string>; 'content-available': number };
+        android: { alert: string; extras: Record<string, string> };
+        ios: {
+          alert: string;
+          extras: Record<string, string>;
+          'content-available': number;
+        };
       };
       options: { apns_production: boolean };
     };
@@ -99,6 +103,8 @@ describe('JpushProvider', () => {
       type: 'job.updated',
       jobNo: '2612-01017',
     });
+    expect(body.notification.android.alert).toBe('工单已更新');
+    expect(body.notification.ios.alert).toBe('工单已更新');
     expect(body.notification.ios['content-available']).toBe(1);
     expect(body.options.apns_production).toBe(true);
   });

@@ -5,6 +5,15 @@ import type { PushProvider, PushSendResult } from './push-provider.js';
 const JPUSH_ENDPOINT = 'https://api.jpush.cn/v3/push';
 const TIMEOUT_MS = 15_000;
 
+/** 通知栏通用文案（服务端写死；App 打开后以 extras 为准） */
+const ALERTS: Record<string, string> = {
+  'job.created': '您有新的工单',
+  'job.updated': '工单已更新',
+  'job.reassigned': '工单已转派',
+  'job.deleted': '工单已取消',
+  'push.test': '测试推送',
+};
+
 const EMPTY: PushSendResult = {
   successCount: 0,
   failureCount: 0,
@@ -142,24 +151,26 @@ export class JpushProvider implements PushProvider {
     }
   }
 
-  /** JPush v3 push 请求体：结构化数据放 extras，alert 默认空（App 本地化） */
+  /** JPush v3 push 请求体：结构化数据放 extras，alert 按事件类型给通用文案 */
   private buildBody(
     tokens: string[],
     data: Record<string, string>,
   ): Record<string, unknown> {
+    const alert = ALERTS[data.type] ?? this.alert;
+
     return {
       platform: 'android,ios',
       audience: { registration_id: tokens },
       notification: {
         android: {
-          alert: this.alert,
+          alert,
           extras: data,
           priority: 2,
           // 使用 App 创建的高重要性渠道（Importance.max），否则 JPush 用默认渠道
           channel_id: 'seito_push',
         },
         ios: {
-          alert: this.alert,
+          alert,
           extras: data,
           sound: '',
           'content-available': 1,

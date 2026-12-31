@@ -74,7 +74,7 @@ export class SessionGuard implements CanActivate {
     }
 
     if (session.expiresAt.getTime() <= Date.now()) {
-      await this.prisma.appSession.deleteMany({ where: { token } });
+      await this.expireSession(token, session.staffCode.trim());
       throw new SessionExpiredException();
     }
 
@@ -82,12 +82,23 @@ export class SessionGuard implements CanActivate {
     const windowStart = currentSessionWindowStart(new Date(), this.cutoffHour);
 
     if (session.createdAt.getTime() < windowStart.getTime()) {
-      await this.prisma.appSession.deleteMany({ where: { token } });
+      await this.expireSession(token, session.staffCode.trim());
       throw new SessionExpiredException();
     }
 
     request.staffId = session.staffCode.trim();
 
     return true;
+  }
+
+  /**
+   * 会话过期：删会话 + 清该工号的推送 token。
+   * 否则用户已登出（失效页）但后端仍会给他推系统通知，直到下次登录才清。
+   */
+  private async expireSession(token: string, staffCode: string): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.appSession.deleteMany({ where: { token } }),
+      this.prisma.appDeviceToken.deleteMany({ where: { staffCode } }),
+    ]);
   }
 }

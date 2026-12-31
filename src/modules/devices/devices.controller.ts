@@ -66,6 +66,10 @@ export class DevicesController {
     return { registered: true };
   }
 
+  /**
+   * 删除推送 token：**暂不对外暴露给 App**，仅保留作内部/调试用。
+   * 正常流程无需调用——登录、登出、会话过期时后端会自动清理该工号的 token。
+   */
   @Delete('push-token')
   @HttpCode(HttpStatus.OK)
   async remove(

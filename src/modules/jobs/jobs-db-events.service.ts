@@ -15,6 +15,19 @@ import { mapJobChange } from './job-db-events.js';
 import { JobsService } from './jobs.service.js';
 
 /**
+ * 推送目标：去重、过滤空工号、跳过前台（前台只走 WS，避免和 App 内提示重复）。
+ * 多实例部署时非本实例的连接查不到前台状态 → 按非前台处理（安全兜底）。
+ */
+export function pushTargets(
+  ids: (string | null | undefined)[],
+  isForeground: (staffCode: string) => boolean,
+): string[] {
+  return [...new Set(ids.filter((id): id is string => !!id))].filter(
+    (id) => !isForeground(id),
+  );
+}
+
+/**
  * 监听 PostgreSQL 逻辑复制流（pgoutput），把 `li_job_order` 的变更转成 WS 事件。
  *
  * 桌面端直连数据库写工单，后端不参与写入，因此用数据库层面的变更作为唯一真相：

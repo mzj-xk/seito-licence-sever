@@ -4,7 +4,11 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import type { OnGatewayConnection, OnGatewayInit } from '@nestjs/websockets';
+import type {
+  OnGatewayConnection,
+  OnGatewayDisconnect,
+  OnGatewayInit,
+} from '@nestjs/websockets';
 import type { Namespace, Server, Socket } from 'socket.io';
 import { bearerToken } from '../http/bearer-token.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -38,8 +42,12 @@ export function staffRoom(staffCode: string): string {
  * `session.expired` 是全局广播（每日截点，所有在线连接）。
  */
 @WebSocketGateway({ namespace: 'ws', cors: { origin: true } })
-export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
+export class RealtimeGateway
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+{
   private readonly logger = new Logger(RealtimeGateway.name);
+  /** 前台状态：staffCode → true=前台 / false=后台；断线时清除 */
+  private readonly foreground = new Map<string, boolean>();
 
   @WebSocketServer()
   private server!: Server;
@@ -94,6 +102,44 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
 
     if (typeof staffCode === 'string' && staffCode) {
       void client.join(staffRoom(staffCode));
+    }
+  }
+
+  handleDisconnect(client: Socket): void {
+    const staffCode: unknown = client.data.staffCode;
+
+    if (typeof staffCode === 'string' && staffCode) {
+      this.foreground.delete(staffCode);
+    }
+  }
+
+  /**
+   * App 前后台上报（推送决策用）：前台只发 WS，后台/离线才补推送。
+   * 多实例部署时只有持有该连接的实例知道状态，其他实例按「非前台」处理（安全兜底）。
+   */
+  @SubscribeMessage('app.foreground')
+  handleForeground(client: Socket): void {
+    this.setForeground(client, true);
+  }
+
+  @SubscribeMessage('app.background')
+  handleBackground(client: Socket): void {
+    this.setForeground(client, false);
+  }
+
+  /** 该工号是否在前台（仅本实例持有连接时有效；未知按非前台处理） */
+  isStaffForeground(staffCode: string): boolean {
+    return this.foreground.get(staffCode) === true;
+  }
+
+  private setForeground(client: Socket, value: boolean): void {
+    const staffCode: unknown = client.data.staffCode;
+
+    if (typeof staffCode === 'string' && staffCode) {
+      this.foreground.set(staffCode, value);
+      this.logger.log(
+        `ws.app.${value ? 'foreground' : 'background'} staff=${staffCode}`,
+      );
     }
   }
 
