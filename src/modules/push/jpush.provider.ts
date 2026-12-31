@@ -155,6 +155,8 @@ export class JpushProvider implements PushProvider {
           alert: this.alert,
           extras: data,
           priority: 2,
+          // 使用 App 创建的高重要性渠道（Importance.max），否则 JPush 用默认渠道
+          channel_id: 'seito_push',
         },
         ios: {
           alert: this.alert,

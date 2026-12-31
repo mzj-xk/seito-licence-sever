@@ -3,6 +3,7 @@ import {
   Controller,
   HttpCode,
   HttpStatus,
+  Logger,
   Post,
   Req,
 } from '@nestjs/common';
@@ -23,6 +24,12 @@ class PushTestDto {
   @IsOptional()
   @IsIn(['fcm', 'jpush'])
   readonly provider?: 'fcm' | 'jpush';
+
+  /** 目标工号（测试用，默认当前登录工号；单设备登录下可指定 App 的工号） */
+  @IsOptional()
+  @IsString()
+  @Length(1, 7)
+  readonly staffCode?: string;
 }
 
 /**
@@ -32,6 +39,8 @@ class PushTestDto {
  */
 @Controller('push')
 export class PushController {
+  private readonly logger = new Logger(PushController.name);
+
   constructor(private readonly push: PushService) {}
 
   /** 仅供测试：给自己（或指定 token）发一条测试推送 */
@@ -45,6 +54,10 @@ export class PushController {
       throw new SessionInvalidException();
     }
 
-    return this.push.sendTest(req.staffId, dto.token, dto.provider);
+    const target = dto.staffCode?.trim() || req.staffId;
+
+    this.logger.log(`push.test target=${target} by ${req.staffId}`);
+
+    return this.push.sendTest(target, dto.token, dto.provider);
   }
 }
