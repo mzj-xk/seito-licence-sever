@@ -33,7 +33,6 @@
 | GET | `/api/clients/{clientCode}/shops` | 客户名下门店 | 需要 |
 | GET | `/api/staff` | 员工目录（建单/改派下拉） | 需要 |
 | POST | `/api/devices/push-token` | 上报推送 token（FCM / 极光） | 需要 |
-| DELETE | `/api/devices/push-token` | 删除推送 token | 需要 |
 | GET | `/api/models` | 设备型号目录（零件筛选下拉） | 需要 |
 | GET | `/api/parts` | 零件搜索 | 需要 |
 | GET | `/api/parts/{code}` | 零件详情 | 需要 |
@@ -365,7 +364,20 @@ socket.emit('ping', (ack) => { /* ack = { event: 'pong', data: { pong: true, tim
 - **不需要**靠它保活：Socket.IO / engine.io 自带 `pingInterval` / `pingTimeout` 心跳，断线检测与重连由客户端库处理
 - 不实现也不影响任何功能
 
-### 5.4 工单事件（数据库变更驱动）
+### 5.4 前后台上报（App → 服务端，推送决策用）
+
+App 切前后台时各发一次（Socket.IO 事件，无需 ack）：
+
+```dart
+socket.emit('app.foreground'); // 回到前台
+socket.emit('app.background'); // 切到后台 / 锁屏 / 划走
+```
+
+- 服务端据此决定 `job.*` 是否补发推送：**前台只发 WS，后台/离线才推送**
+- 断线（App 被杀）由 socket `disconnect` 自动视为离线，无需额外上报
+- 多实例部署时，非持有连接的实例查不到前台状态 → 默认推送（安全兜底，最多多一条横幅）
+
+### 5.5 工单事件（数据库变更驱动）
 
 桌面端直接写数据库，后端监听数据库变更后推送以下事件：
 
@@ -379,6 +391,7 @@ socket.emit('ping', (ack) => { /* ack = { event: 'pong', data: { pong: true, tim
 - 服务端**只推给该工单的负责人**（`staff:<assigneeId>` 房间）；`job.reassigned` 会同时推给原负责人和新负责人
 - 不是全局广播，App 不需要再按工号过滤（保留判断也无害）
 - 事件由数据库变更驱动：Web 调试端、桌面端、后端自身的写操作走同一条链路
+- **推送只在「非前台」时补发**：App 在前台 → 只发 WS（App 内已有提示）；后台/离线 → WS + 推送（系统横幅），避免重复
 
 载荷（CloudEvents 1.0，只有结构化字段）：
 
@@ -1583,18 +1596,12 @@ POST /api/devices/push-token
 - **大陆**：`jpush`（Android 可接厂商通道；iOS 走 APNs）
 - 同一工号只保留一台设备，所以一个工号只会有一个 token、一个 provider
 
-登出或换设备时删除：
-
-```
-DELETE /api/devices/push-token
-{ "token": "fcm-device-token" }
-→ { "code": 200000, "data": { "removed": true } }
-```
-
 规则：
 
 - **一个工号只保留一个 token**：上报新 token 会删除该工号其它 token（配合单设备登录）
+- **App 不需要调用删除接口**：登录、登出、会话过期时服务端都会清理 token（登出后不会继续推送）
 - 登录成功、登出时服务端也会清理该工号的旧 token
+- **会话过期**（02:00 截点 / `401102`）后，服务端在下一次请求时自动清除该工号的 token，之后不再推送，直到重新登录并上报
 - 推送消息是 **data-only**（FCM）或 `extras` 结构化字段（极光），字段与 WS 事件一致（`eventId` / `type` / `jobNo` / `fromAssigneeId` / `toAssigneeId` …），文案由 App 本地化
 - 收到推送后请调 `GET /api/jobs` 取最新数据
 
@@ -1975,7 +1982,7 @@ GET /api/health
 | 维修单提交（`record.submit`） | 未实现（维修记录只读，见 §7.5 / §7.6） |
 | 照片上传 `POST /api/uploads` | 已实现：png/jpeg/webp/gif ≤5MB，返回 `/uploads/<uuid>.<ext>`（见 §11） |
 | 离线快照 / 批量同步（`/sync/*`） | 未实现（旧 `/sync/batch` 已停用） |
-| WS 工单事件（`job.*`） | 已实现：`job.created` / `updated` / `reassigned` / `deleted`，见 §5.4 |
+| WS 工单事件（`job.*`） | 已实现：`job.created` / `updated` / `reassigned` / `deleted`，见 §5.5 |
 | FCM 推送 / `POST /devices/push-token` | 已实现：token 注册 + FCM 推送，`FCM_ENABLED=false` 时为 dry-run（见 §8.5） |
 | 02:00 强制登出 | 已实现（登录到期时间 = 下一个 HKT 02:00；跨截点会话由 SessionGuard 拦截） |
 | 远程工单（`type=REMOTE`） | 只有枚举，无流程 |
